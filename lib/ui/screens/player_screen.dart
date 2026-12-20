@@ -149,7 +149,7 @@ class PlayerScreen extends StatelessWidget {
                             },
                           ),
                           const SizedBox(width: 12),
-                          DownloadButton(audio: a),
+                          DownloadButton(saveKey: a.saveKey, onStart: () => AppScope.of(context).downloads.download(a), size: 40),
                         ],
                       ),
                       if (a.description.isNotEmpty) ...[

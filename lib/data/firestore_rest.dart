@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -51,6 +52,81 @@ class FirestoreRest {
       for (final row in rows)
         if (row is Map && row['document'] is Map) decodeDocument(row['document'] as Map),
     ];
+  }
+
+  /// Reads one document, or null if it does not exist.
+  Future<Map<String, dynamic>?> get(String path) async {
+    final res = await _client.get(Uri.parse('$_root/$path?key=$apiKey')).timeout(const Duration(seconds: 20));
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
+    return decodeDocument(jsonDecode(utf8.decode(res.bodyBytes)) as Map);
+  }
+
+  /// Lists a sub-collection, e.g. comments under audios/{id}.
+  Future<List<Map<String, dynamic>>> listChildren(String parentPath, String collection,
+      {String? orderBy, bool descending = true}) async {
+    final query = <String, dynamic>{
+      'from': [
+        {'collectionId': collection}
+      ],
+      if (orderBy != null)
+        'orderBy': [
+          {
+            'field': {'fieldPath': orderBy},
+            'direction': descending ? 'DESCENDING' : 'ASCENDING',
+          }
+        ],
+    };
+    final res = await _client
+        .post(
+          Uri.parse('$_root/$parentPath:runQuery?key=$apiKey'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({'structuredQuery': query}),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
+    final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
+    return [
+      for (final row in rows)
+        if (row is Map && row['document'] is Map) decodeDocument(row['document'] as Map),
+    ];
+  }
+
+  /// Posts a public comment the same way the website does
+  /// (text, author, server time; the rules check each field).
+  Future<void> addComment(String parentPath, {required String author, required String text}) async {
+    final id = _randomId();
+    final res = await _client
+        .post(
+          Uri.parse('$_root:commit?key=$apiKey'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'writes': [
+              {
+                'update': {
+                  'name': 'projects/$projectId/databases/(default)/documents/$parentPath/comments/$id',
+                  'fields': {
+                    'text': {'stringValue': text},
+                    'author': {'stringValue': author},
+                    'createdAtClient': {'integerValue': '${DateTime.now().millisecondsSinceEpoch}'},
+                  },
+                },
+                'updateTransforms': [
+                  {'fieldPath': 'createdAt', 'setToServerValue': 'REQUEST_TIME'}
+                ],
+                'currentDocument': {'exists': false},
+              }
+            ],
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
+  }
+
+  static String _randomId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    final r = Random.secure();
+    return List.generate(20, (_) => chars[r.nextInt(chars.length)]).join();
   }
 
   /// Adds 1 to a public counter (plays / downloads), exactly as the website does.

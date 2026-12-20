@@ -40,8 +40,11 @@ class AudioItem {
     this.fileSize = '',
     this.date,
     this.coverUrl,
+    this.source = 'audios',
   });
 
+  /// Firestore collection the item came from: 'audios' or 'podcasts'.
+  final String source;
   final String id;
   final String title;
   final String audioUrl;
@@ -65,7 +68,24 @@ class AudioItem {
         fileName: '${m['fileName'] ?? ''}',
         fileSize: '${m['fileSize'] ?? ''}',
         date: parseDate(m['date']) ?? parseDate(m['createdAt']),
-        coverUrl: m['coverUrl'] as String?,
+        coverUrl: (m['coverUrl'] ?? m['thumbnail']) as String?,
+        source: '${m['source'] ?? 'audios'}',
+      );
+
+  /// A podcast episode's audio file, played and saved like any audio.
+  factory AudioItem.fromPodcast(Map<String, dynamic> m) => AudioItem(
+        id: '${m['id']}',
+        title: '${m['title'] ?? ''}'.trim(),
+        audioUrl: '${m['audioUrl'] ?? ''}',
+        speaker: '${m['host'] ?? m['speaker'] ?? ''}',
+        category: '${m['category'] ?? ''}',
+        series: '${m['show'] ?? ''}',
+        description: '${m['description'] ?? ''}',
+        fileName: '${m['fileName'] ?? ''}',
+        fileSize: '${m['fileSize'] ?? ''}',
+        date: parseDate(m['date']) ?? parseDate(m['createdAt']),
+        coverUrl: m['thumbnail'] as String?,
+        source: 'podcasts',
       );
 
   Map<String, dynamic> toJson() => {
@@ -80,6 +100,7 @@ class AudioItem {
         'fileSize': fileSize,
         'date': date?.toIso8601String(),
         'coverUrl': coverUrl,
+        'source': source,
       };
 
   AudioItem withCover(String? cover) => AudioItem(
@@ -94,7 +115,11 @@ class AudioItem {
         fileSize: fileSize,
         date: date,
         coverUrl: cover ?? coverUrl,
+        source: source,
       );
+
+  /// Key of this item in Downloads (matches Downloads.key).
+  String get saveKey => source == 'podcasts' ? 'podcast_$id' : id;
 
   /// File extension for the saved copy, taken from the uploaded file name.
   String get extension {

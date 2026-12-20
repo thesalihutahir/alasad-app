@@ -43,6 +43,10 @@ dependencies:
   shared_preferences: ^2.5.6
   connectivity_plus: ^7.3.2
   cached_network_image: ^4.1.2
+  youtube_player_iframe: ^6.0.4
+  pdfrx: ^3.7.1
+  url_launcher: ^6.3.3
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -68,6 +72,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/heroes/
 
   fonts:
     - family: Lato

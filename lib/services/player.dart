@@ -47,7 +47,7 @@ class Player extends ChangeNotifier {
       notifyListeners();
       unawaited(player.play());
     } catch (e) {
-      error = _downloads.localPath(queue[index].id) == null
+      error = _downloads.localPath(queue[index].saveKey) == null
           ? 'This audio needs internet. Download it to listen offline.'
           : 'Could not play this audio.';
       notifyListeners();
@@ -62,14 +62,14 @@ class Player extends ChangeNotifier {
       album: a.series.isEmpty ? 'Al-Asad Education Foundation' : a.series,
       artUri: a.coverUrl == null ? null : Uri.tryParse(a.coverUrl!),
     );
-    final local = _downloads.localPath(a.id);
+    final local = _downloads.localPath(a.saveKey);
     return local != null ? AudioSource.file(local, tag: tag) : AudioSource.uri(Uri.parse(a.audioUrl), tag: tag);
   }
 
   void _onTrackChanged() {
     final a = current;
     if (a != null && _counted.add(a.id)) {
-      _api.increment('audios', a.id, 'plays');
+      _api.increment(a.source, a.id, 'plays');
     }
     notifyListeners();
   }

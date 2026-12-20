@@ -11,30 +11,52 @@ import '../data/models.dart';
 
 enum DownloadState { none, queued, running, done, failed }
 
-class SavedAudio {
-  SavedAudio({required this.audio, required this.fileName, required this.bytes, required this.savedAt});
-  final AudioItem audio;
+/// What kind of file a download is. Audio and podcast audio play in the
+/// player; eBooks open in the reader.
+enum SavedKind { audio, podcast, ebook }
+
+class SavedItem {
+  SavedItem({required this.kind, required this.id, required this.title, required this.data, required this.fileName, required this.bytes, required this.savedAt});
+
+  final SavedKind kind;
+  final String id;
+  final String title;
+  final Map<String, dynamic> data;
   final String fileName;
   final int bytes;
   final DateTime savedAt;
 
+  bool get isAudio => kind != SavedKind.ebook;
+  AudioItem get audio => AudioItem.fromMap(data);
+
   Map<String, dynamic> toJson() => {
-        'audio': audio.toJson(),
+        'kind': kind.name,
+        'id': id,
+        'title': title,
+        'data': data,
         'fileName': fileName,
         'bytes': bytes,
         'savedAt': savedAt.toIso8601String(),
       };
 
-  factory SavedAudio.fromJson(Map<String, dynamic> j) => SavedAudio(
-        audio: AudioItem.fromMap(Map<String, dynamic>.from(j['audio'] as Map)),
-        fileName: '${j['fileName']}',
-        bytes: (j['bytes'] as num?)?.toInt() ?? 0,
-        savedAt: DateTime.tryParse('${j['savedAt']}') ?? DateTime.now(),
-      );
+  factory SavedItem.fromJson(Map<String, dynamic> j) {
+    // Version 1 of the app stored only audios as {audio, fileName, bytes, savedAt}.
+    final legacy = j['audio'] is Map;
+    final data = Map<String, dynamic>.from((legacy ? j['audio'] : j['data']) as Map);
+    return SavedItem(
+      kind: legacy ? SavedKind.audio : SavedKind.values.byName('${j['kind']}'),
+      id: legacy ? '${data['id']}' : '${j['id']}',
+      title: legacy ? '${data['title']}' : '${j['title']}',
+      data: data,
+      fileName: '${j['fileName']}',
+      bytes: (j['bytes'] as num?)?.toInt() ?? 0,
+      savedAt: DateTime.tryParse('${j['savedAt']}') ?? DateTime.now(),
+    );
+  }
 }
 
-/// Saves audios inside the app's private storage so they play with no
-/// internet. Downloads keep going in the background (Android WorkManager).
+/// Saves audios, podcast audio and eBooks inside the app's private storage so
+/// they open with no internet. Downloads continue in the background.
 class Downloads extends ChangeNotifier {
   Downloads(this._api);
 
@@ -43,29 +65,32 @@ class Downloads extends ChangeNotifier {
   final FirestoreRest _api;
   final _downloader = FileDownloader();
 
-  final Map<String, SavedAudio> _saved = {};
+  final Map<String, SavedItem> _saved = {};
   final Map<String, double> _progress = {};
   final Set<String> _failed = {};
   bool wifiOnly = false;
   late String _root;
 
-  List<SavedAudio> get saved => _saved.values.toList()..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+  List<SavedItem> get saved => _saved.values.toList()..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+  List<SavedItem> savedOf(SavedKind kind) => saved.where((s) => s.kind == kind).toList();
   int get totalBytes => _saved.values.fold(0, (s, x) => s + x.bytes);
   int get activeCount => _progress.length;
 
-  DownloadState stateOf(String id) {
-    if (_saved.containsKey(id)) return DownloadState.done;
-    final p = _progress[id];
+  static String key(SavedKind kind, String id) => kind == SavedKind.audio ? id : '${kind.name}_$id';
+
+  DownloadState stateOf(String key) {
+    if (_saved.containsKey(key)) return DownloadState.done;
+    final p = _progress[key];
     if (p != null) return p <= 0 ? DownloadState.queued : DownloadState.running;
-    if (_failed.contains(id)) return DownloadState.failed;
+    if (_failed.contains(key)) return DownloadState.failed;
     return DownloadState.none;
   }
 
-  double progressOf(String id) => (_progress[id] ?? 0).clamp(0, 1).toDouble();
+  double progressOf(String key) => (_progress[key] ?? 0).clamp(0, 1).toDouble();
 
-  /// Path of the saved copy, or null if this audio is not on the phone.
-  String? localPath(String id) {
-    final s = _saved[id];
+  /// Path of the saved copy, or null if it is not on the phone.
+  String? localPath(String key) {
+    final s = _saved[key];
     if (s == null) return null;
     final path = '$_root/$_dir/${s.fileName}';
     return File(path).existsSync() ? path : null;
@@ -83,7 +108,7 @@ class Downloads extends ChangeNotifier {
       if (await f.exists()) {
         final data = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
         for (final e in data.entries) {
-          final s = SavedAudio.fromJson(Map<String, dynamic>.from(e.value as Map));
+          final s = SavedItem.fromJson(Map<String, dynamic>.from(e.value as Map));
           if (File('$_root/$_dir/${s.fileName}').existsSync()) _saved[e.key] = s;
         }
       }
@@ -91,14 +116,14 @@ class Downloads extends ChangeNotifier {
 
     _downloader.configureNotification(
       running: const TaskNotification('Downloading', '{displayName}'),
-      complete: const TaskNotification('Saved for offline listening', '{displayName}'),
+      complete: const TaskNotification('Saved for offline', '{displayName}'),
       error: const TaskNotification('Download failed', '{displayName}'),
+      paused: const TaskNotification('Download paused', '{displayName}'),
       progressBar: true,
     );
     _downloader.updates.listen(_onUpdate);
     await _downloader.start(autoCleanDatabase: true);
 
-    // Pick up downloads that finished or are still running from a previous session.
     for (final r in await _downloader.database.allRecords()) {
       final id = r.task.taskId;
       if (r.status == TaskStatus.complete && !_saved.containsKey(id)) {
@@ -117,19 +142,41 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> download(AudioItem audio) async {
-    if (_saved.containsKey(audio.id) || _progress.containsKey(audio.id)) return;
-    _failed.remove(audio.id);
-    _progress[audio.id] = 0;
+  Future<void> download(AudioItem audio) => _start(
+        kind: audio.source == 'podcasts' ? SavedKind.podcast : SavedKind.audio,
+        id: audio.id,
+        title: audio.title,
+        url: audio.audioUrl,
+        ext: audio.extension,
+        data: audio.toJson(),
+      );
+
+  Future<void> downloadEbook(Map<String, dynamic> book) => _start(
+        kind: SavedKind.ebook,
+        id: '${book['id']}',
+        title: '${book['title'] ?? 'eBook'}',
+        url: '${book['fileUrl'] ?? ''}',
+        ext: 'pdf',
+        data: {
+          for (final e in book.entries)
+            if (e.value is String || e.value is num || e.value is bool) e.key: e.value,
+        },
+      );
+
+  Future<void> _start({required SavedKind kind, required String id, required String title, required String url, required String ext, required Map<String, dynamic> data}) async {
+    final k = key(kind, id);
+    if (url.isEmpty || _saved.containsKey(k) || _progress.containsKey(k)) return;
+    _failed.remove(k);
+    _progress[k] = 0;
     notifyListeners();
     final task = DownloadTask(
-      taskId: audio.id,
-      url: audio.audioUrl,
-      filename: '${audio.id}.${audio.extension}',
+      taskId: k,
+      url: url,
+      filename: '$k.$ext',
       directory: _dir,
       baseDirectory: BaseDirectory.applicationDocuments,
-      displayName: audio.title,
-      metaData: jsonEncode(audio.toJson()),
+      displayName: title,
+      metaData: jsonEncode({'kind': kind.name, 'id': id, 'title': title, 'data': data}),
       updates: Updates.statusAndProgress,
       requiresWiFi: wifiOnly,
       retries: 3,
@@ -137,8 +184,8 @@ class Downloads extends ChangeNotifier {
     );
     final ok = await _downloader.enqueue(task);
     if (!ok) {
-      _progress.remove(audio.id);
-      _failed.add(audio.id);
+      _progress.remove(k);
+      _failed.add(k);
       notifyListeners();
     }
   }
@@ -149,14 +196,14 @@ class Downloads extends ChangeNotifier {
     }
   }
 
-  Future<void> cancel(String id) async {
-    await _downloader.cancelTaskWithId(id);
-    _progress.remove(id);
+  Future<void> cancel(String key) async {
+    await _downloader.cancelTaskWithId(key);
+    _progress.remove(key);
     notifyListeners();
   }
 
-  Future<void> remove(String id) async {
-    final s = _saved.remove(id);
+  Future<void> remove(String key) async {
+    final s = _saved.remove(key);
     if (s != null) {
       final f = File('$_root/$_dir/${s.fileName}');
       if (await f.exists()) await f.delete();
@@ -166,8 +213,8 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> removeAll() async {
-    for (final id in _saved.keys.toList()) {
-      await remove(id);
+    for (final k in _saved.keys.toList()) {
+      await remove(k);
     }
   }
 
@@ -195,17 +242,35 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> _finish(Task task) async {
-    final id = task.taskId;
-    _progress.remove(id);
+    final k = task.taskId;
+    _progress.remove(k);
     try {
-      final audio = AudioItem.fromMap(Map<String, dynamic>.from(jsonDecode(task.metaData) as Map));
+      final meta = Map<String, dynamic>.from(jsonDecode(task.metaData) as Map);
+      final SavedKind kind;
+      final Map<String, dynamic> data;
+      if (meta.containsKey('kind')) {
+        kind = SavedKind.values.byName('${meta['kind']}');
+        data = Map<String, dynamic>.from(meta['data'] as Map);
+      } else {
+        kind = SavedKind.audio; // downloads started by version 1
+        data = meta;
+      }
       final file = File('$_root/$_dir/${task.filename}');
       if (!await file.exists()) return;
-      _saved[id] = SavedAudio(audio: audio, fileName: task.filename, bytes: await file.length(), savedAt: DateTime.now());
+      _saved[k] = SavedItem(
+        kind: kind,
+        id: '${data['id']}',
+        title: '${data['title'] ?? ''}',
+        data: data,
+        fileName: task.filename,
+        bytes: await file.length(),
+        savedAt: DateTime.now(),
+      );
       await _writeIndex();
-      _api.increment('audios', id, 'downloads');
+      final col = switch (kind) { SavedKind.audio => 'audios', SavedKind.podcast => 'podcasts', SavedKind.ebook => 'ebooks' };
+      if (kind != SavedKind.podcast) _api.increment(col, '${data['id']}', 'downloads');
     } catch (_) {
-      _failed.add(id);
+      _failed.add(k);
     }
     notifyListeners();
   }

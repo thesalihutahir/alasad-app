@@ -5,6 +5,10 @@ class Brand {
   static const brownDark = Color(0xFF432E16);
   static const brown = Color(0xFF655037);
   static const sand = Color(0xFFF8F6F2);
+  static const beige = Color(0xFFF0E4D4);
+  static const gray = Color(0xFF6B7280);
+  static const lightGray = Color(0xFF9CA3AF);
+  static const border = Color(0xFFF3F4F6);
   static const line = Color(0xFFE9E3DA);
   static const muted = Color(0xFF8A7A66);
 }
@@ -20,7 +24,7 @@ ThemeData buildTheme() {
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Lato');
   final t = base.textTheme;
   return base.copyWith(
-    scaffoldBackgroundColor: Brand.sand,
+    scaffoldBackgroundColor: Colors.white,
     textTheme: t.copyWith(
       headlineMedium: t.headlineMedium?.copyWith(fontFamily: 'Agency', color: Brand.brownDark, fontSize: 30, height: 1.05),
       headlineSmall: t.headlineSmall?.copyWith(fontFamily: 'Agency', color: Brand.brownDark, fontSize: 24, height: 1.1),
@@ -31,7 +35,7 @@ ThemeData buildTheme() {
       labelSmall: t.labelSmall?.copyWith(color: Brand.muted, fontSize: 11, letterSpacing: 0.2),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Brand.sand,
+      backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,

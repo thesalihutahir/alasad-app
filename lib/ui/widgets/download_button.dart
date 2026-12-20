@@ -1,14 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/models.dart';
 import '../../services/downloads.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 
+/// Round download button with progress, matching the website's circular
+/// download icon. Shows a tick once the item is saved on the phone.
 class DownloadButton extends StatelessWidget {
-  const DownloadButton({super.key, required this.audio});
+  const DownloadButton({super.key, required this.saveKey, required this.onStart, this.size = 34, this.label, this.light = false});
 
-  final AudioItem audio;
+  final String saveKey;
+  final VoidCallback onStart;
+  final double size;
+
+  /// When set, renders a wide pill button (e.g. "DOWNLOAD MP3").
+  final String? label;
+
+  /// Pill drawn for a dark background.
+  final bool light;
 
   @override
   Widget build(BuildContext context) {
@@ -16,57 +25,69 @@ class DownloadButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: downloads,
       builder: (context, _) {
-        final state = downloads.stateOf(audio.id);
+        final state = downloads.stateOf(saveKey);
+        final p = downloads.progressOf(saveKey);
+        final busy = state == DownloadState.queued || state == DownloadState.running;
+        VoidCallback? onTap;
         switch (state) {
           case DownloadState.done:
-            return IconButton(
-              tooltip: 'Saved offline. Tap to remove.',
-              icon: const Icon(Icons.download_done_rounded, color: Brand.gold),
-              onPressed: () => _confirmRemove(context, downloads),
-            );
+            onTap = () => _confirmRemove(context, downloads);
           case DownloadState.queued:
           case DownloadState.running:
-            final p = downloads.progressOf(audio.id);
-            return IconButton(
-              tooltip: 'Cancel download',
-              onPressed: () => downloads.cancel(audio.id),
-              icon: SizedBox(
-                width: 24,
-                height: 24,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircularProgressIndicator(
-                      value: state == DownloadState.queued ? null : p,
-                      strokeWidth: 2.5,
-                      color: Brand.gold,
-                      backgroundColor: Brand.line,
-                    ),
-                    const Icon(Icons.close_rounded, size: 12, color: Brand.brown),
-                  ],
-                ),
-              ),
-            );
+            onTap = () => downloads.cancel(saveKey);
           case DownloadState.failed:
-            return IconButton(
-              tooltip: 'Download failed. Try again.',
-              icon: const Icon(Icons.refresh_rounded, color: Colors.redAccent),
-              onPressed: () => downloads.download(audio),
-            );
           case DownloadState.none:
-            return IconButton(
-              tooltip: 'Download for offline',
-              icon: const Icon(Icons.download_rounded, color: Brand.muted),
-              onPressed: () {
-                downloads.download(audio);
-                if (downloads.wifiOnly) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Will download when you are on Wi-Fi.')),
-                  );
-                }
-              },
-            );
+            onTap = () {
+              onStart();
+              if (downloads.wifiOnly) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Will download when you are on Wi-Fi.')));
+              }
+            };
         }
+        final icon = switch (state) {
+          DownloadState.done => Icons.download_done_rounded,
+          DownloadState.failed => Icons.refresh_rounded,
+          _ => Icons.download_rounded,
+        };
+        final color = state == DownloadState.done ? Brand.gold : (state == DownloadState.failed ? Colors.redAccent : Brand.lightGray);
+
+        if (label != null) {
+          final text = switch (state) {
+            DownloadState.done => 'SAVED OFFLINE',
+            DownloadState.queued || DownloadState.running => 'DOWNLOADING ${(p * 100).round()}%',
+            DownloadState.failed => 'RETRY DOWNLOAD',
+            DownloadState.none => label!,
+          };
+          return OutlinedButton.icon(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: light ? Colors.white : Brand.brownDark,
+              side: BorderSide(color: state == DownloadState.done ? Brand.gold : (light ? Colors.white.withValues(alpha: 0.35) : const Color(0xFFE5E7EB))),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+            ),
+            icon: busy
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, value: state == DownloadState.queued ? null : p, color: Brand.gold))
+                : Icon(icon, size: 18, color: state == DownloadState.done ? Brand.gold : (light ? Colors.white : Brand.brownDark)),
+            label: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+          );
+        }
+
+        return InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFF3F4F6)), color: Colors.white),
+            child: busy
+                ? Padding(
+                    padding: const EdgeInsets.all(7),
+                    child: CircularProgressIndicator(strokeWidth: 2.2, value: state == DownloadState.queued ? null : p, color: Brand.gold, backgroundColor: const Color(0xFFF3F4F6)),
+                  )
+                : Icon(icon, size: size * 0.47, color: color),
+          ),
+        );
       },
     );
   }
@@ -76,13 +97,13 @@ class DownloadButton extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Remove download?'),
-        content: const Text('It will no longer play offline. You can download it again anytime.'),
+        content: const Text('It will no longer open offline. You can download it again anytime.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
         ],
       ),
     );
-    if (ok == true) await downloads.remove(audio.id);
+    if (ok == true) await downloads.remove(saveKey);
   }
 }
