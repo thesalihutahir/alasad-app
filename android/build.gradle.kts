@@ -19,6 +19,13 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Android lint crashes on the webview plugin's generated Kotlin (a lint bug,
+// not a problem in our code), so skip the release lint check. Dart code is
+// still checked by `flutter analyze` in CI.
+allprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
