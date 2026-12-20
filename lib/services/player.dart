@@ -1,0 +1,117 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/firestore_rest.dart';
+import '../data/models.dart';
+import 'downloads.dart';
+
+/// One shared player for the whole app, with lock-screen and notification
+/// controls. Remembers where you stopped in each audio.
+class Player extends ChangeNotifier {
+  Player(this._api, this._downloads) {
+    _subs.add(player.sequenceStateStream.listen((_) => _onTrackChanged()));
+    _subs.add(player.playerStateStream.listen((_) => notifyListeners()));
+    _subs.add(player.positionStream.listen(_maybeSavePosition));
+  }
+
+  final FirestoreRest _api;
+  final Downloads _downloads;
+  final player = AudioPlayer();
+  final _subs = <StreamSubscription<dynamic>>[];
+  final _counted = <String>{};
+  List<AudioItem> queue = const [];
+  DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
+  String? error;
+
+  AudioItem? get current {
+    final i = player.currentIndex;
+    if (i == null || i < 0 || i >= queue.length) return null;
+    return queue[i];
+  }
+
+  static String _posKey(String id) => 'pos_$id';
+
+  Future<void> playQueue(List<AudioItem> items, int index) async {
+    if (items.isEmpty) return;
+    error = null;
+    queue = List.of(items);
+    final sources = [for (final a in queue) _sourceFor(a)];
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getInt(_posKey(queue[index].id)) ?? 0;
+    try {
+      await player.setAudioSources(sources, initialIndex: index, initialPosition: Duration(milliseconds: saved));
+      notifyListeners();
+      unawaited(player.play());
+    } catch (e) {
+      error = _downloads.localPath(queue[index].id) == null
+          ? 'This audio needs internet. Download it to listen offline.'
+          : 'Could not play this audio.';
+      notifyListeners();
+    }
+  }
+
+  AudioSource _sourceFor(AudioItem a) {
+    final tag = MediaItem(
+      id: a.id,
+      title: a.title,
+      artist: a.speaker.isEmpty ? null : a.speaker,
+      album: a.series.isEmpty ? 'Al-Asad Education Foundation' : a.series,
+      artUri: a.coverUrl == null ? null : Uri.tryParse(a.coverUrl!),
+    );
+    final local = _downloads.localPath(a.id);
+    return local != null ? AudioSource.file(local, tag: tag) : AudioSource.uri(Uri.parse(a.audioUrl), tag: tag);
+  }
+
+  void _onTrackChanged() {
+    final a = current;
+    if (a != null && _counted.add(a.id)) {
+      _api.increment('audios', a.id, 'plays');
+    }
+    notifyListeners();
+  }
+
+  Future<void> _maybeSavePosition(Duration pos) async {
+    final now = DateTime.now();
+    if (now.difference(_lastSave).inSeconds < 5) return;
+    _lastSave = now;
+    final a = current;
+    if (a == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final dur = player.duration;
+    // Finished (or nearly): start from the beginning next time.
+    if (dur != null && dur - pos < const Duration(seconds: 15)) {
+      await prefs.remove(_posKey(a.id));
+    } else if (pos > const Duration(seconds: 10)) {
+      await prefs.setInt(_posKey(a.id), pos.inMilliseconds);
+    }
+  }
+
+  Future<void> toggle() => player.playing ? player.pause() : player.play();
+
+  Future<void> skip(Duration by) async {
+    final dur = player.duration ?? Duration.zero;
+    var to = player.position + by;
+    if (to < Duration.zero) to = Duration.zero;
+    if (dur > Duration.zero && to > dur) to = dur;
+    await player.seek(to);
+  }
+
+  Future<void> stop() async {
+    await player.stop();
+    queue = const [];
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    player.dispose();
+    super.dispose();
+  }
+}
