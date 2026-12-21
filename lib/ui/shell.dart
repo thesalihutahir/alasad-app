@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/push.dart';
+import 'router.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/media_screen.dart';
@@ -40,6 +42,16 @@ class AppShellState extends State<AppShell> {
   int index = 0;
   final _keys = List.generate(_tabs.length, (_) => GlobalKey<NavigatorState>());
   final _roots = const <Widget>[HomeScreen(), MediaScreen(), DownloadsScreen(), MoreScreen()];
+
+  @override
+  void initState() {
+    super.initState();
+    // Tapping a push opens its page from whichever tab is showing.
+    Push.instance.attach((path) {
+      final ctx = _keys[index].currentContext;
+      if (ctx != null) go(ctx, path);
+    });
+  }
 
   void select(int i, {bool toRoot = false}) {
     if (i == index || toRoot) _keys[i].currentState?.popUntil((r) => r.isFirst);

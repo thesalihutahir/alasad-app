@@ -8,6 +8,7 @@ import 'screens/blogs_screen.dart';
 import 'screens/involve_screens.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/events_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'screens/programs_screen.dart';
 import 'screens/ebooks_screen.dart';
 import 'screens/gallery_screen.dart';
@@ -60,6 +61,7 @@ void go(BuildContext context, String path) {
     '/blogs' => const BlogsScreen(),
     '/programs' => const ProgramsScreen(),
     '/events' => const EventsScreen(),
+    '/notifications' => const NotificationsScreen(),
     '/about' => const AboutScreen(),
     '/faq' => const FaqScreen(),
     '/terms-and-policies' => const TermsScreen(),

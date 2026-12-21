@@ -16,6 +16,7 @@ import 'audios_screen.dart' show AudioRow;
 import 'ebooks_screen.dart' show EbookScreen;
 import 'podcasts_screen.dart' show youtubeThumb;
 import '../../services/player.dart';
+import '../../services/push.dart';
 import '../widgets/skeleton.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -823,7 +824,10 @@ class _Greeting extends StatelessWidget {
         ),
         RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
         const SizedBox(width: 10),
-        RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', onTap: () => go(context, '/notifications')),
+        ListenableBuilder(
+          listenable: Push.instance,
+          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
+        ),
       ],
     ),
   );

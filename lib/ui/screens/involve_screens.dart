@@ -311,7 +311,10 @@ class GetInvolvedScreen extends StatelessWidget {
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
                     child: Column(
                       children: [
-                        FittedBox(fit: BoxFit.scaleDown, child: Text(n, maxLines: 1, style: agencyStyle(26, color: Brand.gold))),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(n, maxLines: 1, style: agencyStyle(26, color: Brand.gold)),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           l,

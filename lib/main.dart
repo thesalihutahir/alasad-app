@@ -7,6 +7,7 @@ import 'data/content.dart';
 import 'data/firestore_rest.dart';
 import 'services/downloads.dart';
 import 'services/player.dart';
+import 'services/push.dart';
 import 'ui/app_scope.dart';
 import 'ui/shell.dart';
 import 'ui/widgets/lion.dart';
@@ -31,8 +32,9 @@ Future<void> main() async {
   await downloads.init();
   final player = Player(api, downloads);
 
-  // Android 13+ asks before showing notifications (player and downloads).
-  FileDownloader().permissions.request(PermissionType.notifications);
+  // Android 13+ asks before showing notifications (player, downloads, pushes).
+  await FileDownloader().permissions.request(PermissionType.notifications);
+  Push.instance.init();
 
   runApp(AlAsadApp(content: content, downloads: downloads, player: player));
 }
