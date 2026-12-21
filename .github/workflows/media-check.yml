@@ -1,0 +1,55 @@
+name: Media controls check (emulator)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Play audio on an Android 14 emulator and look for the media notification
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash tool/ci_media_check.sh
+
+      - name: Publish evidence to the "ci-checks" pre-release
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ls -la media-check || exit 0
+          gh release view ci-checks >/dev/null 2>&1 || \
+            gh release create ci-checks --prerelease --target "$SHA" --title "CI checks" --notes "Evidence from automated checks. Not an app build."
+          gh release upload ci-checks media-check/* --clobber
+          gh release edit ci-checks --notes "Media check from commit ${SHA:0:7}, $(date -u '+%d %b %Y %H:%M') UTC."

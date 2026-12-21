@@ -46,25 +46,30 @@ jobs:
           if [ -z "$FIREBASE_ANDROID_APP_ID" ] || [ -z "$FIREBASE_SENDER_ID" ]; then
             echo "::warning::FIREBASE_ANDROID_APP_ID / FIREBASE_SENDER_ID are not set. Push notifications stay off in this build."
           fi
-          flutter build apk --release \
+          flutter build apk --release --split-per-abi \
+            --target-platform android-arm,android-arm64 \
+            --split-debug-info=build/symbols \
             --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_ANDROID_APP_ID="$FIREBASE_ANDROID_APP_ID" \
             --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
             --dart-define=FIREBASE_ANDROID_API_KEY="$FIREBASE_ANDROID_API_KEY"
-          cp build/app/outputs/flutter-apk/app-release.apk alasad-app.apk
+          # Most phones are 64-bit (arm64). The arm32 file is for older phones.
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk alasad-app.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk alasad-app-arm32.apk
+          ls -la alasad-app*.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: alasad-app-apk
-          path: alasad-app.apk
+          path: alasad-app*.apk
           retention-days: 30
 
       - name: Publish GitHub release for version tags
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" alasad-app.apk --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" alasad-app.apk alasad-app-arm32.apk --title "$GITHUB_REF_NAME" --generate-notes
 
       - name: Publish test APK to the "test-build" pre-release
         if: ${{ !startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -75,5 +80,5 @@ jobs:
           gh release view test-build >/dev/null 2>&1 || \
             gh release create test-build --prerelease --target "$SHA" --title "Test build" \
               --notes "Latest test APK built from the newest commit. For testing only."
-          gh release upload test-build alasad-app.apk --clobber
+          gh release upload test-build alasad-app.apk alasad-app-arm32.apk --clobber
           gh release edit test-build --notes "Latest test APK, built from commit ${SHA:0:7} on $(date -u '+%d %b %Y %H:%M') UTC. For testing only."

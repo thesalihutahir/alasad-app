@@ -19,7 +19,7 @@ Future<void> main() async {
     androidNotificationChannelId: 'org.alasadfoundation.app.audio',
     androidNotificationChannelName: 'Audio playback',
     androidNotificationOngoing: true,
-    androidNotificationIcon: 'mipmap/ic_launcher',
+    androidNotificationIcon: 'drawable/ic_notification',
   );
 
   final api = FirestoreRest(projectId: AppConfig.projectId, apiKey: AppConfig.apiKey);
@@ -32,11 +32,12 @@ Future<void> main() async {
   await downloads.init();
   final player = Player(api, downloads);
 
-  // Android 13+ asks before showing notifications (player, downloads, pushes).
+  runApp(AlAsadApp(content: content, downloads: downloads, player: player));
+
+  // Android 13+ asks before showing notifications (downloads, pushes).
+  // Asked after the app is on screen so the prompt never holds up start-up.
   await FileDownloader().permissions.request(PermissionType.notifications);
   Push.instance.init();
-
-  runApp(AlAsadApp(content: content, downloads: downloads, player: player));
 }
 
 class AlAsadApp extends StatelessWidget {
