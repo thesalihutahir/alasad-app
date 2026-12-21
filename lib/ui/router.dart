@@ -3,6 +3,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import 'screens/audios_screen.dart';
+import 'screens/video_screen.dart';
+import 'screens/podcast_play_screen.dart';
+import 'screens/audio_play_screen.dart';
 import 'screens/about_screens.dart';
 import 'screens/blogs_screen.dart';
 import 'screens/involve_screens.dart';
@@ -38,6 +41,23 @@ void go(BuildContext context, String path) {
     final t = uri.queryParameters['type'];
     return push(context, BlogReadScreen(id: seg[2], kind: t == null ? null : BlogKind.fromType(t)));
   }
+  // Detail pages, using the website's own paths (links from pushes and the site).
+  if (seg.length >= 3 && seg[0] == 'media') {
+    final id = seg.last;
+    final Widget? detail = switch ((seg[1], seg[2])) {
+      ('audios', 'play') => AudioPlayScreen(id: id),
+      ('audios', 'series') => AudioSeriesScreen(id: id),
+      ('podcasts', 'play') => PodcastPlayScreen(id: id),
+      ('podcasts', 'shows') => PodcastShowScreen(id: id),
+      ('videos', 'playlists') => VideoPlaylistScreen(id: id),
+      ('ebooks', 'read') => EbookScreen(id: id),
+      ('ebooks', 'collections') => EbookCollectionScreen(id: id),
+      ('gallery', 'albums') => AlbumScreen(id: id),
+      _ => null,
+    };
+    if (detail != null && seg.length == 4) return detail is AudioPlayScreen ? pushFull(context, detail) : push(context, detail);
+  }
+  if (seg.length == 3 && seg[0] == 'media' && seg[1] == 'videos' && seg[2] != 'playlists') return push(context, VideoScreen(id: seg[2]));
   if (seg.length == 3 && seg[0] == 'get-involved' && seg[1] == 'donate') {
     openOnWebsite(path);
     return;
