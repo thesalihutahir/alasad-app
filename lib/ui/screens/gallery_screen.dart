@@ -6,6 +6,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import 'audios_screen.dart' show CollectionHeader;
 
 const _ratios = [3 / 4, 4 / 3, 1.0, 3 / 5];
@@ -62,7 +63,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             const SectionTitle('Recent Moments', divider: false, size: 26),
             const SizedBox(height: 18),
             if (!c.has('gallery_photos'))
-              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+              const SkeletonGrid(ratio: 0.8)
             else if (photos.isEmpty)
               const EmptyNote('No photos added yet.', icon: Icons.photo_outlined)
             else
@@ -127,7 +128,7 @@ class Masonry extends StatelessWidget {
     Widget tile(int i) => Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: GestureDetector(
-            onTap: () => push(context, PhotoViewer(photos: photos, index: i)),
+            onTap: () => pushFull(context, PhotoViewer(photos: photos, index: i)),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: AspectRatio(aspectRatio: _ratios[i % _ratios.length], child: Img(photos[i].opt('url'))),

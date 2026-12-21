@@ -6,16 +6,21 @@ import 'screens/audios_screen.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/ebooks_screen.dart';
 import 'screens/gallery_screen.dart';
-import 'screens/home_screen.dart';
 import 'screens/media_screen.dart';
 import 'screens/placeholder_screen.dart';
 import 'screens/podcasts_screen.dart';
 import 'screens/search_screen.dart';
+import 'shell.dart';
 import 'screens/videos_screen.dart';
 
 /// Opens the screen for a website path, so links read like the website's.
 void go(BuildContext context, String path) {
   if (path == '/') return goHome(context);
+  final shell = AppShell.maybeOf(context);
+  if (shell != null) {
+    final tab = switch (path) { '/media' => 1, '/downloads' => 2, '/more' => 3, _ => -1 };
+    if (tab >= 0) return shell.select(tab, toRoot: true);
+  }
   final Widget? page = switch (path) {
     '/media' => const MediaScreen(),
     '/media/audios' => const AudiosScreen(),
@@ -37,13 +42,15 @@ void push(BuildContext context, Widget page) {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 }
 
+/// Opens a page over the whole app, hiding the nav bar (player, reader, photos).
+void pushFull(BuildContext context, Widget page) {
+  Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => page));
+}
+
 void goHome(BuildContext context) {
-  final nav = Navigator.of(context);
-  if (nav.canPop()) {
-    nav.popUntil((r) => r.isFirst);
-  } else {
-    nav.pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
-  }
+  final shell = AppShell.maybeOf(context);
+  if (shell != null) return shell.select(0, toRoot: true);
+  Navigator.of(context).popUntil((r) => r.isFirst);
 }
 
 Future<void> openExternal(String url) async {

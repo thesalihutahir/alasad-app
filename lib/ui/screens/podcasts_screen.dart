@@ -7,6 +7,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/download_button.dart';
 import '../widgets/media_row.dart';
 import 'audios_screen.dart';
@@ -122,7 +123,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
             ListHeader(title: 'Recent Episodes', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
             const SizedBox(height: 20),
             if (!c.has('podcasts'))
-              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+              const SkeletonList(wide: true)
             else if (filtered.isEmpty)
               const EmptyNote('No episodes found', icon: Icons.mic_none_rounded)
             else ...[

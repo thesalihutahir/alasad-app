@@ -5,6 +5,7 @@ import '../app_scope.dart';
 import '../format.dart';
 import '../site.dart';
 import '../theme.dart';
+import 'skeleton.dart';
 import 'smart_text.dart';
 
 /// The website's "Discussion" box: read comments and post one (needs internet).
@@ -130,7 +131,7 @@ class _CommentsSectionState extends State<CommentsSection> {
           if (_comments == null && !_failed)
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator(color: Brand.gold, strokeWidth: 2)),
+              child: SkeletonList(count: 2),
             )
           else if (_failed)
             const _Note('Comments are available when you are online.')

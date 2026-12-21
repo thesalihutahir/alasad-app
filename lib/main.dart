@@ -8,7 +8,8 @@ import 'data/firestore_rest.dart';
 import 'services/downloads.dart';
 import 'services/player.dart';
 import 'ui/app_scope.dart';
-import 'ui/screens/home_screen.dart';
+import 'ui/shell.dart';
+import 'ui/widgets/lion.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
@@ -23,6 +24,9 @@ Future<void> main() async {
   final api = FirestoreRest(projectId: AppConfig.projectId, apiKey: AppConfig.apiKey);
   final content = ContentStore(api);
   await content.init();
+  // Start loading while the splash plays.
+  content.loadAll(const ['audios', 'audio_series', 'videos', 'podcasts', 'ebooks', 'articles', 'news', 'programs', 'events']);
+  content.loadDoc('general_settings/homepage');
   final downloads = Downloads(api);
   await downloads.init();
   final player = Player(api, downloads);
@@ -50,8 +54,27 @@ class AlAsadApp extends StatelessWidget {
         title: 'Al-Asad',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: const HomeScreen(),
+        home: const _Root(),
       ),
+    );
+  }
+}
+
+/// Shows the animated splash once, then the app with a soft fade.
+class _Root extends StatefulWidget {
+  const _Root();
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> {
+  bool _splash = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 600),
+      child: _splash ? SplashScreen(key: const ValueKey('splash'), onDone: () => setState(() => _splash = false)) : const AppShell(key: ValueKey('app')),
     );
   }
 }

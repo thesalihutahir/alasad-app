@@ -7,6 +7,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/smart_text.dart';
@@ -53,7 +54,7 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
         if (ep == null) {
           return SitePage(children: [
             if (!c.has('podcasts'))
-              const Padding(padding: EdgeInsets.all(64), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+              const SkeletonPage()
             else ...[
               const EmptyNote('Episode Not Found', icon: Icons.mic_none_rounded),
               DashedButton('Browse Podcasts', onTap: () => go(context, '/media/podcasts')),

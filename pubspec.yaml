@@ -47,6 +47,7 @@ dependencies:
   pdfrx: ^3.7.1
   url_launcher: ^6.3.3
   share_plus: ^13.3.1
+  path_drawing: ^1.0.1
 
 dev_dependencies:
   flutter_test:

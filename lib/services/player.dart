@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -71,7 +72,44 @@ class Player extends ChangeNotifier {
     if (a != null && _counted.add(a.id)) {
       _api.increment(a.source, a.id, 'plays');
     }
+    if (a != null) {
+      SharedPreferences.getInstance().then((p) => p.setString(lastKey, jsonEncode(a.toJson())));
+    }
     notifyListeners();
+  }
+
+  static const lastKey = 'last_audio';
+
+  /// The audio played most recently, with how far the listener got (0..1),
+  /// for "Continue listening".
+  static Future<({AudioItem audio, double progress})?> lastPlayed() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(lastKey);
+    if (raw == null) return null;
+    try {
+      final a = AudioItem.fromMap(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+      final pos = prefs.getInt(_posKey(a.id)) ?? 0;
+      final dur = prefs.getInt('dur_${a.id}') ?? 0;
+      return (audio: a, progress: dur > 0 ? (pos / dur).clamp(0.0, 1.0) : 0.0);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Whether [items] is the list the player is working through.
+  bool isQueue(List<AudioItem> items) =>
+      queue.length == items.length && queue.isNotEmpty && Iterable.generate(queue.length).every((i) => queue[i].id == items[i].id);
+
+  Future<void> next() async {
+    if (player.hasNext) await player.seekToNext();
+  }
+
+  Future<void> previous() async {
+    if (player.position > const Duration(seconds: 5) || !player.hasPrevious) {
+      await player.seek(Duration.zero);
+    } else {
+      await player.seekToPrevious();
+    }
   }
 
   Future<void> _maybeSavePosition(Duration pos) async {
@@ -83,6 +121,7 @@ class Player extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final dur = player.duration;
     // Finished (or nearly): start from the beginning next time.
+    if (dur != null) await prefs.setInt('dur_${a.id}', dur.inMilliseconds);
     if (dur != null && dur - pos < const Duration(seconds: 15)) {
       await prefs.remove(_posKey(a.id));
     } else if (pos > const Duration(seconds: 10)) {

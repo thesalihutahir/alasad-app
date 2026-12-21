@@ -7,6 +7,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/download_button.dart';
 import '../widgets/media_row.dart';
 import '../widgets/smart_text.dart';
@@ -93,7 +94,7 @@ class _AudiosScreenState extends State<AudiosScreen> {
             ListHeader(title: 'Recent Uploads', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
             const SizedBox(height: 20),
             if (!c.has('audios'))
-              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+              const SkeletonList()
             else if (filtered.isEmpty)
               const _NoResults(title: 'No audio tracks found')
             else ...[
@@ -138,7 +139,7 @@ class AudioRow extends StatelessWidget {
         size: audio.fileSize,
         date: slashDate(audio.date),
         highlight: player.current?.id == audio.id,
-        onTap: () => push(context, AudioPlayScreen(id: audio.id, queue: queue)),
+        onTap: () => pushFull(context, AudioPlayScreen(id: audio.id, queue: queue)),
         trailing: DownloadButton(saveKey: audio.saveKey, onStart: () => downloads.download(audio)),
       ),
     );
@@ -291,7 +292,7 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
       builder: (context, _) {
         final s = c.find('audio_series', widget.id);
         if (s == null) {
-          return SitePage(children: [c.has('audio_series') ? const EmptyNote('Series not found') : const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator(color: Brand.gold)))]);
+          return SitePage(children: [c.has('audio_series') ? const EmptyNote('Series not found') : const SkeletonPage()]);
         }
         final tracks = sortByDate(audioItems(c).where((a) => a.series == s.s('title')).toList(), newestFirst: _newest);
         final q = _q.toLowerCase();

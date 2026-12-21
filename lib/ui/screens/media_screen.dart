@@ -2,15 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
 import '../app_scope.dart';
+import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/smart_text.dart';
 import 'audio_play_screen.dart';
 import 'ebooks_screen.dart';
 import 'podcast_play_screen.dart';
+import 'podcasts_screen.dart' show youtubeThumb;
 import 'video_screen.dart';
 
+/// Media tab: one card per library, then the newest items across all of them.
 class MediaScreen extends StatefulWidget {
   const MediaScreen({super.key});
   @override
@@ -18,25 +22,12 @@ class MediaScreen extends StatefulWidget {
 }
 
 class _MediaScreenState extends State<MediaScreen> {
-  static const _cols = ['videos', 'audios', 'podcasts', 'ebooks'];
-  static const _sections = [
-    ('Video Library', 'Lectures, Events & Series', 'assets/images/heroes/media-videos-hero.webp', Icons.videocam_outlined, '/media/videos'),
-    ('Audio Archive', 'Sermons, Tafsir & Recitations', 'assets/images/heroes/media-audios-hero.webp', Icons.mic_none_rounded, '/media/audios'),
-    ('Podcasts', 'Discussions & Insights', 'assets/images/heroes/media-podcasts-hero.webp', Icons.headphones_outlined, '/media/podcasts'),
-    ('Publications', 'Books, Papers & Articles', 'assets/images/heroes/media-ebooks-hero.webp', Icons.menu_book_outlined, '/media/ebooks'),
-    ('Photo Gallery', 'Moments & Memories', 'assets/images/heroes/media-gallery-hero.webp', Icons.photo_camera_outlined, '/media/gallery'),
-  ];
+  static const _cols = ['videos', 'audios', 'audio_series', 'podcasts', 'ebooks', 'gallery_albums'];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     AppScope.of(context).content.loadAll(_cols);
-  }
-
-  Doc? _latest(List<Doc> list) {
-    if (list.isEmpty) return null;
-    final l = [...list]..sort((a, b) => (b.d('createdAt') ?? DateTime(0)).compareTo(a.d('createdAt') ?? DateTime(0)));
-    return l.first;
   }
 
   @override
@@ -45,36 +36,176 @@ class _MediaScreenState extends State<MediaScreen> {
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
-        final latest = <(String, Doc, IconData, VoidCallback)>[
-          if (_latest(c.list('videos')) case final v?) ('Video', v, Icons.play_arrow_rounded, () => push(context, VideoScreen(id: v.id))),
-          if (_latest(c.list('audios')) case final a?) ('Audio', a, Icons.mic_none_rounded, () => push(context, AudioPlayScreen(id: a.id))),
-          if (_latest(c.list('podcasts')) case final p?) ('Podcast', p, Icons.headphones_outlined, () => push(context, PodcastPlayScreen(id: p.id))),
-          if (_latest(c.list('ebooks')) case final e?) ('eBook', e, Icons.menu_book_outlined, () => push(context, EbookScreen(id: e.id))),
-        ];
+        DateTime when(Doc d) => d.d('date') ?? d.d('createdAt') ?? DateTime(0);
+        final latest = <(String, Doc, String?, VoidCallback)>[
+          for (final v in c.list('videos').take(4)) ('Video', v, youtubeThumb(v), () => push(context, VideoScreen(id: v.id))),
+          for (final a in c.list('audios').take(4)) ('Audio', a, a.opt('thumbnail'), () => pushFull(context, AudioPlayScreen(id: a.id))),
+          for (final p in c.list('podcasts').take(4)) ('Podcast', p, youtubeThumb(p), () => push(context, PodcastPlayScreen(id: p.id))),
+          for (final e in c.list('ebooks').take(4)) ('eBook', e, e.opt('coverUrl'), () => push(context, EbookScreen(id: e.id))),
+        ]..sort((a, b) => when(b.$2).compareTo(when(a.$2)));
+        final loading = !c.has('audios');
+        String count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
         return SitePage(
+          header: false,
           onRefresh: () => c.loadAll(_cols, force: true),
           children: [
-            const OfflineNote(),
-            const DarkHero(
-              image: 'assets/images/heroes/media-overview-hero.webp',
-              badge: 'Digital Archive',
-              badgeIcon: Icons.local_library_outlined,
-              title: 'Media\nResources',
-              subtitle: 'Access our archive of knowledge, lectures, and publications. Designed to inspire, educate, and preserve our heritage.',
-              height: 450,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('DIGITAL ARCHIVE', style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2)),
+                    Text('Media Library', style: agencyStyle(36, height: 1.0)),
+                  ]),
+                ),
+                RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', dark: true, onTap: () => go(context, '/search')),
+              ]),
             ),
-            const SizedBox(height: 56),
-            const SectionTitle('Library Sections', eyebrow: 'Browse Content'),
-            const SizedBox(height: 32),
-            for (final (title, sub, img, icon, path) in _sections) _SectionCard(title: title, subtitle: sub, image: img, icon: icon, onTap: () => go(context, path)),
-            const SizedBox(height: 48),
-            const SectionTitle('Latest Releases', eyebrow: 'Fresh Content', size: 26),
-            const SizedBox(height: 24),
-            if (latest.isEmpty && !c.has('videos'))
-              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+            const OfflineNote(),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 38,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                children: [
+                  for (final (label, path) in const [
+                    ('Audios', '/media/audios'),
+                    ('Videos', '/media/videos'),
+                    ('Podcasts', '/media/podcasts'),
+                    ('eBooks', '/media/ebooks'),
+                    ('Gallery', '/media/gallery'),
+                    ('Audio series', '/media/audios/series'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        label: Text(label),
+                        onPressed: () => go(context, path),
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFFEFE8DE)),
+                        shape: const StadiumBorder(),
+                        labelStyle: const TextStyle(fontSize: 13, color: Brand.gray, fontFamily: 'Lato'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (loading)
+              const Shimmer(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(children: [
+                    Expanded(child: Bone(height: 300, radius: 26)),
+                    SizedBox(width: 12),
+                    Expanded(child: Column(children: [Bone(height: 144, radius: 24), SizedBox(height: 12), Bone(height: 144, radius: 24)])),
+                  ]),
+                ),
+              )
             else
-              for (final (type, d, icon, onTap) in latest) _ReleaseRow(type: type, doc: d, icon: icon, onTap: onTap),
-            const SizedBox(height: 56),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SizedBox(
+                  height: 300,
+                  child: Row(children: [
+                    Expanded(
+                      flex: 115,
+                      child: _PhotoCard(
+                        title: 'Audio\nArchive',
+                        meta: '${count(c.list('audios').length, 'lecture', 'lectures')} · ${count(c.list('audio_series').length, 'series', 'series')}',
+                        image: 'assets/images/heroes/media-audios-hero.webp',
+                        icon: Icons.headphones_outlined,
+                        big: true,
+                        onTap: () => go(context, '/media/audios'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 100,
+                      child: Column(children: [
+                        Expanded(
+                          child: _PhotoCard(
+                            title: 'Videos',
+                            meta: count(c.list('videos').length, 'video', 'videos'),
+                            image: 'assets/images/heroes/media-videos-hero.webp',
+                            onTap: () => go(context, '/media/videos'),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          child: _PhotoCard(
+                            title: 'Podcasts',
+                            meta: count(c.list('podcasts').length, 'episode', 'episodes'),
+                            image: 'assets/images/heroes/media-podcasts-hero.webp',
+                            onTap: () => go(context, '/media/podcasts'),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(children: [
+                Expanded(
+                  child: _TileCard(title: 'eBooks', meta: count(c.list('ebooks').length, 'book', 'books'), icon: Icons.menu_book_outlined, color: Brand.beige, onTap: () => go(context, '/media/ebooks')),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _TileCard(
+                    title: 'Gallery',
+                    meta: count(c.list('gallery_albums').length, 'album', 'albums'),
+                    icon: Icons.photo_library_outlined,
+                    color: Colors.white,
+                    onTap: () => go(context, '/media/gallery'),
+                  ),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 26, 20, 8),
+              child: Text('Latest Releases', style: agencyStyle(23)),
+            ),
+            if (loading)
+              const SkeletonList(count: 4)
+            else if (latest.isEmpty)
+              const EmptyNote('Nothing here yet')
+            else
+              for (final (type, d, img, onTap) in latest.take(8))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: onTap,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Row(children: [
+                          ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 54, height: 54, child: Img(img))),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(
+                                [type, if ((d.s('category').isNotEmpty ? d.s('category') : d.s('language')).isNotEmpty) (d.s('category').isNotEmpty ? d.s('category') : d.s('language'))].join(' · ').toUpperCase(),
+                                style: const TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                              ),
+                              const SizedBox(height: 2),
+                              SmartText(d.s('title'), maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark)),
+                              const SizedBox(height: 2),
+                              Text(shortDate(when(d)), style: const TextStyle(fontSize: 11, color: Brand.muted)),
+                            ]),
+                          ),
+                          const Icon(Icons.chevron_right_rounded, color: Color(0xFFC3B8A8)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
           ],
         );
       },
@@ -82,132 +213,79 @@ class _MediaScreenState extends State<MediaScreen> {
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.subtitle, required this.image, required this.icon, required this.onTap});
+class _PhotoCard extends StatelessWidget {
+  const _PhotoCard({required this.title, required this.meta, required this.image, required this.onTap, this.icon, this.big = false});
   final String title;
-  final String subtitle;
+  final String meta;
   final String image;
-  final IconData icon;
+  final IconData? icon;
+  final bool big;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 26),
-      child: Material(
-        clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(16),
-        elevation: 6,
-        shadowColor: Colors.black26,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 254,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Img(image),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [Color(0xE6432E16), Color(0x66432E16), Color(0x1A000000)],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 32,
-                  right: 32,
-                  bottom: 32,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-                            ),
-                            child: Icon(icon, color: Brand.gold, size: 22),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(title, style: agencyStyle(32, color: Colors.white, height: 1.0)),
-                                const SizedBox(height: 6),
-                                Text(subtitle.toUpperCase(),
-                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w700)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      Container(height: 1, color: Colors.white.withValues(alpha: 0.2)),
-                    ],
-                  ),
-                ),
-              ],
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(big ? 26 : 24),
+          child: Stack(fit: StackFit.expand, children: [
+            Img(image),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x1A2B1D0D), Color(0xE02B1D0D)]),
+              ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  if (icon != null)
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+                      child: Icon(icon, color: Colors.white, size: 18),
+                    ),
+                  const Spacer(),
+                  const Icon(Icons.north_east_rounded, color: Colors.white, size: 20),
+                ]),
+                const Spacer(),
+                Text(title, style: agencyStyle(big ? 27 : 21, color: Colors.white, height: 1.0)),
+                const SizedBox(height: 4),
+                Text(meta, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+              ]),
+            ),
+          ]),
         ),
-      ),
-    );
-  }
+      );
 }
 
-class _ReleaseRow extends StatelessWidget {
-  const _ReleaseRow({required this.type, required this.doc, required this.icon, required this.onTap});
-  final String type;
-  final Doc doc;
+class _TileCard extends StatelessWidget {
+  const _TileCard({required this.title, required this.meta, required this.icon, required this.color, required this.onTap});
+  final String title;
+  final String meta;
   final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final img = doc.opt('thumbnail') ?? doc.opt('coverUrl') ?? doc.opt('cover');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFF3F4F6))),
+  Widget build(BuildContext context) => Material(
+        color: color,
+        borderRadius: BorderRadius.circular(24),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(24),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 78, height: 78, child: Img(img))),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Tag(type, size: 9),
-                      const SizedBox(height: 6),
-                      SmartText(doc.s('title'), maxLines: 2, style: agencyStyle(20, height: 1.15)),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: const BoxDecoration(color: Color(0xFFF9FAFB), shape: BoxShape.circle),
-                  child: const Icon(Icons.arrow_forward_rounded, size: 15, color: Color(0xFFD1D5DB)),
-                ),
-              ],
+          child: SizedBox(
+            height: 96,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [Icon(icon, color: Brand.gold, size: 21), const Spacer(), const Icon(Icons.north_east_rounded, color: Brand.brownDark, size: 19)]),
+                const Spacer(),
+                Text(title, style: agencyStyle(20)),
+                Text(meta, style: const TextStyle(fontSize: 11, color: Brand.muted)),
+              ]),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
 }

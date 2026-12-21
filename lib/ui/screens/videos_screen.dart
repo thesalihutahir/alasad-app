@@ -6,6 +6,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/media_row.dart';
 import 'audios_screen.dart';
 import 'podcasts_screen.dart';
@@ -95,7 +96,7 @@ class _VideosScreenState extends State<VideosScreen> {
             ListHeader(title: 'Recent Videos', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
             const SizedBox(height: 20),
             if (!c.has('videos'))
-              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+              const SkeletonList(wide: true)
             else if (filtered.isEmpty)
               const EmptyNote('No videos found', icon: Icons.videocam_off_outlined)
             else ...[

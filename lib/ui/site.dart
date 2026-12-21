@@ -6,14 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_scope.dart';
 import 'router.dart';
+import 'shell.dart';
 import 'theme.dart';
-import 'widgets/mini_player.dart';
 import 'widgets/smart_text.dart';
 
 const agency = 'Agency';
 
-TextStyle agencyStyle(double size, {Color color = Brand.brownDark, double height = 1.1}) =>
-    TextStyle(fontFamily: agency, fontSize: size, color: color, height: height);
+TextStyle agencyStyle(double size, {Color color = Brand.brownDark, double height = 1.1}) => TextStyle(fontFamily: agency, fontSize: size, color: color, height: height);
 
 /// Image from the network with the website's fallback picture, or a bundled asset.
 class Img extends StatelessWidget {
@@ -42,66 +41,61 @@ class Img extends StatelessWidget {
 
 /// The page frame used by every screen: header, side menu, content, footer, mini player.
 class SitePage extends StatelessWidget {
-  const SitePage({super.key, required this.children, this.onRefresh, this.footer = true, this.background = Colors.white});
+  const SitePage({super.key, required this.children, this.onRefresh, this.footer = false, this.background = Brand.sand, this.title, this.header = true, this.actions = const []});
 
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
   final bool footer;
   final Color background;
+  final String? title;
+
+  /// Tab roots draw their own header.
+  final bool header;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final list = ListView(
-      padding: EdgeInsets.zero,
+      padding: EdgeInsets.only(bottom: navInset, top: header ? 0 : MediaQuery.paddingOf(context).top),
       children: [...children, if (footer) const SiteFooter()],
     );
     return Scaffold(
       backgroundColor: background,
-      appBar: const SiteHeader(),
-      drawer: const SiteDrawer(),
+      appBar: header ? AppTopBar(title: title, actions: actions) : null,
       body: onRefresh == null ? list : RefreshIndicator(color: Brand.gold, onRefresh: onRefresh!, child: list),
-      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayer()),
     );
   }
 }
 
-class SiteHeader extends StatelessWidget implements PreferredSizeWidget {
-  const SiteHeader({super.key});
+/// Top bar for inner pages: round back button, optional title, search.
+class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
+  const AppTopBar({super.key, this.title, this.actions = const []});
+  final String? title;
+  final List<Widget> actions;
 
   @override
-  Size get preferredSize => const Size.fromHeight(76);
+  Size get preferredSize => const Size.fromHeight(68);
 
   @override
   Widget build(BuildContext context) {
     final canPop = Navigator.of(context).canPop();
     return Material(
-      color: Colors.white,
-      elevation: 1.5,
-      shadowColor: Colors.black.withValues(alpha: 0.25),
+      color: Brand.sand,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 76,
+          height: 68,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                _RoundButton(
-                  icon: Icons.menu_rounded,
-                  tooltip: 'Menu',
-                  onTap: () => Scaffold.of(context).openDrawer(),
-                ),
-                if (canPop) ...[
-                  const SizedBox(width: 8),
-                  _RoundButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', light: true, onTap: () => Navigator.of(context).maybePop()),
-                ],
-                const SizedBox(width: 16),
+                if (canPop) RoundIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: () => Navigator.of(context).maybePop()) else Image.asset('assets/images/mark.png', height: 36),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: GestureDetector(
-                    onTap: () => goHome(context),
-                    child: Image.asset('assets/images/logo.png', height: 42, fit: BoxFit.contain, alignment: Alignment.centerRight),
-                  ),
+                  child: title == null ? const SizedBox.shrink() : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: agencyStyle(24)),
                 ),
+                ...actions,
+                RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
               ],
             ),
           ),
@@ -111,25 +105,56 @@ class SiteHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.onTap, required this.tooltip, this.light = false});
-
+/// White round button with a soft shadow (or dark when [dark]).
+class RoundIconButton extends StatelessWidget {
+  const RoundIconButton({super.key, required this.icon, required this.onTap, required this.tooltip, this.dark = false, this.size = 44, this.badge = false});
   final IconData icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String tooltip;
-  final bool light;
+  final bool dark;
+  final double size;
+  final bool badge;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: light ? Brand.sand : Brand.brownDark,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 21, color: light ? Brand.brownDark : Colors.white)),
+      child: Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: dark ? null : [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 2))],
+        ),
+        child: Material(
+          color: dark ? Brand.brownDark : Colors.white,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(icon, size: 21, color: dark ? Colors.white : Brand.brownDark),
+                  if (badge)
+                    Positioned(
+                      top: size * 0.25,
+                      right: size * 0.27,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Brand.gold,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -173,198 +198,10 @@ const navItems = [
   NavItem('Contact', '/contact', Icons.mail_outline_rounded),
 ];
 
-class SiteDrawer extends StatefulWidget {
-  const SiteDrawer({super.key});
-
-  @override
-  State<SiteDrawer> createState() => _SiteDrawerState();
-}
-
-class _SiteDrawerState extends State<SiteDrawer> {
-  String? _open;
-
-  void _go(String path) {
-    Navigator.of(context).pop();
-    go(context, path);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final downloads = AppScope.of(context).downloads;
-    return Drawer(
-      width: 290,
-      backgroundColor: Brand.brownDark,
-      shape: const RoundedRectangleBorder(),
-      child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 12, 18),
-              child: Row(
-                children: [
-                  ColorFiltered(
-                    colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
-                    child: Image.asset('assets/images/mark.png', height: 30),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('Menu', style: agencyStyle(22, color: Colors.white)),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: Colors.white.withValues(alpha: 0.7)),
-                  ),
-                ],
-              ),
-            ),
-            Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  GestureDetector(
-                    onTap: () => _go('/search'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                      margin: const EdgeInsets.only(bottom: 20),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                      child: Row(
-                        children: [
-                          Icon(Icons.search_rounded, size: 18, color: Colors.white.withValues(alpha: 0.5)),
-                          const SizedBox(width: 10),
-                          Text('Search...', style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  for (final item in navItems) ...[
-                    _DrawerRow(
-                      item: item,
-                      expanded: _open == item.name,
-                      onTap: () => _go(item.path),
-                      onToggle: item.children.isEmpty ? null : () => setState(() => _open = _open == item.name ? null : item.name),
-                    ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeInOut,
-                      child: _open == item.name
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 4, bottom: 8),
-                              child: Column(
-                                children: [
-                                  for (final c in item.children)
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(8),
-                                      onTap: () => _go(c.path),
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(48, 10, 16, 10),
-                                        child: Row(
-                                          children: [
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.7), shape: BoxShape.circle),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(c.name, style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 14)),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            )
-                          : const SizedBox(width: double.infinity),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
-                  const SizedBox(height: 8),
-                  ListenableBuilder(
-                    listenable: downloads,
-                    builder: (context, _) => _DrawerRow(
-                      item: const NavItem('My Downloads', '/downloads', Icons.download_for_offline_outlined),
-                      expanded: false,
-                      trailing: downloads.saved.isEmpty ? null : '${downloads.saved.length}',
-                      onTap: () => _go('/downloads'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'Al-Asad Education Foundation',
-                style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.4), fontFamily: 'monospace'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DrawerRow extends StatelessWidget {
-  const _DrawerRow({required this.item, required this.expanded, required this.onTap, this.onToggle, this.trailing});
-
-  final NavItem item;
-  final bool expanded;
-  final VoidCallback onTap;
-  final VoidCallback? onToggle;
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Icon(item.icon, size: 20, color: Colors.white.withValues(alpha: 0.85)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(item.name, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14, letterSpacing: 0.3)),
-            ),
-            if (trailing != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: Brand.gold, borderRadius: BorderRadius.circular(20)),
-                child: Text(trailing!, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-              ),
-            if (onToggle != null)
-              InkWell(
-                onTap: onToggle,
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: Colors.white.withValues(alpha: expanded ? 0.8 : 0.6),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class SiteFooter extends StatelessWidget {
   const SiteFooter({super.key});
 
-  static const quick = [
-    ('Home', '/'),
-    ('About Us', '/about'),
-    ('Programs', '/programs'),
-    ('Media Library', '/media'),
-    ('Blogs & News', '/blogs'),
-  ];
+  static const quick = [('Home', '/'), ('About Us', '/about'), ('Programs', '/programs'), ('Media Library', '/media'), ('Blogs & News', '/blogs')];
   static const involved = [
     ('Donate', '/get-involved/donate'),
     ('Volunteer', '/get-involved/volunteer'),
@@ -376,22 +213,22 @@ class SiteFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget col(String title, List<(String, String)> links) => Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: agencyStyle(21, color: Brand.gold)),
-              const SizedBox(height: 18),
-              for (final (label, path) in links)
-                InkWell(
-                  onTap: () => go(context, path),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14)),
-                  ),
-                ),
-            ],
-          ),
-        );
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: agencyStyle(21, color: Brand.gold)),
+          const SizedBox(height: 18),
+          for (final (label, path) in links)
+            InkWell(
+              onTap: () => go(context, path),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14)),
+              ),
+            ),
+        ],
+      ),
+    );
     return Container(
       decoration: const BoxDecoration(
         color: Brand.brownDark,
@@ -445,44 +282,61 @@ class DarkHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Img(image),
-          Container(color: const Color(0xFF432E16).withValues(alpha: 0.82)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: Brand.gold.withValues(alpha: 0.12),
-                      border: Border.all(color: Brand.gold.withValues(alpha: 0.35)),
-                      borderRadius: BorderRadius.circular(30),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: SizedBox(
+          height: height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Img(image),
+              Container(color: const Color(0xFF432E16).withValues(alpha: 0.82)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (badge != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Brand.gold.withValues(alpha: 0.12),
+                          border: Border.all(color: Brand.gold.withValues(alpha: 0.35)),
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (badgeIcon != null) ...[Icon(badgeIcon, size: 12, color: Brand.gold), const SizedBox(width: 6)],
+                            Text(
+                              badge!.toUpperCase(),
+                              style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: agencyStyle(38, color: Colors.white, height: 1.0),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (badgeIcon != null) ...[Icon(badgeIcon, size: 12, color: Brand.gold), const SizedBox(width: 6)],
-                        Text(badge!.toUpperCase(), style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.6)),
-                      ],
-                    ),
-                  ),
-                Text(title, textAlign: TextAlign.center, style: agencyStyle(38, color: Colors.white, height: 1.0)),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 10),
-                  Text(subtitle!, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13.5, height: 1.45)),
-                ],
-              ],
-            ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        subtitle!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13.5, height: 1.45),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -508,12 +362,7 @@ class LightHero extends StatelessWidget {
               Img(image),
               const DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00FFFFFF), Color(0x66FFFFFF), Colors.white],
-                    stops: [0, 0.45, 1],
-                  ),
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00F8F6F2), Color(0x66F8F6F2), Brand.sand], stops: [0, 0.45, 1]),
                 ),
               ),
               Align(
@@ -526,11 +375,19 @@ class LightHero extends StatelessWidget {
             ],
           ),
         ),
-        Container(width: 64, height: 4, decoration: BoxDecoration(color: Brand.gold, borderRadius: BorderRadius.circular(4))),
+        Container(
+          width: 64,
+          height: 4,
+          decoration: BoxDecoration(color: Brand.gold, borderRadius: BorderRadius.circular(4)),
+        ),
         if (subtitle != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 18, 32, 8),
-            child: Text(subtitle!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF4B5563), fontSize: 13.5, height: 1.6)),
+            child: Text(
+              subtitle!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF4B5563), fontSize: 13.5, height: 1.6),
+            ),
           ),
       ],
     );
@@ -539,7 +396,18 @@ class LightHero extends StatelessWidget {
 
 /// Section heading with optional small eyebrow, "View All" link and underline.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key, this.eyebrow, this.action, this.onAction, this.subtitle, this.size = 30, this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 0), this.divider = true, this.dot = false});
+  const SectionTitle(
+    this.title, {
+    super.key,
+    this.eyebrow,
+    this.action,
+    this.onAction,
+    this.subtitle,
+    this.size = 30,
+    this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 0),
+    this.divider = true,
+    this.dot = false,
+  });
 
   final String title;
   final String? eyebrow;
@@ -557,7 +425,11 @@ class SectionTitle extends StatelessWidget {
       padding: padding,
       child: Container(
         padding: const EdgeInsets.only(bottom: 14),
-        decoration: divider ? BoxDecoration(border: Border(bottom: BorderSide(color: Brand.brownDark.withValues(alpha: 0.06)))) : null,
+        decoration: divider
+            ? BoxDecoration(
+                border: Border(bottom: BorderSide(color: Brand.brownDark.withValues(alpha: 0.06))),
+              )
+            : null,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -568,11 +440,21 @@ class SectionTitle extends StatelessWidget {
                   if (eyebrow != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(eyebrow!.toUpperCase(), style: const TextStyle(color: Brand.gold, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2)),
+                      child: Text(
+                        eyebrow!.toUpperCase(),
+                        style: const TextStyle(color: Brand.gold, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2),
+                      ),
                     ),
                   Row(
                     children: [
-                      if (dot) ...[Container(width: 8, height: 8, decoration: const BoxDecoration(color: Brand.gold, shape: BoxShape.circle)), const SizedBox(width: 8)],
+                      if (dot) ...[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(color: Brand.gold, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Flexible(child: Text(title, style: agencyStyle(size))),
                     ],
                   ),
@@ -708,9 +590,18 @@ class SearchBox extends StatelessWidget {
               prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Brand.lightGray),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 13),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Brand.gold)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Brand.gold),
+              ),
             ),
           ),
         ],
@@ -723,8 +614,10 @@ class MicroLabel extends StatelessWidget {
   const MicroLabel(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: const TextStyle(color: Brand.lightGray, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2));
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: const TextStyle(color: Brand.lightGray, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2),
+  );
 }
 
 /// "FILTER BY" + pills (selected pill is dark brown).
@@ -762,11 +655,7 @@ class FilterPills extends StatelessWidget {
                       ),
                       child: Text(
                         o,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: o == selected ? FontWeight.w700 : FontWeight.w400,
-                          color: o == selected ? Colors.white : const Color(0xFF4B5563),
-                        ),
+                        style: TextStyle(fontSize: 12.5, fontWeight: o == selected ? FontWeight.w700 : FontWeight.w400, color: o == selected ? Colors.white : const Color(0xFF4B5563)),
                       ),
                     ),
                   ),
@@ -789,11 +678,7 @@ class ListHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SectionTitle(
-      title,
-      action: newestFirst ? 'Newest' : 'Oldest',
-      onAction: onToggle,
-    );
+    return SectionTitle(title, action: newestFirst ? 'Newest' : 'Oldest', onAction: onToggle);
   }
 }
 
@@ -840,7 +725,10 @@ class CoverRow extends StatelessWidget {
                                 children: [
                                   Icon(it.icon, size: 11, color: Colors.white),
                                   const SizedBox(width: 4),
-                                  Text('${it.count}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                                  Text(
+                                    '${it.count}',
+                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                                  ),
                                 ],
                               ),
                             ),
@@ -850,7 +738,11 @@ class CoverRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SmartText(it.title, maxLines: 2, style: const TextStyle(fontSize: 13.5, color: Brand.brownDark, fontWeight: FontWeight.w600, height: 1.25)),
+                  SmartText(
+                    it.title,
+                    maxLines: 2,
+                    style: const TextStyle(fontSize: 13.5, color: Brand.brownDark, fontWeight: FontWeight.w600, height: 1.25),
+                  ),
                 ],
               ),
             ),
@@ -873,7 +765,11 @@ class EmptyNote extends StatelessWidget {
         children: [
           Icon(icon, size: 36, color: const Color(0xFFD1D5DB)),
           const SizedBox(height: 8),
-          Text(text, textAlign: TextAlign.center, style: agencyStyle(19, color: Brand.lightGray)),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: agencyStyle(19, color: Brand.lightGray),
+          ),
         ],
       ),
     );
@@ -899,8 +795,7 @@ class OfflineNote extends StatelessWidget {
                   const Icon(Icons.cloud_off_rounded, size: 16, color: Brand.gold),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text('You are offline. Showing what is saved on this phone.',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12.5)),
+                    child: Text('You are offline. Showing what is saved on this phone.', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12.5)),
                   ),
                 ],
               ),

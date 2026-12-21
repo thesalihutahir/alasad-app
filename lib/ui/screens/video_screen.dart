@@ -6,6 +6,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/smart_text.dart';
@@ -39,7 +40,7 @@ class _VideoScreenState extends State<VideoScreen> {
         if (v == null) {
           return SitePage(children: [
             if (!c.has('videos'))
-              const Padding(padding: EdgeInsets.all(64), child: Center(child: CircularProgressIndicator(color: Brand.gold)))
+              const SkeletonPage()
             else ...[
               const EmptyNote('Video Not Found', icon: Icons.videocam_off_outlined),
               DashedButton('Browse Videos', onTap: () => go(context, '/media/videos')),

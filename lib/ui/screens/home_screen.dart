@@ -12,6 +12,11 @@ import '../widgets/smart_text.dart';
 import 'audio_play_screen.dart';
 import 'podcast_play_screen.dart';
 import 'video_screen.dart';
+import 'audios_screen.dart' show AudioRow;
+import 'ebooks_screen.dart' show EbookScreen;
+import 'podcasts_screen.dart' show youtubeThumb;
+import '../../services/player.dart';
+import '../widgets/skeleton.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -43,34 +48,29 @@ class _HomeScreenState extends State<HomeScreen> {
         final home = c.doc('general_settings/homepage');
         bool show(String key) => !(home?['sections'] is Map && (home!['sections'] as Map)[key] == false);
         final loading = !c.has('audios');
+        final hero = home?['hero'] is Map ? Map<String, dynamic>.from(home!['hero'] as Map) : const <String, dynamic>{};
         return SitePage(
+          header: false,
           onRefresh: () => _load(force: true),
-          children: [
-            const OfflineNote(),
-            if (home?['ticker'] is Map && (home!['ticker'] as Map)['enabled'] == true && '${(home['ticker'] as Map)['text'] ?? ''}'.isNotEmpty)
-              _Ticker(ticker: Map<String, dynamic>.from(home['ticker'] as Map)),
-            _Hero(hero: home?['hero'] is Map ? Map<String, dynamic>.from(home!['hero'] as Map) : const {}),
-            const _IconNav(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(32, 8, 32, 32),
-              child: _PillButton('Make a Donation', onTap: () => go(context, '/get-involved/donate')),
-            ),
-            if (show('showUpdates')) _Updates(items: _updates(c, home), loading: loading),
-            _ActiveProgram(program: _program(c), loading: loading),
-            if (show('showLectures') || show('showAudios'))
-              _LatestMedia(
-                showLectures: show('showLectures'),
-                showAudios: show('showAudios'),
-                video: c.list('videos').firstOrNull,
-                podcast: c.list('podcasts').firstOrNull,
-                audios: _audios(c, home),
-                loading: loading,
-              ),
-            if (show('showEvents')) _Events(events: _events(c), loading: loading),
-            const _VisionMission(),
-            const _Quote(),
-            const _Newsletter(),
-          ],
+          children: loading
+              ? const [HomeSkeleton()]
+              : [
+                  const _Greeting(),
+                  const OfflineNote(),
+                  if (home?['ticker'] is Map && (home!['ticker'] as Map)['enabled'] == true && '${(home['ticker'] as Map)['text'] ?? ''}'.isNotEmpty)
+                    _Ticker(ticker: Map<String, dynamic>.from(home['ticker'] as Map)),
+                  _HeroCard(hero: hero),
+                  const _ContinueListening(),
+                  const _QuickAccess(),
+                  if (show('showLectures') || show('showAudios')) _Featured(c: c, audios: _audios(c, home)),
+                  if (show('showAudios')) _LatestAudios(audios: _audios(c, home)),
+                  if (show('showUpdates')) _Updates(items: _updates(c, home), loading: loading),
+                  _ActiveProgram(program: _program(c), loading: loading),
+                  if (show('showEvents')) _Events(events: _events(c), loading: loading),
+                  const _VisionMission(),
+                  const _Quote(),
+                  const _Newsletter(),
+                ],
         );
       },
     );
@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final f = items.where((a) => a.id == featuredId).firstOrNull;
       if (f != null) items = [f, ...items.where((a) => a.id != featuredId)];
     }
-    return items.take(3).toList();
+    return items.take(5).toList();
   }
 
   List<Doc> _events(ContentStore c) {
@@ -131,125 +131,6 @@ class _Ticker extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Text('${ticker['text']}${link.isEmpty ? '' : '  →'}',
             textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
-      ),
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({required this.hero});
-  final Map<String, dynamic> hero;
-
-  @override
-  Widget build(BuildContext context) {
-    final h = MediaQuery.sizeOf(context).height;
-    final image = '${hero['image'] ?? ''}'.isNotEmpty ? '${hero['image']}' : 'assets/images/heroes/home-main-hero.webp';
-    final sub = '${hero['subtext'] ?? ''}';
-    final headline = '${hero['headline'] ?? ''}';
-    return SizedBox(
-      height: (h * 0.6).clamp(500.0, 640.0),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Img(image, alignment: Alignment.topCenter),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Color(0xE6000000), Color(0x66000000), Color(0x00000000)],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 72,
-            child: Column(
-              children: [
-                Text(
-                  sub.isNotEmpty ? sub.toUpperCase() : 'WELCOME TO\nAL-ASAD EDUCATION FOUNDATION',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: 2, height: 1.45, shadows: [Shadow(blurRadius: 6, color: Colors.black45)]),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  headline.isNotEmpty ? headline : 'Where Education\nCreates Impact',
-                  textAlign: TextAlign.center,
-                  style: agencyStyle(40, color: Brand.gold, height: 1.0).copyWith(shadows: const [Shadow(blurRadius: 6, color: Colors.black45)]),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IconNav extends StatelessWidget {
-  const _IconNav();
-
-  @override
-  Widget build(BuildContext context) {
-    const items = [
-      ('Programs', Icons.assignment_outlined, '/programs'),
-      ('Media', Icons.smart_display_outlined, '/media'),
-      ('Blogs', Icons.newspaper_outlined, '/blogs'),
-      ('About', Icons.people_outline_rounded, '/about'),
-    ];
-    return Transform.translate(
-      offset: const Offset(0, -24),
-      child: Container(
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            for (final (label, icon, path) in items)
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => go(context, path),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: const BoxDecoration(color: Brand.beige, shape: BoxShape.circle),
-                      child: Icon(icon, color: Brand.brownDark, size: 24),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(label, style: agencyStyle(16)),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PillButton extends StatelessWidget {
-  const _PillButton(this.label, {required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Material(
-          color: Brand.gold,
-          shape: const StadiumBorder(),
-          elevation: 6,
-          shadowColor: Brand.gold.withValues(alpha: 0.4),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: SizedBox(width: double.infinity, height: 52, child: Center(child: Text(label, style: agencyStyle(21, color: Colors.white)))),
-          ),
-        ),
       ),
     );
   }
@@ -439,214 +320,6 @@ class _ActiveProgram extends StatelessWidget {
           const SizedBox(height: 32),
           DashedButton('View All Programs', onTap: () => go(context, '/programs')),
         ],
-      ),
-    );
-  }
-}
-
-class _LatestMedia extends StatelessWidget {
-  const _LatestMedia({required this.showLectures, required this.showAudios, required this.video, required this.podcast, required this.audios, required this.loading});
-  final bool showLectures;
-  final bool showAudios;
-  final Doc? video;
-  final Doc? podcast;
-  final List<AudioItem> audios;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: Column(
-        children: [
-          const SectionTitle('Latest Media'),
-          const SizedBox(height: 28),
-          if (showLectures) ...[
-            _MediaCard(
-              doc: video,
-              loading: loading,
-              badge: 'VIDEO',
-              badgeColor: const Color(0xFFDC2626),
-              centerIcon: Icons.play_arrow_rounded,
-              action: 'WATCH NOW',
-              empty: 'No videos yet',
-              onTap: video == null ? null : () => push(context, VideoScreen(id: video!.id)),
-            ),
-            _MediaCard(
-              doc: podcast,
-              loading: loading,
-              badge: 'PODCAST',
-              badgeColor: const Color(0xFF2563EB),
-              centerIcon: Icons.mic_none_rounded,
-              action: 'LISTEN NOW',
-              empty: 'No podcasts yet',
-              onTap: podcast == null ? null : () => push(context, PodcastPlayScreen(id: podcast!.id)),
-            ),
-          ],
-          if (showAudios)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Brand.sand.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Brand.gold.withValues(alpha: 0.1)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [
-                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: Brand.gold, shape: BoxShape.circle)),
-                    const SizedBox(width: 8),
-                    Text('Latest Audios', style: agencyStyle(21)),
-                  ]),
-                  const SizedBox(height: 16),
-                  if (loading)
-                    for (var i = 0; i < 2; i++) Container(height: 88, margin: const EdgeInsets.only(bottom: 12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)))
-                  else if (audios.isEmpty)
-                    const Padding(padding: EdgeInsets.all(16), child: Text('No audios available.', textAlign: TextAlign.center, style: TextStyle(color: Brand.lightGray, fontSize: 13)))
-                  else
-                    for (final a in audios) _MiniAudio(audio: a, all: audios),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0xFFE5E7EB)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () => go(context, '/media/audios'),
-                    child: const Text('OPEN AUDIO LIBRARY', style: TextStyle(color: Brand.brownDark, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 2)),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 32),
-          DashedButton('View All Media Resources', onTap: () => go(context, '/media')),
-        ],
-      ),
-    );
-  }
-}
-
-class _MediaCard extends StatelessWidget {
-  const _MediaCard({required this.doc, required this.loading, required this.badge, required this.badgeColor, required this.centerIcon, required this.action, required this.empty, required this.onTap});
-  final Doc? doc;
-  final bool loading;
-  final String badge;
-  final Color badgeColor;
-  final IconData centerIcon;
-  final String action;
-  final String empty;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = doc;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      child: Material(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFF3F4F6))),
-        child: d == null
-            ? Container(
-                height: 200,
-                color: loading ? const Color(0xFFF3F4F6) : const Color(0xFFF9FAFB),
-                alignment: Alignment.center,
-                child: loading ? null : Text(empty, style: const TextStyle(color: Brand.lightGray)),
-              )
-            : InkWell(
-                onTap: onTap,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Container(color: Colors.black, child: Opacity(opacity: 0.9, child: Img(d.opt('thumbnail')))),
-                          Positioned(left: 12, top: 12, child: Tag(badge, color: badgeColor, filled: true, size: 10)),
-                          Center(
-                            child: Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                              ),
-                              child: Icon(centerIcon, color: Colors.white, size: 28),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SmartText(d.s('title'), style: isArabic(d.s('title')) ? const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Brand.brownDark) : agencyStyle(22)),
-                          const SizedBox(height: 12),
-                          SmartText(d.s('description'), maxLines: 2, style: const TextStyle(fontSize: 14, color: Color(0xFF4B5563), height: 1.5)),
-                          const SizedBox(height: 16),
-                          Row(children: [
-                            Text(action, style: const TextStyle(color: Brand.gold, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 2)),
-                            const Icon(Icons.chevron_right_rounded, size: 14, color: Brand.gold),
-                          ]),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-class _MiniAudio extends StatelessWidget {
-  const _MiniAudio({required this.audio, required this.all});
-  final AudioItem audio;
-  final List<AudioItem> all;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFF3F4F6))),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => push(context, AudioPlayScreen(id: audio.id)),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 64, height: 64, child: Img(audio.coverUrl))),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        Tag(audio.category.isEmpty ? 'Audio' : audio.category, size: 9),
-                        if (audio.fileSize.isNotEmpty) Text(audio.fileSize, style: const TextStyle(fontSize: 9.5, color: Brand.lightGray)),
-                        Text(shortDate(audio.date), style: const TextStyle(fontSize: 9.5, color: Brand.lightGray)),
-                      ]),
-                      const SizedBox(height: 6),
-                      SmartText(audio.title, maxLines: 2, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.25)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1014,5 +687,375 @@ class _Skeleton extends StatelessWidget {
         height: height,
         margin: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         decoration: BoxDecoration(color: const Color(0xFFF3F4F6), borderRadius: BorderRadius.circular(20)),
+      );
+}
+
+class _Greeting extends StatelessWidget {
+  const _Greeting();
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        child: Row(children: [
+          Container(
+            width: 46,
+            height: 46,
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.08), blurRadius: 10)]),
+            child: Image.asset('assets/images/mark.png'),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Assalamu Alaikum', style: TextStyle(fontSize: 12, color: Brand.muted)),
+              Text('أهلاً وسهلاً', textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'Tajawal', fontSize: 18, height: 1.3, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+            ]),
+          ),
+          RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
+          const SizedBox(width: 10),
+          RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', onTap: () => go(context, '/notifications')),
+        ]),
+      );
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.hero});
+  final Map<String, dynamic> hero;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = '${hero['image'] ?? ''}'.isNotEmpty ? '${hero['image']}' : 'assets/images/heroes/home-main-hero.webp';
+    final sub = '${hero['subtext'] ?? ''}';
+    final headline = '${hero['headline'] ?? ''}'.trim();
+    final lines = (headline.isNotEmpty ? headline : 'Where Education\nCreates Impact').split('\n');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: SizedBox(
+          height: 230,
+          child: Stack(fit: StackFit.expand, children: [
+            Img(image, alignment: Alignment.topCenter),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x262B1D0D), Color(0x8C2B1D0D), Color(0xF22B1D0D)],
+                  stops: [0, 0.45, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 16,
+              left: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
+                child: Text((sub.isNotEmpty ? sub : 'Al-Asad Education Foundation').toUpperCase(),
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+              ),
+            ),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 18,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(lines.first, style: agencyStyle(31, color: Colors.white, height: 1.02)),
+                if (lines.length > 1) Text(lines.sublist(1).join(' '), style: agencyStyle(31, color: Brand.gold, height: 1.02)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  const Expanded(child: Text('Lectures, books and programs, in one place.', style: TextStyle(color: Colors.white70, fontSize: 12.5))),
+                  Material(
+                    color: Brand.gold,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => go(context, '/about'),
+                      child: const SizedBox(width: 36, height: 36, child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18)),
+                    ),
+                  ),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContinueListening extends StatefulWidget {
+  const _ContinueListening();
+  @override
+  State<_ContinueListening> createState() => _ContinueListeningState();
+}
+
+class _ContinueListeningState extends State<_ContinueListening> {
+  ({AudioItem audio, double progress})? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    Player.lastPlayed().then((v) {
+      if (mounted) setState(() => _last = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = AppScope.of(context).player;
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final a = player.current ?? _last?.audio;
+        if (a == null) return const SizedBox.shrink();
+        final live = player.current != null;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Material(
+            color: Brand.brownDark,
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => pushFull(context, AudioPlayScreen(id: a.id, queue: live ? player.queue : null, item: a)),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(16), child: SizedBox(width: 56, height: 56, child: Img(a.coverUrl))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(live ? 'NOW PLAYING' : 'CONTINUE LISTENING', style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.6)),
+                      const SizedBox(height: 3),
+                      SmartText(a.title, maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                      const SizedBox(height: 9),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: live
+                            ? StreamBuilder<Duration>(
+                                stream: player.player.positionStream,
+                                builder: (context, snap) {
+                                  final d = player.player.duration?.inMilliseconds ?? 0;
+                                  return LinearProgressIndicator(
+                                    value: d > 0 ? ((snap.data?.inMilliseconds ?? 0) / d).clamp(0.0, 1.0) : 0,
+                                    minHeight: 4,
+                                    color: Brand.gold,
+                                    backgroundColor: Colors.white.withValues(alpha: 0.15),
+                                  );
+                                },
+                              )
+                            : LinearProgressIndicator(value: _last?.progress ?? 0, minHeight: 4, color: Brand.gold, backgroundColor: Colors.white.withValues(alpha: 0.15)),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(width: 12),
+                  Material(
+                    color: Brand.gold,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () async {
+                        if (live) return player.toggle();
+                        await player.playQueue([a], 0);
+                        if (context.mounted && player.error != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(player.error!)));
+                        }
+                      },
+                      child: SizedBox(
+                        width: 46,
+                        height: 46,
+                        child: StreamBuilder<bool>(
+                          stream: player.player.playingStream,
+                          builder: (context, snap) => Icon(live && (snap.data ?? false) ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 26),
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _QuickAccess extends StatelessWidget {
+  const _QuickAccess();
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      ('Audios', Icons.headphones_outlined, '/media/audios'),
+      ('Videos', Icons.videocam_outlined, '/media/videos'),
+      ('Podcasts', Icons.mic_none_rounded, '/media/podcasts'),
+      ('eBooks', Icons.menu_book_outlined, '/media/ebooks'),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(20, 24, 20, 12), child: Text('Quick Access', style: agencyStyle(23))),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(children: [
+          for (final (label, icon, path) in items)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => go(context, path),
+                  child: Column(children: [
+                    Container(
+                      height: 66,
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                      child: Center(child: Icon(icon, color: Brand.gold, size: 26)),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _Featured extends StatelessWidget {
+  const _Featured({required this.c, required this.audios});
+  final ContentStore c;
+  final List<AudioItem> audios;
+
+  @override
+  Widget build(BuildContext context) {
+    final video = c.list('videos').firstOrNull;
+    final podcast = c.list('podcasts').firstOrNull;
+    final audio = audios.firstOrNull;
+    final ebook = c.list('ebooks').firstOrNull;
+    final cards = <Widget>[
+      if (video != null)
+        _FeatureCard(label: 'Video', title: video.s('title'), image: youtubeThumb(video), onTap: () => push(context, VideoScreen(id: video.id))),
+      if (audio != null)
+        _FeatureCard(label: 'Audio', title: audio.title, image: audio.coverUrl, onTap: () => pushFull(context, AudioPlayScreen(id: audio.id))),
+      if (podcast != null)
+        _FeatureCard(label: 'Podcast', title: podcast.s('title'), image: youtubeThumb(podcast), onTap: () => push(context, PodcastPlayScreen(id: podcast.id))),
+      if (ebook != null)
+        _FeatureCard(label: 'eBook', title: ebook.s('title'), image: ebook.opt('coverUrl'), onTap: () => push(context, EbookScreen(id: ebook.id))),
+    ];
+    if (cards.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
+        child: Row(children: [
+          Expanded(child: Text('Featured', style: agencyStyle(23))),
+          GestureDetector(onTap: () => go(context, '/media'), child: const Text('See all', style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700))),
+        ]),
+      ),
+      SizedBox(
+        height: 160,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: cards.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => cards[i],
+        ),
+      ),
+    ]);
+  }
+}
+
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({required this.label, required this.title, required this.image, required this.onTap});
+  final String label;
+  final String title;
+  final String? image;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: SizedBox(
+            width: 220,
+            child: Stack(fit: StackFit.expand, children: [
+              Img(image),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xE62B1D0D)], stops: [0.35, 1]),
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 12,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label.toUpperCase(), style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+                  const SizedBox(height: 2),
+                  SmartText(title, maxLines: 2, style: agencyStyle(19, color: Colors.white, height: 1.05)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _LatestAudios extends StatelessWidget {
+  const _LatestAudios({required this.audios});
+  final List<AudioItem> audios;
+
+  @override
+  Widget build(BuildContext context) {
+    if (audios.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 26, 20, 6),
+        child: Row(children: [
+          Expanded(child: Text('Latest Audios', style: agencyStyle(23))),
+          GestureDetector(onTap: () => go(context, '/media/audios'), child: const Text('See all', style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700))),
+        ]),
+      ),
+      for (final a in audios.take(4)) AudioRow(audio: a, queue: audios),
+    ]);
+  }
+}
+
+/// Home page placeholder while the first data loads.
+class HomeSkeleton extends StatelessWidget {
+  const HomeSkeleton({super.key});
+  @override
+  Widget build(BuildContext context) => Shimmer(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Bone(width: 46, height: 46, radius: 23),
+              SizedBox(width: 12),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Bone(width: 90, height: 10), SizedBox(height: 7), Bone(width: 120, height: 14)]),
+              Spacer(),
+              Bone(width: 44, height: 44, radius: 22),
+              SizedBox(width: 10),
+              Bone(width: 44, height: 44, radius: 22),
+            ]),
+            const SizedBox(height: 18),
+            const Bone(height: 230, radius: 28),
+            const SizedBox(height: 16),
+            const Bone(height: 88, radius: 24),
+            const SizedBox(height: 24),
+            const Bone(width: 130, height: 20),
+            const SizedBox(height: 12),
+            Row(children: [
+              for (var i = 0; i < 4; i++)
+                const Expanded(child: Padding(padding: EdgeInsets.symmetric(horizontal: 5), child: Column(children: [Bone(height: 66, radius: 20), SizedBox(height: 8), Bone(width: 44, height: 10)]))),
+            ]),
+            const SizedBox(height: 24),
+            const Bone(width: 100, height: 20),
+            const SizedBox(height: 12),
+            const Row(children: [Expanded(child: Bone(height: 150, radius: 22)), SizedBox(width: 12), Expanded(child: Bone(height: 150, radius: 22))]),
+          ]),
+        ),
       );
 }
