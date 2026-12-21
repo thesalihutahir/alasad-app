@@ -157,6 +157,8 @@ class _AboutScreenState extends State<AboutScreen> {
             else
               for (final l in leaders)
                 _PersonRow(name: l.s('name'), role: l.s('position'), bio: l.opt('bio') ?? 'Dedicated to serving the community through excellence and integrity.', image: l.opt('image')),
+            const SizedBox(height: 28),
+            const _QuranQuote(),
             const Padding(
               padding: EdgeInsets.fromLTRB(28, 24, 28, 0),
               child: Text(
@@ -170,6 +172,47 @@ class _AboutScreenState extends State<AboutScreen> {
       },
     );
   }
+}
+
+/// Az-Zumar 39:9, which used to close the Home screen.
+class _QuranQuote extends StatelessWidget {
+  const _QuranQuote();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 20),
+    padding: const EdgeInsets.fromLTRB(24, 30, 24, 26),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: Brand.gold.withValues(alpha: 0.2)),
+    ),
+    child: Column(
+      children: [
+        const Icon(Icons.format_quote_rounded, color: Brand.beige, size: 34),
+        const SizedBox(height: 6),
+        const Text(
+          'قُلْ هَلْ يَسْتَوِي الَّذِينَ يَعْلَمُونَ وَالَّذِينَ لَا يَعْلَمُونَ',
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(fontFamily: 'Amiri', fontSize: 22, color: Brand.gold, height: 1.8),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          "\"Say, are those who know equal to those who do not know?\"",
+          textAlign: TextAlign.center,
+          style: agencyStyle(19, color: Brand.brownDark, height: 1.3),
+        ),
+        const SizedBox(height: 12),
+        Container(width: 48, height: 2, color: Brand.gold.withValues(alpha: 0.3)),
+        const SizedBox(height: 10),
+        Text(
+          "The Holy Qur'an, Surah Az-Zumar (39:9)",
+          style: TextStyle(color: Brand.brown.withValues(alpha: 0.75), fontSize: 11.5, fontStyle: FontStyle.italic),
+        ),
+      ],
+    ),
+  );
 }
 
 class _MvCard extends StatelessWidget {

@@ -4,6 +4,7 @@ import '../app_scope.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/newsletter.dart';
 
 /// "More" tab: everything that used to be in the side menu, plus settings.
 class MoreScreen extends StatelessWidget {
@@ -124,6 +125,7 @@ class MoreScreen extends StatelessWidget {
             },
           ),
         ),
+        const Padding(padding: EdgeInsets.fromLTRB(20, 22, 20, 0), child: NewsletterCard()),
         const _Label('App & help'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),

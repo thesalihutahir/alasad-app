@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
 import '../../data/models.dart';
-import '../../services/forms.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../router.dart';
@@ -12,7 +11,8 @@ import '../widgets/smart_text.dart';
 import 'audio_play_screen.dart';
 import 'podcast_play_screen.dart';
 import 'video_screen.dart';
-import 'audios_screen.dart' show AudioRow;
+import 'blogs_screen.dart' show BlogKind, Post, postsOf, openPost;
+import '../widgets/media_row.dart';
 import 'ebooks_screen.dart' show EbookScreen;
 import 'podcasts_screen.dart' show youtubeThumb;
 import '../../services/player.dart';
@@ -27,7 +27,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _cols = ['articles', 'news', 'videos', 'podcasts', 'audios', 'audio_series', 'programs', 'events'];
+  static const _cols = ['articles', 'news', 'research', 'videos', 'video_playlists', 'podcasts', 'podcast_shows', 'audios', 'audio_series', 'ebooks', 'ebook_collections', 'programs', 'events'];
 
   @override
   void didChangeDependencies() {
@@ -63,53 +63,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   _HeroCard(hero: hero),
                   const _ContinueListening(),
                   const _QuickAccess(),
-                  if (show('showLectures') || show('showAudios')) _Featured(c: c, audios: _audios(c, home)),
-                  if (show('showAudios')) _LatestAudios(audios: _audios(c, home)),
-                  if (show('showUpdates')) _Updates(items: _updates(c, home), loading: loading),
-                  _ActiveProgram(program: _program(c), loading: loading),
-                  if (show('showEvents')) _Events(events: _events(c), loading: loading),
-                  const _VisionMission(),
-                  const _Quote(),
-                  const _Newsletter(),
+                  if (show('showLectures') || show('showAudios')) _Featured(c: c, home: home),
+                  if (show('showUpdates')) _LatestUpdates(c: c),
+                  _ActivePrograms(programs: _programs(c)),
+                  if (show('showEvents')) _UpcomingEvents(events: _events(c)),
+                  const SizedBox(height: 8),
                 ],
         );
       },
     );
   }
 
-  List<Doc> _updates(ContentStore c, Doc? home) {
-    final articles = [
-      for (final a in c.list('articles'))
-        if (a['status'] == 'Published') {...a, '_type': 'article', '_cat': 'Article', '_img': a['featuredImage'], '_date': a['createdAt']},
-    ];
-    final news = [
-      for (final n in c.list('news'))
-        if (n['status'] == 'Published')
-          {...n, '_type': 'news', '_cat': 'News', 'title': n['headline'] ?? n['title'], 'excerpt': n['shortDescription'] ?? n['excerpt'], '_img': n['featuredImage'], '_date': n['createdAt']},
-    ];
-    final all = [...articles, ...news]..sort((a, b) => (b.d('_date') ?? DateTime(0)).compareTo(a.d('_date') ?? DateTime(0)));
-    var top = all.take(3).toList();
-    final featuredId = home?['featured'] is Map ? '${(home!['featured'] as Map)['articleId'] ?? ''}' : '';
-    if (featuredId.isNotEmpty) {
-      final f = all.where((u) => u.id == featuredId).firstOrNull;
-      if (f != null) top = [f, ...all.where((u) => u.id != featuredId)].take(3).toList();
-    }
-    return top;
-  }
-
-  Doc? _program(ContentStore c) => c.list('programs').where((p) => p['status'] == 'Active').firstOrNull;
-
-  List<AudioItem> _audios(ContentStore c, Doc? home) {
-    final covers = {for (final s in c.list('audio_series')) s.s('title'): s.opt('cover')};
-    final list = [...c.list('audios')]..sort((a, b) => (b.d('createdAt') ?? DateTime(0)).compareTo(a.d('createdAt') ?? DateTime(0)));
-    var items = [for (final a in list) AudioItem.fromMap(a).withCover(a.opt('thumbnail') ?? covers[a.s('series')])];
-    final featuredId = home?['featured'] is Map ? '${(home!['featured'] as Map)['audioId'] ?? ''}' : '';
-    if (featuredId.isNotEmpty) {
-      final f = items.where((a) => a.id == featuredId).firstOrNull;
-      if (f != null) items = [f, ...items.where((a) => a.id != featuredId)];
-    }
-    return items.take(5).toList();
-  }
+  List<Doc> _programs(ContentStore c) => c.list('programs').where((p) => p['status'] == 'Active').take(4).toList();
 
   List<Doc> _events(ContentStore c) {
     final list = c.list('events').where((e) => e['status'] == 'Upcoming').toList()..sort((a, b) => (a.d('date') ?? DateTime(9999)).compareTo(b.d('date') ?? DateTime(9999)));
@@ -137,657 +102,6 @@ class _Ticker extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Updates extends StatelessWidget {
-  const _Updates({required this.items, required this.loading});
-  final List<Doc> items;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Brand.sand.withValues(alpha: 0.3),
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: Column(
-        children: [
-          const SectionTitle('Latest Updates'),
-          const SizedBox(height: 28),
-          if (loading)
-            for (var i = 0; i < 2; i++) const _Skeleton(height: 320)
-          else if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text('No updates available at the moment.', style: agencyStyle(19, color: Brand.lightGray)),
-            )
-          else
-            for (final u in items) _UpdateCard(item: u),
-          const SizedBox(height: 8),
-          DashedButton('View All Updates', onTap: () => go(context, '/blogs')),
-        ],
-      ),
-    );
-  }
-}
-
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({required this.item});
-  final Doc item;
-
-  @override
-  Widget build(BuildContext context) {
-    final dm = dayMonth(item.d('_date'));
-    final title = item.s('title');
-    final excerpt = item.s('excerpt');
-    final ar = isArabic(title);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      child: Material(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFF3F4F6)),
-        ),
-        child: InkWell(
-          onTap: () => go(context, '/blogs/read/${item.id}?type=${item.s('_type')}'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 208,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    item.opt('_img') == null
-                        ? Container(
-                            color: const Color(0xFFF3F4F6),
-                            child: Center(
-                              child: Text('No Image', style: agencyStyle(17, color: Brand.lightGray)),
-                            ),
-                          )
-                        : Img(item.opt('_img')),
-                    Positioned(
-                      left: 12,
-                      top: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        decoration: BoxDecoration(color: Brand.brownDark.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(20)),
-                        child: Text(
-                          (item.opt('category') ?? item.s('_cat')).toUpperCase(),
-                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.calendar_today_outlined, size: 12, color: Brand.lightGray),
-                        const SizedBox(width: 6),
-                        Text('${dm.day} ${dm.month}', style: const TextStyle(fontSize: 12, color: Brand.lightGray)),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SmartText(
-                      title,
-                      textAlign: ar ? TextAlign.right : TextAlign.left,
-                      style: ar ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.25) : agencyStyle(22, height: 1.1),
-                    ),
-                    const SizedBox(height: 12),
-                    SmartText(
-                      excerpt.isEmpty ? 'Click to read more details...' : excerpt,
-                      maxLines: 3,
-                      textAlign: isArabic(excerpt) ? TextAlign.right : TextAlign.left,
-                      style: const TextStyle(fontSize: 14, color: Color(0xFF4B5563), height: 1.6),
-                    ),
-                    const SizedBox(height: 16),
-                    const Divider(color: Color(0xFFF9FAFB)),
-                    const SizedBox(height: 14),
-                    const Row(
-                      children: [
-                        Text(
-                          'READ MORE',
-                          style: TextStyle(color: Brand.gold, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 2),
-                        ),
-                        SizedBox(width: 4),
-                        Icon(Icons.arrow_forward_rounded, size: 12, color: Brand.gold),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActiveProgram extends StatelessWidget {
-  const _ActiveProgram({required this.program, required this.loading});
-  final Doc? program;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = program;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFF9FAFB))),
-      ),
-      child: Column(
-        children: [
-          const SectionTitle('Active Program'),
-          const SizedBox(height: 28),
-          if (loading)
-            const _Skeleton(height: 260)
-          else if (p == null)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              width: double.infinity,
-              decoration: BoxDecoration(color: const Color(0xFFF9FAFB), borderRadius: BorderRadius.circular(24)),
-              child: const Text(
-                'No active programs found.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Brand.lightGray),
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: Img(p.opt('coverImage') ?? 'assets/images/heroes/programs-overview-hero.webp')),
-                    const Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xE6000000), Color(0x80000000), Color(0x00000000)])),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 40),
-                          if (p.s('category').isNotEmpty) Tag(p.s('category'), color: Brand.gold, filled: true, size: 10),
-                          const SizedBox(height: 16),
-                          SmartText(p.s('title'), style: agencyStyle(34, color: Colors.white, height: 1.05)),
-                          const SizedBox(height: 14),
-                          SmartText(p.s('excerpt'), maxLines: 4, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14, height: 1.55)),
-                          const SizedBox(height: 28),
-                          Material(
-                            color: Colors.white,
-                            shape: const StadiumBorder(),
-                            child: InkWell(
-                              customBorder: const StadiumBorder(),
-                              onTap: () => go(context, '/programs/${p.id}'),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 32, vertical: 13),
-                                child: Text(
-                                  'View Program Details',
-                                  style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700, fontSize: 15),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          const SizedBox(height: 32),
-          DashedButton('View All Programs', onTap: () => go(context, '/programs')),
-        ],
-      ),
-    );
-  }
-}
-
-class _Events extends StatelessWidget {
-  const _Events({required this.events, required this.loading});
-  final List<Doc> events;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Brand.sand.withValues(alpha: 0.3),
-      padding: const EdgeInsets.symmetric(vertical: 64),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionTitle('Upcoming Events', size: 38, subtitle: 'Join us in our journey of knowledge and community.'),
-          const SizedBox(height: 32),
-          if (loading)
-            const _Skeleton(height: 300)
-          else if (events.isEmpty)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.calendar_today_outlined, size: 36, color: Color(0xFFD1D5DB)),
-                  const SizedBox(height: 8),
-                  Text('No Upcoming Events', style: agencyStyle(20, color: Brand.lightGray)),
-                  const SizedBox(height: 4),
-                  const Text('Stay tuned for future announcements.', style: TextStyle(color: Brand.lightGray, fontSize: 13)),
-                ],
-              ),
-            )
-          else
-            SizedBox(
-              height: 360,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                itemCount: events.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 20),
-                itemBuilder: (context, i) => _EventCard(event: events[i]),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EventCard extends StatelessWidget {
-  const _EventCard({required this.event});
-  final Doc event;
-
-  @override
-  Widget build(BuildContext context) {
-    final dm = dayMonth(event.d('date'));
-    return Container(
-      width: 290,
-      padding: const EdgeInsets.all(30),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFF3F4F6)),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Brand.sand.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Brand.gold.withValues(alpha: 0.1)),
-                ),
-                child: Column(
-                  children: [
-                    Text(dm.day, style: agencyStyle(30, height: 1)),
-                    const SizedBox(height: 4),
-                    Text(
-                      dm.month,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2, color: Brand.brownDark),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFF3F4F6)),
-                ),
-                child: Text(
-                  (event.opt('category') ?? 'Event').toUpperCase(),
-                  style: const TextStyle(fontSize: 10, color: Brand.lightGray, fontWeight: FontWeight.w700, letterSpacing: 1),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          SmartText(event.s('title'), maxLines: 3, style: agencyStyle(25, height: 1.1)),
-          const SizedBox(height: 10),
-          Expanded(
-            child: SmartText(event.s('description'), maxLines: 3, style: const TextStyle(fontSize: 13.5, color: Brand.gray, height: 1.5)),
-          ),
-          const Divider(color: Color(0xFFF3F4F6)),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: const BoxDecoration(color: Brand.sand, shape: BoxShape.circle),
-                child: const Icon(Icons.location_on_outlined, size: 14, color: Brand.gold),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(event.opt('location') ?? 'Venue details to be announced', style: const TextStyle(fontSize: 12, color: Brand.gray, height: 1.5)),
-              ),
-            ],
-          ),
-          if (event.s('time').isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const SizedBox(width: 4),
-                const Icon(Icons.access_time_rounded, size: 14, color: Brand.lightGray),
-                const SizedBox(width: 12),
-                Text(event.s('time'), style: const TextStyle(fontSize: 12, color: Brand.lightGray)),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _VisionMission extends StatelessWidget {
-  const _VisionMission();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget card(String title, String text) => Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 28),
-      padding: const EdgeInsets.all(36),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 10))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 4,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(4)),
-              ),
-              const SizedBox(width: 12),
-              Text(title, style: agencyStyle(32, color: Colors.white)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(text, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 15.5, height: 1.6)),
-        ],
-      ),
-    );
-    const icons = [
-      ('EDUCATIONAL\nSUPPORT', Icons.school_outlined, '/programs/educational-support'),
-      ('COMMUNITY\nDEVELOPMENT', Icons.volunteer_activism_outlined, '/programs/community-development'),
-      ('TRAINING &\nINNOVATION', Icons.lightbulb_outline_rounded, '/programs/training-and-innovation'),
-    ];
-    return Container(
-      color: Brand.gold,
-      child: Stack(
-        children: [
-          const Positioned.fill(child: Opacity(opacity: 0.12, child: Img('assets/images/sheikh1.webp'))),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 72, 24, 56),
-            child: Column(
-              children: [
-                card('Vision', "To be a leading force in transforming education through Qur'an values, excellence in learning, and empowerment of communities."),
-                card('Mission', "Expanding access to knowledge through Qur'an-centered and community driven education that nurtures both mind and soul."),
-                const SizedBox(height: 28),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (final (label, icon, path) in icons)
-                      SizedBox(
-                        width: 104,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => go(context, path),
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 64,
-                                height: 64,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                                ),
-                                child: Icon(icon, color: Colors.white, size: 30),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: agencyStyle(11, color: Colors.white.withValues(alpha: 0.85)).copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.4),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Quote extends StatelessWidget {
-  const _Quote();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 64, 24, 64),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(36, 44, 36, 40),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Brand.gold.withValues(alpha: 0.2)),
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: -14,
-                  top: -26,
-                  child: Text(
-                    '“',
-                    style: TextStyle(fontSize: 56, color: Brand.sand.withValues(alpha: 0.9), fontFamily: 'serif'),
-                  ),
-                ),
-                Positioned(
-                  right: -14,
-                  bottom: -40,
-                  child: Text(
-                    '”',
-                    style: TextStyle(fontSize: 56, color: Brand.sand.withValues(alpha: 0.9), fontFamily: 'serif'),
-                  ),
-                ),
-                Column(
-                  children: [
-                    const Text(
-                      'قل هل يستوي الذين يعلمون والذين لا يعلمون',
-                      textAlign: TextAlign.center,
-                      textDirection: TextDirection.rtl,
-                      style: TextStyle(fontFamily: 'Amiri', fontSize: 30, color: Brand.gold, height: 1.7),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      "\"SAY, 'ARE THOSE WHO KNOW EQUAL TO THOSE WHO DO NOT KNOW?'\"",
-                      textAlign: TextAlign.center,
-                      style: agencyStyle(19, color: Brand.brownDark.withValues(alpha: 0.9), height: 1.45).copyWith(letterSpacing: 1.2),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(width: 64, height: 2, color: Brand.gold.withValues(alpha: 0.3)),
-                    const SizedBox(height: 12),
-                    Text(
-                      "— The Holy Qur'an, Surah Az-Zumar (39:9)",
-                      style: TextStyle(color: Brand.brown.withValues(alpha: 0.7), fontSize: 12, fontStyle: FontStyle.italic),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 48),
-          Text('Join us in building a future shaped by knowledge and faith.', textAlign: TextAlign.center, style: agencyStyle(27, height: 1.15)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Newsletter extends StatefulWidget {
-  const _Newsletter();
-  @override
-  State<_Newsletter> createState() => _NewsletterState();
-}
-
-class _NewsletterState extends State<_Newsletter> {
-  final _email = TextEditingController();
-  bool _sending = false;
-  String? _msg;
-  bool _ok = false;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final e = _email.text.trim();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) {
-      setState(() => _msg = 'Please enter a valid email address.');
-      return;
-    }
-    setState(() {
-      _sending = true;
-      _msg = null;
-    });
-    final r = await Forms.submit('newsletter', {'email': e, 'source': 'android-app'});
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      _ok = r.ok;
-      _msg = r.ok ? 'Thank you for subscribing! Please check your inbox.' : r.message;
-      if (r.ok) _email.clear();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Brand.brownDark,
-      padding: const EdgeInsets.fromLTRB(24, 64, 24, 64),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), shape: BoxShape.circle),
-            child: const Icon(Icons.mail_outline_rounded, color: Brand.gold, size: 30),
-          ),
-          const SizedBox(height: 24),
-          Text('Stay Connected', style: agencyStyle(34, color: Colors.white)),
-          const SizedBox(height: 16),
-          Text(
-            'Subscribe to our newsletter to receive updates on lectures, community programs, and opportunities to get involved.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14, height: 1.6),
-          ),
-          const SizedBox(height: 36),
-          TextField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              hintText: 'Enter your email address',
-              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.1),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(40),
-                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(40),
-                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(40),
-                borderSide: const BorderSide(color: Brand.gold),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
-              onPressed: _sending ? null : _submit,
-              child: _sending
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('SUBSCRIBE', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 2, fontSize: 14)),
-            ),
-          ),
-          if (_msg != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: Text(
-                _msg!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _ok ? Brand.gold : const Color(0xFFFCA5A5), fontSize: 13),
-              ),
-            ),
-          const SizedBox(height: 24),
-          Text('We respect your privacy. No spam, ever.', style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 10.5)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Skeleton extends StatelessWidget {
-  const _Skeleton({required this.height});
-  final double height;
-  @override
-  Widget build(BuildContext context) => Container(
-    height: height,
-    margin: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-    decoration: BoxDecoration(color: const Color(0xFFF3F4F6), borderRadius: BorderRadius.circular(20)),
-  );
 }
 
 class _Greeting extends StatelessWidget {
@@ -1073,68 +387,57 @@ class _QuickAccess extends StatelessWidget {
   }
 }
 
+/// Admin-featured picks first, then the newest audio series, video playlist,
+/// podcast show and eBook collection. Single newest items live in Latest Updates.
 class _Featured extends StatelessWidget {
-  const _Featured({required this.c, required this.audios});
+  const _Featured({required this.c, required this.home});
   final ContentStore c;
-  final List<AudioItem> audios;
+  final Doc? home;
 
   @override
   Widget build(BuildContext context) {
-    final video = c.list('videos').firstOrNull;
-    final podcast = c.list('podcasts').firstOrNull;
-    final audio = audios.firstOrNull;
-    final ebook = c.list('ebooks').firstOrNull;
+    final picks = home?['featured'] is Map ? Map<String, dynamic>.from(home!['featured'] as Map) : const <String, dynamic>{};
+    final audioId = '${picks['audioId'] ?? ''}';
+    final articleId = '${picks['articleId'] ?? ''}';
+    final covers = {for (final s in c.list('audio_series')) s.s('title'): s.opt('cover')};
+    final pickAudio = audioId.isEmpty ? null : c.find('audios', audioId);
+    Post? pickPost;
+    if (articleId.isNotEmpty) {
+      final a = c.find('articles', articleId);
+      final n = a == null ? c.find('news', articleId) : null;
+      pickPost = a != null ? Post(BlogKind.article, a) : (n != null ? Post(BlogKind.news, n) : null);
+    }
+    final series = c.list('audio_series').firstOrNull;
+    final playlist = c.list('video_playlists').firstOrNull;
+    final show = c.list('podcast_shows').firstOrNull;
+    final collection = c.list('ebook_collections').firstOrNull;
     final cards = <Widget>[
-      if (video != null)
+      if (pickAudio != null)
         _FeatureCard(
-          label: 'Video',
-          title: video.s('title'),
-          image: youtubeThumb(video),
-          onTap: () => push(context, VideoScreen(id: video.id)),
+          kind: 'Featured audio',
+          icon: Icons.headphones_rounded,
+          title: pickAudio.s('title'),
+          image: pickAudio.opt('thumbnail') ?? covers[pickAudio.s('series')],
+          onTap: () => pushFull(context, AudioPlayScreen(id: pickAudio.id)),
         ),
-      if (audio != null)
-        _FeatureCard(
-          label: 'Audio',
-          title: audio.title,
-          image: audio.coverUrl,
-          onTap: () => pushFull(context, AudioPlayScreen(id: audio.id)),
-        ),
-      if (podcast != null)
-        _FeatureCard(
-          label: 'Podcast',
-          title: podcast.s('title'),
-          image: youtubeThumb(podcast),
-          onTap: () => push(context, PodcastPlayScreen(id: podcast.id)),
-        ),
-      if (ebook != null)
-        _FeatureCard(
-          label: 'eBook',
-          title: ebook.s('title'),
-          image: ebook.opt('coverUrl'),
-          onTap: () => push(context, EbookScreen(id: ebook.id)),
-        ),
+      if (pickPost != null)
+        _FeatureCard(kind: 'Featured read', icon: Icons.auto_stories_outlined, title: pickPost.title, image: pickPost.image, onTap: () => openPost(context, pickPost!)),
+      if (series != null)
+        _FeatureCard(kind: 'Audio series', icon: Icons.graphic_eq_rounded, title: series.s('title'), image: series.opt('cover'), onTap: () => go(context, '/media/audios/series/${series.id}')),
+      if (playlist != null)
+        _FeatureCard(kind: 'Video series', icon: Icons.play_circle_outline_rounded, title: playlist.s('title'), image: playlist.opt('cover'), onTap: () => go(context, '/media/videos/playlists/${playlist.id}')),
+      if (show != null)
+        _FeatureCard(kind: 'Podcast show', icon: Icons.mic_none_rounded, title: show.s('title'), image: show.opt('cover'), onTap: () => go(context, '/media/podcasts/shows/${show.id}')),
+      if (collection != null)
+        _FeatureCard(kind: 'eBook collection', icon: Icons.menu_book_rounded, title: collection.s('title'), image: collection.opt('cover'), onTap: () => go(context, '/media/ebooks/collections/${collection.id}')),
     ];
     if (cards.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
-          child: Row(
-            children: [
-              Expanded(child: Text('Featured', style: agencyStyle(23))),
-              GestureDetector(
-                onTap: () => go(context, '/media'),
-                child: const Text(
-                  'See all',
-                  style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _Head('Featured', onSeeAll: () => go(context, '/media')),
         SizedBox(
-          height: 160,
+          height: 236,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1149,81 +452,355 @@ class _Featured extends StatelessWidget {
 }
 
 class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({required this.label, required this.title, required this.image, required this.onTap});
-  final String label;
+  const _FeatureCard({required this.kind, required this.icon, required this.title, required this.image, required this.onTap});
+  final String kind;
+  final IconData icon;
   final String title;
   final String? image;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: ClipRRect(
+  Widget build(BuildContext context) => SizedBox(
+    width: 176,
+    child: Material(
+      color: Colors.white,
       borderRadius: BorderRadius.circular(22),
-      child: SizedBox(
-        width: 220,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Img(image),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xE62B1D0D)], stops: [0.35, 1]),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(borderRadius: BorderRadius.circular(16), child: Img(image)),
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 8, offset: const Offset(0, 2))],
+                        ),
+                        child: Icon(icon, size: 16, color: Brand.gold),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label.toUpperCase(),
-                    style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4),
-                  ),
-                  const SizedBox(height: 2),
-                  SmartText(title, maxLines: 2, style: agencyStyle(19, color: Colors.white, height: 1.05)),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      kind.toUpperCase(),
+                      maxLines: 1,
+                      style: const TextStyle(color: Brand.gold, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                    ),
+                    const SizedBox(height: 3),
+                    SizedBox(
+                      height: 38,
+                      child: SmartText(title, maxLines: 2, style: agencyStyle(17.5, height: 1.08)),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
   );
 }
 
-class _LatestAudios extends StatelessWidget {
-  const _LatestAudios({required this.audios});
-  final List<AudioItem> audios;
+/// One entry of Latest Updates: the newest item of one content type.
+class _Latest {
+  const _Latest(this.type, this.icon, this.title, this.image, this.date, this.open);
+  final String type;
+  final IconData icon;
+  final String title;
+  final String? image;
+  final DateTime? date;
+  final void Function(BuildContext) open;
+}
+
+class _LatestUpdates extends StatelessWidget {
+  const _LatestUpdates({required this.c});
+  final ContentStore c;
 
   @override
   Widget build(BuildContext context) {
-    if (audios.isEmpty) return const SizedBox.shrink();
+    DateTime? when(Doc d) => d.d('date') ?? d.d('createdAt');
+    Doc? newest(String col) {
+      final l = [...c.list(col)]..sort((a, b) => (when(b) ?? DateTime(0)).compareTo(when(a) ?? DateTime(0)));
+      return l.firstOrNull;
+    }
+
+    final covers = {for (final s in c.list('audio_series')) s.s('title'): s.opt('cover')};
+    final audio = newest('audios');
+    final video = newest('videos');
+    final podcast = newest('podcasts');
+    final ebook = newest('ebooks');
+    final items = <_Latest>[
+      if (audio != null)
+        _Latest('Audio', Icons.headphones_rounded, audio.s('title'), audio.opt('thumbnail') ?? covers[audio.s('series')], when(audio), (ctx) => pushFull(ctx, AudioPlayScreen(id: audio.id))),
+      if (video != null) _Latest('Video', Icons.play_arrow_rounded, video.s('title'), youtubeThumb(video), when(video), (ctx) => push(ctx, VideoScreen(id: video.id))),
+      if (podcast != null)
+        _Latest('Podcast', Icons.mic_none_rounded, podcast.s('title'), youtubeThumb(podcast), when(podcast), (ctx) => push(ctx, PodcastPlayScreen(id: podcast.id))),
+      if (ebook != null) _Latest('eBook', Icons.menu_book_rounded, ebook.s('title'), ebook.opt('coverUrl'), ebook.d('createdAt'), (ctx) => push(ctx, EbookScreen(id: ebook.id))),
+      for (final k in BlogKind.values)
+        if (postsOf(c, k).firstOrNull case final p?) _Latest(k.label, k.icon, p.title, p.image, p.date, (ctx) => openPost(ctx, p)),
+    ]..sort((a, b) => (b.date ?? DateTime(0)).compareTo(a.date ?? DateTime(0)));
+    if (items.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 26, 20, 6),
-          child: Row(
-            children: [
-              Expanded(child: Text('Latest Audios', style: agencyStyle(23))),
-              GestureDetector(
-                onTap: () => go(context, '/media/audios'),
-                child: const Text(
-                  'See all',
-                  style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+        _Head('Latest Updates', onSeeAll: () => go(context, '/media'), bottom: 6),
+        for (final it in items)
+          MediaRow(
+            title: it.title,
+            image: it.image,
+            tag: it.type,
+            date: slashDate(it.date),
+            onTap: () => it.open(context),
+            trailing: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: Brand.sand, shape: BoxShape.circle, border: Border.all(color: Brand.line)),
+              child: Icon(it.icon, size: 17, color: Brand.gold),
+            ),
           ),
-        ),
-        for (final a in audios.take(4)) AudioRow(audio: a, queue: audios),
       ],
     );
   }
 }
+
+/// Active programs: hidden entirely until one is published as Active.
+class _ActivePrograms extends StatelessWidget {
+  const _ActivePrograms({required this.programs});
+  final List<Doc> programs;
+
+  @override
+  Widget build(BuildContext context) {
+    if (programs.isEmpty) return const SizedBox.shrink();
+    final single = programs.length == 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Head('Active Programs', onSeeAll: () => go(context, '/programs')),
+        SizedBox(
+          height: 278,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: single ? const NeverScrollableScrollPhysics() : null,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: programs.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, i) => LayoutBuilder(
+              builder: (context, _) => SizedBox(
+                width: single ? MediaQuery.sizeOf(context).width - 40 : 280,
+                child: _ProgramCard(program: programs[i]),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProgramCard extends StatelessWidget {
+  const _ProgramCard({required this.program});
+  final Doc program;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = program;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => go(context, '/programs/${p.id}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 132,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Img(p.opt('coverImage') ?? 'assets/images/heroes/programs-overview-hero.webp'),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
+                          SizedBox(width: 5),
+                          Text('ACTIVE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: Brand.brownDark)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (p.s('category').isNotEmpty)
+                      Text(
+                        p.s('category').toUpperCase(),
+                        maxLines: 1,
+                        style: const TextStyle(color: Brand.gold, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                      ),
+                    const SizedBox(height: 3),
+                    SmartText(p.s('title'), maxLines: 1, style: agencyStyle(20, height: 1.1)),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: SmartText(p.s('excerpt'), maxLines: 2, style: const TextStyle(fontSize: 12.5, height: 1.45, color: Brand.gray)),
+                    ),
+                    const Row(
+                      children: [
+                        Text('View program', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+                        SizedBox(width: 4),
+                        Icon(Icons.arrow_forward_rounded, size: 15, color: Brand.gold),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Upcoming events: hidden entirely until one is published as Upcoming.
+class _UpcomingEvents extends StatelessWidget {
+  const _UpcomingEvents({required this.events});
+  final List<Doc> events;
+
+  @override
+  Widget build(BuildContext context) {
+    if (events.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Head('Upcoming Events', onSeeAll: () => go(context, '/events'), bottom: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < events.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 82, color: Brand.border),
+                  _EventRow(event: events[i]),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EventRow extends StatelessWidget {
+  const _EventRow({required this.event});
+  final Doc event;
+
+  @override
+  Widget build(BuildContext context) {
+    final dm = dayMonth(event.d('date'));
+    final meta = [event.s('time'), event.opt('location') ?? 'Venue to be announced'].where((s) => s.isNotEmpty).join(' · ');
+    return InkWell(
+      onTap: () => go(context, '/events'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+        child: Row(
+          children: [
+            Container(
+              width: 54,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                children: [
+                  Text(dm.day, style: agencyStyle(24, color: Brand.gold, height: 1)),
+                  const SizedBox(height: 2),
+                  Text(dm.month, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: Brand.brownDark)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (event.s('category').isNotEmpty)
+                    Text(
+                      event.s('category').toUpperCase(),
+                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: Brand.muted),
+                    ),
+                  SmartText(event.s('title'), maxLines: 2, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.25)),
+                  const SizedBox(height: 3),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.lightGray)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Brand.lightGray),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Section heading used across Home: Agency title with an optional "See all".
+class _Head extends StatelessWidget {
+  const _Head(this.title, {this.onSeeAll, this.bottom = 12});
+  final String title;
+  final VoidCallback? onSeeAll;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(20, 26, 20, bottom),
+    child: Row(
+      children: [
+        Expanded(child: Text(title, style: agencyStyle(23))),
+        if (onSeeAll != null)
+          GestureDetector(
+            onTap: onSeeAll,
+            child: const Text('See all', style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700)),
+          ),
+      ],
+    ),
+  );
+}
+
 
 /// Home page placeholder while the first data loads.
 class HomeSkeleton extends StatelessWidget {
