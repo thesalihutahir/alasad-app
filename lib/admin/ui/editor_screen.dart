@@ -1,0 +1,960 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/theme.dart';
+import '../api.dart';
+import '../data.dart';
+import '../schema.dart';
+import '../uploads.dart';
+import 'content_screen.dart' show titleOf;
+import 'kit.dart';
+import 'notify_screen.dart';
+import 'scope.dart';
+
+/// One form for every content type: the fields come from [CollectionDef].
+/// Files are uploaded first, then the item is saved through the website's
+/// server (which checks permissions and keeps version history).
+class EditorScreen extends StatefulWidget {
+  const EditorScreen({super.key, required this.def, this.id});
+  final CollectionDef def;
+  final String? id;
+
+  @override
+  State<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends State<EditorScreen> {
+  CollectionDef get def => widget.def;
+  bool get creating => widget.id == null;
+
+  final Map<String, dynamic> _v = {};
+  final Map<String, TextEditingController> _text = {};
+  final Map<String, PickedFile> _files = {};
+  final Map<String, List<PickedFile>> _batch = {};
+  final Map<String, List<Map<String, dynamic>>> _parents = {};
+  double? _progress;
+  String _progressLabel = '';
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+  String _status = 'Published';
+  DateTime? _publishAt;
+  bool _notify = false;
+
+  static const _textTypes = {F.text, F.multiline, F.markdown, F.number, F.youtube, F.tags};
+
+  @override
+  void initState() {
+    super.initState();
+    _notify = creating && pushPresetFor(def.id) != null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    for (final c in _text.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final data = AdminScope.read(context);
+    try {
+      Map<String, dynamic> doc = {};
+      if (!creating) {
+        doc = await data.doc('${def.id}/${widget.id}') ?? (def.settings ? <String, dynamic>{} : throw 'This item no longer exists.');
+        final bank = doc['bankDetails'];
+        if (bank is Map) doc.addAll(bank.cast<String, dynamic>());
+      }
+      for (final f in def.fields) {
+        var value = creating ? f.initial : _read(doc, f.key);
+        if (value == null && def.settings) value = f.initial;
+        if (creating && f.type == F.date) value = _ymd(DateTime.now());
+        if (value is DateTime && f.type == F.date) value = _ymd(value);
+        if (f.type == F.tags && value is List) value = value.join(', ');
+        if (f.type == F.multiSelect) value = value is List ? value.map((e) => '$e').toList() : <String>[];
+        _v[f.key] = value;
+        if (_textTypes.contains(f.type)) _text[f.key] = TextEditingController(text: value == null ? '' : '$value');
+        if (f.relationTitleKey.isNotEmpty) _v[f.relationTitleKey] = doc[f.relationTitleKey];
+      }
+      // Keep file details the form doesn't show (file name, size...).
+      for (final k in ['fileName', 'fileSize', 'fileFormat']) {
+        if (doc.containsKey(k)) _v[k] = doc[k];
+      }
+      if (def.publish) {
+        _status = creating ? 'Published' : '${doc['status'] ?? 'Published'}';
+        if (!['Published', 'Draft', 'Scheduled'].contains(_status)) _status = 'Published';
+        _publishAt = asDate(doc['publishAt'])?.toLocal();
+      }
+      for (final f in def.fields.where((f) => f.type == F.relation)) {
+        _parents[f.relation] = await data.list(f.relation).catchError((_) => <Map<String, dynamic>>[]);
+      }
+      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  static Object? _read(Map<String, dynamic> doc, String key) {
+    Object? cur = doc;
+    for (final part in key.split('.')) {
+      if (cur is Map) {
+        cur = cur[part];
+      } else {
+        return null;
+      }
+    }
+    return cur;
+  }
+
+  /// {"hero.headline": x} -> {"hero": {"headline": x}}
+  static Map<String, dynamic> _nest(Map<String, dynamic> flat) {
+    final out = <String, dynamic>{};
+    flat.forEach((k, v) {
+      final parts = k.split('.');
+      var m = out;
+      for (final p in parts.take(parts.length - 1)) {
+        m = (m[p] ??= <String, dynamic>{}) as Map<String, dynamic>;
+      }
+      m[parts.last] = v;
+    });
+    return out;
+  }
+
+  static String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  String _str(String key) => _text[key]?.text.trim() ?? '${_v[key] ?? ''}';
+
+  bool _has(FieldDef f) {
+    if (f.isUpload) return _files.containsKey(f.key) || (_batch[f.key]?.isNotEmpty ?? false) || '${_v[f.key] ?? ''}'.isNotEmpty;
+    return _str(f.key).isNotEmpty;
+  }
+
+  Future<void> _save({bool draft = false}) async {
+    final data = AdminScope.read(context);
+    FocusScope.of(context).unfocus();
+    for (final f in def.fields) {
+      if (f.required && !_has(f)) {
+        toast(context, '${f.label} is required.');
+        return;
+      }
+    }
+    final status = draft ? 'Draft' : _status;
+    if (def.settings && _v['maintenanceMode'] == true) {
+      final ok = await confirm(
+        context,
+        title: 'Put the public website in maintenance mode?',
+        message: 'Visitors will see a "We\u2019ll be right back" page instead of the website. The Admin stays available.',
+        action: 'Save',
+        danger: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    if (def.publish && status == 'Scheduled' && (_publishAt == null || _publishAt!.isBefore(DateTime.now()))) {
+      toast(context, 'Choose a future date and time to publish.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final payload = <String, dynamic>{};
+      for (final f in def.fields) {
+        if (f.isUpload) continue;
+        if (_text.containsKey(f.key)) {
+          payload[f.key] = _text[f.key]!.text.trim();
+        } else {
+          payload[f.key] = _v[f.key] ?? '';
+        }
+        if (f.relationTitleKey.isNotEmpty) payload[f.relationTitleKey] = _v[f.relationTitleKey] ?? '';
+      }
+      for (final k in ['fileName', 'fileSize', 'fileFormat']) {
+        if (_v.containsKey(k)) payload[k] = _v[k];
+      }
+      if (def.publish) {
+        payload['status'] = status;
+        payload['publishAt'] = status == 'Scheduled' ? ts(_publishAt!) : null;
+      }
+
+      // Upload new files (one at a time, with progress).
+      final batchField = def.fields.where((f) => _batch[f.key]?.isNotEmpty ?? false).firstOrNull;
+      for (final f in def.fields.where((f) => f.isUpload)) {
+        final file = _files[f.key];
+        if (file == null) {
+          payload[f.key] = _v[f.key] ?? '';
+          continue;
+        }
+        payload[f.key] = await _upload(data, f, file);
+        f.onFile?.call(file, payload);
+      }
+      def.beforeSave?.call(payload, creating);
+      if (creating && !def.settings) payload.addAll(def.onCreate);
+
+      String id = widget.id ?? '';
+      if (batchField != null && creating) {
+        // Gallery: one item per chosen photo.
+        final files = _batch[batchField.key]!;
+        for (var i = 0; i < files.length; i++) {
+          final url = await _upload(data, batchField, files[i], index: i + 1, total: files.length);
+          await data.api.create(def.id, {...payload, batchField.key: url, 'name': files[i].name, 'createdAt': serverTime});
+        }
+      } else if (def.settings) {
+        await data.api.set('${def.id}/$id', {..._nest(payload), 'updatedAt': serverTime}, merge: true);
+      } else if (creating) {
+        id = await data.api.create(def.id, {...payload, 'createdAt': serverTime});
+      } else {
+        await data.api.update('${def.id}/$id', payload);
+      }
+
+      // Optional push to the app's users.
+      final preset = pushPresetFor(def.id);
+      if (_notify && preset != null && status == 'Published' && id.isNotEmpty && data.can('push.send')) {
+        try {
+          await data.api.post('/api/admin/push', preset.message({...payload, 'id': id}, def));
+        } catch (e) {
+          if (mounted) toast(context, 'Saved, but the notification was not sent: $e');
+        }
+      }
+      data.invalidate(def.id);
+      if (!mounted) return;
+      toast(context, status == 'Draft' ? 'Draft saved.' : (status == 'Scheduled' ? 'Scheduled.' : (creating ? 'Published.' : 'Changes saved.')));
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) toast(context, e is String ? e : '$e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _progress = null;
+        });
+      }
+    }
+  }
+
+  Future<String> _upload(AdminData data, FieldDef f, PickedFile file, {int index = 0, int total = 0}) async {
+    setState(() {
+      _progress = 0;
+      _progressLabel = total > 1 ? 'Uploading $index of $total' : 'Uploading ${file.name}';
+    });
+    return data.uploads.upload(
+      file,
+      f.folder,
+      attachment: f.type == F.audio,
+      onProgress: (p) {
+        if (mounted) setState(() => _progress = p);
+      },
+    );
+  }
+
+  Future<void> _pick(FieldDef f) async {
+    try {
+      final batch = def.batchImage && creating && f.type == F.image;
+      final files = await Uploads.pick(f.pickKind, multiple: batch);
+      if (files.isEmpty) return;
+      setState(() {
+        if (batch) {
+          _batch[f.key] = files;
+        } else {
+          _files[f.key] = files.first;
+          final probe = <String, dynamic>{'title': _str('title')};
+          f.onFile?.call(files.first, probe);
+          if (_text.containsKey('title') && _text['title']!.text.trim().isEmpty && '${probe['title'] ?? ''}'.isNotEmpty) _text['title']!.text = '${probe['title']}';
+        }
+      });
+    } on UploadException catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (e) {
+      if (mounted) toast(context, 'Could not open the file: $e');
+    }
+  }
+
+  Future<void> _delete() async {
+    final data = AdminScope.read(context);
+    final ok = await confirm(
+      context,
+      title: 'Delete this ${def.label.toLowerCase()}?',
+      message: const {'team_members', 'leadership_members'}.contains(def.id) ? 'This cannot be undone.' : 'It moves to the Trash, where it can be restored for 30 days.',
+      action: 'Delete',
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      await data.api.delete('${def.id}/${widget.id}');
+      data.invalidate(def.id);
+      if (mounted) {
+        toast(context, 'Moved to Trash.');
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = AdminScope.of(context);
+    final canWrite = data.can(def.writeCap);
+    final title = def.settings ? def.label : (creating ? 'New ${def.label.toLowerCase()}' : 'Edit ${def.label.toLowerCase()}');
+    return Scaffold(
+      backgroundColor: Brand.sand,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: Row(
+                children: [
+                  RoundButton(icon: Icons.close_rounded, tooltip: 'Close', onTap: () => Navigator.pop(context)),
+                  Expanded(
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Brand.brownDark),
+                    ),
+                  ),
+                  if (!creating && !def.settings && canWrite && !_loading && _error == null)
+                    PopupMenuButton<String>(
+                      color: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      icon: const Icon(Icons.more_horiz_rounded, color: Brand.brownDark),
+                      onSelected: (v) {
+                        if (v == 'delete') _delete();
+                        if (v == 'history') pushFull(context, _HistoryScreen(def: def, id: widget.id!)).then((r) => r == true ? _reload() : null);
+                      },
+                      itemBuilder: (_) => [
+                        if (def.publish) const PopupMenuItem(value: 'history', child: Text('Version history')),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete', style: TextStyle(color: Color(0xFFB54A2A))),
+                        ),
+                      ],
+                    )
+                  else if (creating && def.publish && canWrite)
+                    TextButton(
+                      onPressed: _saving ? null : () => _save(draft: true),
+                      child: const Text(
+                        'Save draft',
+                        style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 44),
+                ],
+              ),
+            ),
+            Expanded(child: _body(canWrite)),
+            if (!_loading && _error == null && canWrite) _bottomBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _reload() {
+    setState(() {
+      _loading = true;
+      _files.clear();
+    });
+    _load();
+  }
+
+  Widget _body(bool canWrite) {
+    if (_loading) return const Padding(padding: EdgeInsets.all(20), child: SkeletonCard(rows: 5));
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: ErrorPanel(_error!, onRetry: _reload),
+      );
+    }
+    final fields = def.fields;
+    final children = <Widget>[];
+    if (!canWrite) {
+      children.add(
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFFFDF0DE), borderRadius: BorderRadius.circular(16)),
+          child: const Row(
+            children: [
+              Icon(Icons.lock_outline_rounded, size: 18, color: Color(0xFFB86600)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'View only. Only Super Admins can change this.',
+                  style: TextStyle(color: Color(0xFFB86600), fontWeight: FontWeight.w700, fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_progress != null) children.add(_progressCard());
+    for (var i = 0; i < fields.length; i++) {
+      final f = fields[i];
+      if (f.half && i + 1 < fields.length && fields[i + 1].half) {
+        children.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _field(f, canWrite)),
+              const SizedBox(width: 10),
+              Expanded(child: _field(fields[i + 1], canWrite)),
+            ],
+          ),
+        );
+        i++;
+      } else {
+        children.add(_field(f, canWrite));
+      }
+      children.add(const SizedBox(height: 10));
+    }
+    if (def.publish) children.add(_publishing(canWrite));
+    final preset = pushPresetFor(def.id);
+    if (preset != null && canWrite && AdminScope.read(context).can('push.send')) {
+      children.add(const SizedBox(height: 10));
+      children.add(
+        _Box(
+          child: Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Label('Notify app users'),
+                    SizedBox(height: 3),
+                    Text('Send a push when published', style: TextStyle(fontSize: 13.5, color: Brand.brownDark)),
+                  ],
+                ),
+              ),
+              Switch(value: _notify, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: (v) => setState(() => _notify = v)),
+            ],
+          ),
+        ),
+      );
+    }
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 30), children: children);
+  }
+
+  Widget _progressCard() {
+    final p = (_progress ?? 0).clamp(0.0, 1.0);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(24)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const IconBubble(Icons.cloud_upload_outlined, dark: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _progressLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Brand.sand, fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    Text('${(p * 100).round()}%', style: TextStyle(color: Brand.sand.withValues(alpha: 0.6), fontSize: 11.5)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(value: p, minHeight: 6, color: Brand.gold, backgroundColor: Brand.sand.withValues(alpha: 0.15)),
+          ),
+          const SizedBox(height: 8),
+          Text('Keeps uploading if you switch apps', style: TextStyle(color: Brand.sand.withValues(alpha: 0.5), fontSize: 11)),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(FieldDef f, bool enabled) {
+    switch (f.type) {
+      case F.text:
+      case F.number:
+      case F.youtube:
+      case F.tags:
+      case F.multiline:
+      case F.markdown:
+        final multi = f.type == F.multiline || f.type == F.markdown;
+        return _Box(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Label(f.label + (f.required ? ' *' : '')),
+              TextField(
+                controller: _text[f.key],
+                enabled: enabled,
+                keyboardType: f.type == F.number ? TextInputType.number : (f.type == F.youtube ? TextInputType.url : (multi ? TextInputType.multiline : TextInputType.text)),
+                minLines: f.type == F.markdown ? 8 : (multi ? 3 : 1),
+                maxLines: multi ? null : 1,
+                textCapitalization: f.type == F.youtube ? TextCapitalization.none : TextCapitalization.sentences,
+                style: const TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.4),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: f.hint.isNotEmpty ? f.hint : (f.type == F.markdown ? 'Write here. **bold**, *italic*, # headings and - lists work.' : null),
+                  hintStyle: const TextStyle(color: Color(0xFFBCAE9A), fontSize: 14),
+                  contentPadding: const EdgeInsets.only(top: 4),
+                ),
+              ),
+            ],
+          ),
+        );
+      case F.select:
+        final opts = [...f.options];
+        final cur = '${_v[f.key] ?? ''}';
+        if (cur.isNotEmpty && !opts.contains(cur)) opts.insert(0, cur);
+        return _Tap(
+          label: f.label,
+          value: cur.isEmpty ? 'Choose' : cur,
+          enabled: enabled,
+          onTap: () async {
+            final v = await _choose(f.label, opts, cur);
+            if (v != null) setState(() => _v[f.key] = v);
+          },
+        );
+      case F.relation:
+        final parents = _parents[f.relation] ?? const [];
+        final pDef = collections[f.relation];
+        String label(Map<String, dynamic> d) => pDef == null ? '${d['title'] ?? ''}' : titleOf(pDef, d);
+        final cur = '${_v[f.key] ?? ''}';
+        final shown = f.relationById ? (parents.where((d) => d['id'] == cur).map(label).firstOrNull ?? '${_v[f.relationTitleKey] ?? ''}') : cur;
+        return _Tap(
+          label: f.label,
+          value: shown.isEmpty || shown == 'Stream' ? f.hint : shown,
+          muted: shown.isEmpty,
+          enabled: enabled,
+          onTap: () async {
+            final names = [f.hint, ...parents.map(label)];
+            final v = await _choose(f.label, names, shown.isEmpty ? f.hint : shown);
+            if (v == null) return;
+            setState(() {
+              if (v == f.hint) {
+                _v[f.key] = '';
+                if (f.relationTitleKey.isNotEmpty) _v[f.relationTitleKey] = '';
+              } else if (f.relationById) {
+                final p = parents.firstWhere((d) => label(d) == v);
+                _v[f.key] = p['id'];
+                _v[f.relationTitleKey] = v;
+              } else {
+                _v[f.key] = v;
+              }
+            });
+          },
+        );
+      case F.date:
+        final cur = '${_v[f.key] ?? ''}';
+        return _Tap(
+          label: f.label,
+          value: cur.isEmpty ? 'Choose' : cur,
+          icon: Icons.calendar_today_outlined,
+          enabled: enabled,
+          onTap: () async {
+            final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(cur) ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (d != null) setState(() => _v[f.key] = _ymd(d));
+          },
+        );
+      case F.time:
+        final cur = '${_v[f.key] ?? ''}';
+        return _Tap(
+          label: f.label,
+          value: cur.isEmpty ? 'Choose' : cur,
+          icon: Icons.schedule_rounded,
+          enabled: enabled,
+          onTap: () async {
+            final parts = cur.split(':');
+            final t = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: int.tryParse(parts.first) ?? 10, minute: int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0),
+            );
+            if (t != null) setState(() => _v[f.key] = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+          },
+        );
+      case F.toggle:
+        return _Box(
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  f.label,
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                ),
+              ),
+              Switch(value: _v[f.key] == true, activeTrackColor: Brand.gold, onChanged: enabled ? (v) => setState(() => _v[f.key] = v) : null),
+            ],
+          ),
+        );
+      case F.multiSelect:
+        final cur = (_v[f.key] as List<String>?) ?? <String>[];
+        return _Box(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Label(f.label),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final o in f.options)
+                    FilterChip(
+                      label: Text(o, style: TextStyle(fontSize: 12, color: cur.contains(o) ? Colors.white : Brand.brownDark)),
+                      selected: cur.contains(o),
+                      onSelected: enabled ? (on) => setState(() => _v[f.key] = on ? [...cur, o] : cur.where((x) => x != o).toList()) : null,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      case F.image:
+      case F.audio:
+      case F.pdf:
+        return _fileField(f, enabled);
+    }
+  }
+
+  Widget _fileField(FieldDef f, bool enabled) {
+    final pending = _files[f.key];
+    final batch = _batch[f.key];
+    final current = '${_v[f.key] ?? ''}';
+    final isImage = f.type == F.image;
+    Widget preview;
+    if (isImage) {
+      preview = SizedBox(
+        width: 84,
+        height: 84,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: batch != null && batch.isNotEmpty
+              ? Image.file(File(batch.first.file.path), fit: BoxFit.cover)
+              : pending != null
+              ? Image.file(pending.file, fit: BoxFit.cover)
+              : ThumbImage(current.isEmpty ? null : current, size: 84),
+        ),
+      );
+    } else {
+      preview = IconBubble(f.type == F.audio ? Icons.graphic_eq_rounded : Icons.picture_as_pdf_outlined, size: 48);
+    }
+    final name = batch != null && batch.isNotEmpty
+        ? '${batch.length} photo${batch.length == 1 ? '' : 's'} chosen'
+        : pending?.name ?? (current.isEmpty ? 'No file yet' : '${_v['fileName'] ?? (isImage ? 'Current image' : 'Current file')}');
+    final detail = pending != null
+        ? pending.sizeLabel
+        : (current.isEmpty ? (isImage ? 'JPG, PNG or WEBP · up to 10 MB' : (f.type == F.audio ? 'MP3, M4A, WAV… · up to 50 MB' : 'PDF · up to 60 MB')) : '${_v['fileSize'] ?? 'Uploaded'}');
+    return _Box(
+      child: Row(
+        children: [
+          preview,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Label(f.label + (f.required ? ' *' : '')),
+                const SizedBox(height: 3),
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                ),
+                Text(detail, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
+              ],
+            ),
+          ),
+          if (enabled)
+            TextButton(
+              onPressed: _saving ? null : () => _pick(f),
+              child: Text(
+                current.isEmpty && pending == null && batch == null ? 'Choose' : 'Replace',
+                style: const TextStyle(color: Brand.gold, fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _publishing(bool enabled) {
+    return _Box(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Label('Publishing'),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final s in ['Published', 'Draft', 'Scheduled']) ...[
+                Expanded(
+                  child: GestureDetector(
+                    onTap: enabled
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _status = s);
+                          }
+                        : null,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: _status == s ? Brand.brownDark : Brand.sand, borderRadius: BorderRadius.circular(12)),
+                      child: Text(
+                        s,
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _status == s ? Colors.white : Brand.muted),
+                      ),
+                    ),
+                  ),
+                ),
+                if (s != 'Scheduled') const SizedBox(width: 6),
+              ],
+            ],
+          ),
+          if (_status == 'Scheduled') ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: enabled ? _pickPublishAt : null,
+              child: Row(
+                children: [
+                  const Icon(Icons.event_available_outlined, size: 18, color: Brand.gold),
+                  const SizedBox(width: 8),
+                  Text(
+                    _publishAt == null ? 'Choose date and time' : '${_ymd(_publishAt!)} at ${_publishAt!.hour.toString().padLeft(2, '0')}:${_publishAt!.minute.toString().padLeft(2, '0')}',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickPublishAt() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(context: context, initialDate: _publishAt ?? now, firstDate: now, lastDate: now.add(const Duration(days: 365)));
+    if (d == null || !mounted) return;
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_publishAt ?? now.add(const Duration(hours: 1))));
+    if (t == null) return;
+    setState(() => _publishAt = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+  }
+
+  Widget _bottomBar() {
+    final label = !def.publish ? (creating ? 'Create' : 'Save changes') : (_status == 'Scheduled' ? 'Schedule' : (_status == 'Draft' ? 'Save draft' : (creating ? 'Publish' : 'Save changes')));
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, 10, 20, 12 + MediaQuery.paddingOf(context).bottom * 0),
+      color: Brand.sand,
+      child: GoldButton(label, busy: _saving, onTap: () => _save()),
+    );
+  }
+
+  Future<String?> _choose(String title, List<String> options, String current) {
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Brand.sand,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  title,
+                  style: const TextStyle(fontFamily: 'Agency', fontSize: 24, color: Brand.brownDark),
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  children: [
+                    for (final o in options)
+                      ListTile(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        tileColor: o == current ? Colors.white : null,
+                        title: Text(
+                          o,
+                          style: TextStyle(fontWeight: o == current ? FontWeight.w700 : FontWeight.w400, color: Brand.brownDark),
+                        ),
+                        trailing: o == current ? const Icon(Icons.check_rounded, color: Brand.gold) : null,
+                        onTap: () => Navigator.pop(c, o),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Box extends StatelessWidget {
+  const _Box({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: Brand.line),
+    ),
+    child: child,
+  );
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: const TextStyle(fontSize: 11, color: Brand.muted, fontWeight: FontWeight.w700, letterSpacing: 0.4),
+  );
+}
+
+class _Tap extends StatelessWidget {
+  const _Tap({required this.label, required this.value, required this.onTap, this.icon = Icons.chevron_right_rounded, this.enabled = true, this.muted = false});
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+  final IconData icon;
+  final bool enabled;
+  final bool muted;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: enabled ? onTap : null,
+    child: _Box(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Label(label),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, color: muted ? Brand.muted : Brand.brownDark),
+                ),
+              ],
+            ),
+          ),
+          Icon(icon, size: 18, color: const Color(0xFFC9BBA6)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Earlier saved versions of an item, with "Restore".
+class _HistoryScreen extends StatefulWidget {
+  const _HistoryScreen({required this.def, required this.id});
+  final CollectionDef def;
+  final String id;
+  @override
+  State<_HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<_HistoryScreen> {
+  List<Map<String, dynamic>>? _rows;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await AdminScope.read(context).api.get('/api/admin/revisions?path=${Uri.encodeQueryComponent('${widget.def.id}/${widget.id}')}');
+      setState(() => _rows = [for (final x in (r['revisions'] as List? ?? const [])) (x as Map).cast<String, dynamic>()]);
+    } catch (e) {
+      setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _restore(Map<String, dynamic> rev) async {
+    final data = AdminScope.read(context);
+    if (!await confirm(context, title: 'Restore this version?', message: 'The current version is kept in the history, so you can switch back.', action: 'Restore')) return;
+    try {
+      await data.api.write([
+        {'op': 'restoreRevision', 'path': '${widget.def.id}/${widget.id}', 'revisionId': rev['id']},
+      ]);
+      data.invalidate(widget.def.id);
+      if (mounted) {
+        toast(context, 'Version restored.');
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    return AdminPage(
+      title: 'Version history',
+      padBottom: 30,
+      children: [
+        if (_error != null)
+          ErrorPanel(_error!, onRetry: _load)
+        else if (rows == null)
+          const SkeletonCard(rows: 4)
+        else if (rows.isEmpty)
+          const EmptyPanel('No earlier versions yet.', icon: Icons.history_rounded)
+        else
+          CardList(
+            children: [
+              for (final r in rows)
+                Row2(
+                  leading: const IconBubble(Icons.history_rounded),
+                  title: '${r['title'] ?? ''}'.isEmpty ? 'Saved version' : '${r['title']}',
+                  subtitle: [r['savedBy'], ago(asDate(r['savedAt'])), r['action']].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
+                  trailing: TextButton(
+                    onPressed: () => _restore(r),
+                    child: const Text(
+                      'Restore',
+                      style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}

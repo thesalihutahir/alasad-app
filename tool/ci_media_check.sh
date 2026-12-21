@@ -5,7 +5,7 @@
 set -u
 mkdir -p media-check
 PKG=org.alasadfoundation.app
-adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb install -r build/app/outputs/flutter-apk/app-public-release.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 adb shell am start -n $PKG/com.ryanheise.audioservice.AudioServiceActivity

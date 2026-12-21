@@ -17,11 +17,20 @@ class FirestoreException implements Exception {
 /// without signing in) and bumps the public play/download counters, so the
 /// full Firebase SDK and a separate Firebase app registration are not needed.
 class FirestoreRest {
-  FirestoreRest({required this.projectId, required this.apiKey, http.Client? client}) : _client = client ?? http.Client();
+  FirestoreRest({required this.projectId, required this.apiKey, http.Client? client, this.token}) : _client = client ?? http.Client();
 
   final String projectId;
   final String apiKey;
   final http.Client _client;
+
+  /// Admin app only: returns the signed-in administrator's Firebase ID token,
+  /// so reads run under that account and the security rules apply.
+  final Future<String?> Function()? token;
+
+  Future<Map<String, String>> _headers({bool json = false}) async {
+    final t = token == null ? null : await token!();
+    return {if (json) 'Content-Type': 'application/json', if (t != null && t.isNotEmpty) 'Authorization': 'Bearer $t'};
+  }
 
   String get _root => 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
 
@@ -38,9 +47,7 @@ class FirestoreRest {
           },
         ],
     };
-    final res = await _client
-        .post(Uri.parse('$_root:runQuery?key=$apiKey'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'structuredQuery': query}))
-        .timeout(const Duration(seconds: 25));
+    final res = await _client.post(Uri.parse('$_root:runQuery?key=$apiKey'), headers: await _headers(json: true), body: jsonEncode({'structuredQuery': query})).timeout(const Duration(seconds: 25));
     if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
     final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
     return [
@@ -51,7 +58,7 @@ class FirestoreRest {
 
   /// Reads one document, or null if it does not exist.
   Future<Map<String, dynamic>?> get(String path) async {
-    final res = await _client.get(Uri.parse('$_root/$path?key=$apiKey')).timeout(const Duration(seconds: 20));
+    final res = await _client.get(Uri.parse('$_root/$path?key=$apiKey'), headers: await _headers()).timeout(const Duration(seconds: 20));
     if (res.statusCode == 404) return null;
     if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
     return decodeDocument(jsonDecode(utf8.decode(res.bodyBytes)) as Map);
@@ -72,7 +79,7 @@ class FirestoreRest {
         ],
     };
     final res = await _client
-        .post(Uri.parse('$_root/$parentPath:runQuery?key=$apiKey'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'structuredQuery': query}))
+        .post(Uri.parse('$_root/$parentPath:runQuery?key=$apiKey'), headers: await _headers(json: true), body: jsonEncode({'structuredQuery': query}))
         .timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
     final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;

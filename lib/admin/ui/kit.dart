@@ -1,0 +1,701 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/theme.dart';
+import '../../ui/widgets/skeleton.dart';
+import '../data.dart';
+
+/// Room left at the bottom of tab pages for the floating nav bar.
+const double adminNavInset = 110;
+
+const _green = Color(0xFF2F7A45);
+const _greenBg = Color(0xFFE8F3EA);
+const _amber = Color(0xFFB86600);
+const _amberBg = Color(0xFFFDF0DE);
+const _red = Color(0xFFB54A2A);
+const _redBg = Color(0xFFFBE9E4);
+const _greyBg = Color(0xFFF3EDE4);
+
+void push(BuildContext context, Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+void toast(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message), margin: const EdgeInsets.fromLTRB(16, 0, 16, 96)));
+}
+
+Future<bool> confirm(BuildContext context, {required String title, String message = '', String action = 'Confirm', bool danger = false}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      backgroundColor: Brand.sand,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text(
+        title,
+        style: const TextStyle(fontFamily: 'Agency', fontSize: 24, color: Brand.brownDark),
+      ),
+      content: message.isEmpty ? null : Text(message, style: const TextStyle(color: Brand.brown, height: 1.45)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Cancel', style: TextStyle(color: Brand.muted)),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: danger ? _red : Brand.gold, shape: const StadiumBorder()),
+          onPressed: () => Navigator.pop(c, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Page frame used by every admin screen: sand background, big Agency title
+/// or a back button with a small title, and a scrolling body.
+class AdminPage extends StatelessWidget {
+  const AdminPage({
+    super.key,
+    this.title = '',
+    this.bigTitle = '',
+    this.actions = const [],
+    required this.children,
+    this.onRefresh,
+    this.bottom,
+    this.fab,
+    this.padBottom = adminNavInset,
+    this.leading,
+  });
+
+  final String title;
+  final String bigTitle;
+  final List<Widget> actions;
+  final List<Widget> children;
+  final Future<void> Function()? onRefresh;
+  final Widget? bottom;
+  final Widget? fab;
+  final double padBottom;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    final list = ListView(
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, padBottom + MediaQuery.paddingOf(context).bottom),
+      children: [
+        Row(
+          children: [
+            if (leading != null)
+              leading!
+            else ...[
+              if (canPop && bigTitle.isEmpty) RoundButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: () => Navigator.maybePop(context)),
+              if (bigTitle.isNotEmpty)
+                Expanded(
+                  child: Text(
+                    bigTitle,
+                    style: const TextStyle(fontFamily: 'Agency', fontSize: 36, height: 1, color: Brand.brownDark),
+                  ),
+                )
+              else
+                Expanded(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Brand.brownDark),
+                  ),
+                ),
+              if (actions.isEmpty && bigTitle.isEmpty && canPop) const SizedBox(width: 44),
+            ],
+            for (final a in actions) Padding(padding: const EdgeInsets.only(left: 10), child: a),
+          ],
+        ),
+        const SizedBox(height: 16),
+        ...children,
+      ],
+    );
+    return Scaffold(
+      backgroundColor: Brand.sand,
+      floatingActionButton: fab == null ? null : Padding(padding: const EdgeInsets.only(bottom: 84), child: fab),
+      bottomNavigationBar: bottom,
+      body: SafeArea(
+        bottom: false,
+        child: onRefresh == null ? list : RefreshIndicator(color: Brand.gold, onRefresh: onRefresh!, child: list),
+      ),
+    );
+  }
+}
+
+class RoundButton extends StatelessWidget {
+  const RoundButton({super.key, required this.icon, required this.onTap, this.tooltip = '', this.color = Brand.brownDark});
+  final IconData icon;
+  final VoidCallback onTap;
+  final String tooltip;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        elevation: 0,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, 2))],
+            ),
+            child: Icon(icon, size: 21, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key, this.trailing, this.gold = false});
+  final String text;
+  final Widget? trailing;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 10, left: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text.toUpperCase(),
+              style: TextStyle(fontSize: 10.5, letterSpacing: 2, fontWeight: FontWeight.w700, color: gold ? Brand.gold : const Color(0xFF9A8D7C)),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class LinkText extends StatelessWidget {
+  const LinkText(this.text, {super.key, required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12.5, color: Color(0xFF9A8D7C), fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+/// White rounded card holding rows separated by hairlines.
+class CardList extends StatelessWidget {
+  const CardList({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1EBE2), indent: 14, endIndent: 14), children[i]],
+        ],
+      ),
+    );
+  }
+}
+
+class IconBubble extends StatelessWidget {
+  const IconBubble(this.icon, {super.key, this.size = 40, this.dark = false});
+  final IconData icon;
+  final double size;
+  final bool dark;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: dark ? Brand.gold.withValues(alpha: 0.2) : const Color(0xFFFBF3E7), borderRadius: BorderRadius.circular(size * 0.35)),
+    child: Icon(icon, color: Brand.gold, size: size * 0.5),
+  );
+}
+
+class Row2 extends StatelessWidget {
+  const Row2({super.key, this.leading, required this.title, this.subtitle = '', this.trailing, this.onTap, this.locked = false, this.bold = true, this.dense = false});
+  final Widget? leading;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool locked;
+  final bool bold;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onTap!();
+            },
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: dense ? 10 : 12),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400, fontSize: 14.5, color: Brand.brownDark),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: Brand.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (locked)
+              const Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFFB8A990)),
+              ),
+            if (trailing != null) Padding(padding: const EdgeInsets.only(left: 8), child: trailing),
+            if (onTap != null && trailing == null)
+              const Padding(
+                padding: EdgeInsets.only(left: 6),
+                child: Icon(Icons.chevron_right_rounded, color: Color(0xFFC9BBA6)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ThumbImage extends StatelessWidget {
+  const ThumbImage(this.url, {super.key, this.size = 50, this.icon = Icons.image_outlined});
+  final String? url;
+  final double size;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url ?? '';
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.28),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: u.startsWith('http')
+            ? CachedNetworkImage(
+                imageUrl: u,
+                fit: BoxFit.cover,
+                errorWidget: (_, _, _) => _ph(),
+                placeholder: (_, _) => const ColoredBox(color: Color(0xFFEFE6D8)),
+              )
+            : _ph(),
+      ),
+    );
+  }
+
+  Widget _ph() => Container(
+    color: const Color(0xFFFBF3E7),
+    child: Icon(icon, color: Brand.gold, size: size * 0.45),
+  );
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar(this.name, {super.key, this.size = 42, this.dark = false});
+  final String name;
+  final double size;
+  final bool dark;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: dark ? Brand.brownDark : Brand.beige, shape: BoxShape.circle),
+    child: Text(
+      name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
+      style: TextStyle(fontWeight: FontWeight.w700, fontSize: size * 0.38, color: dark ? Brand.beige : Brand.brownDark),
+    ),
+  );
+}
+
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.status, {super.key, this.publishAt});
+  final String status;
+  final DateTime? publishAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = status.toLowerCase();
+    var (fg, bg) = (Brand.muted, _greyBg);
+    if (['published', 'active', 'approved', 'success', 'replied', 'partnered', 'upcoming', 'visible', 'public', 'subscribed'].contains(s)) (fg, bg) = (_green, _greenBg);
+    if (['scheduled', 'pending', 'new', 'contacted', 'paused', 'postponed', 'invited'].contains(s)) (fg, bg) = (_amber, _amberBg);
+    if (['rejected', 'declined', 'voided', 'failed', 'suspended', 'revoked', 'closed'].contains(s)) (fg, bg) = (_red, _redBg);
+    var label = status;
+    if (s == 'scheduled' && publishAt != null) {
+      final d = publishAt!.toLocal();
+      label = '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg, letterSpacing: 0.3),
+      ),
+    );
+  }
+}
+
+class GoldButton extends StatelessWidget {
+  const GoldButton(this.label, {super.key, required this.onTap, this.icon, this.busy = false, this.dark = false, this.outline = false, this.danger = false});
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final bool busy;
+  final bool dark;
+  final bool outline;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = outline ? Colors.white : (danger ? _red : (dark ? Brand.brownDark : Brand.gold));
+    final fg = outline ? (danger ? _red : Brand.brownDark) : Colors.white;
+    return SizedBox(
+      height: 54,
+      child: Material(
+        color: onTap == null && !busy ? bg.withValues(alpha: 0.5) : bg,
+        shape: StadiumBorder(side: outline ? const BorderSide(color: Brand.line, width: 1.5) : BorderSide.none),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: busy ? null : onTap,
+          child: Center(
+            child: busy
+                ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: fg))
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[Icon(icon, size: 19, color: fg), const SizedBox(width: 8)],
+                      Text(
+                        label,
+                        style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15.5),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class FabPill extends StatelessWidget {
+  const FabPill({super.key, required this.label, required this.onTap, this.icon = Icons.add_rounded});
+  final String label;
+  final VoidCallback onTap;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Brand.gold,
+    shape: const StadiumBorder(),
+    elevation: 6,
+    shadowColor: Brand.gold.withValues(alpha: 0.5),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 21),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class ChipBar extends StatelessWidget {
+  const ChipBar({super.key, required this.labels, required this.selected, required this.onSelect});
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: labels.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final on = i == selected;
+          return GestureDetector(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onSelect(i);
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? Brand.brownDark : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: on ? Brand.brownDark : const Color(0xFFEFE8DE)),
+              ),
+              child: Text(
+                labels[i],
+                style: TextStyle(fontSize: 13, color: on ? Colors.white : Brand.gray, fontWeight: on ? FontWeight.w700 : FontWeight.w400),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Underlined sub-tabs ("Tracks · 128   Series · 14").
+class SubTabs extends StatelessWidget {
+  const SubTabs({super.key, required this.labels, required this.selected, required this.onSelect, this.trailing});
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 0; i < labels.length; i++)
+          GestureDetector(
+            onTap: () => onSelect(i),
+            child: Container(
+              margin: const EdgeInsets.only(right: 18),
+              padding: const EdgeInsets.only(bottom: 5),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: i == selected ? Brand.gold : Colors.transparent, width: 2)),
+              ),
+              child: Text(
+                labels[i],
+                style: TextStyle(fontSize: 13, fontWeight: i == selected ? FontWeight.w700 : FontWeight.w400, color: i == selected ? Brand.brownDark : Brand.muted),
+              ),
+            ),
+          ),
+        const Spacer(),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+class ErrorPanel extends StatelessWidget {
+  const ErrorPanel(this.message, {super.key, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+    child: Column(
+      children: [
+        const Icon(Icons.cloud_off_rounded, color: Brand.gold, size: 30),
+        const SizedBox(height: 10),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Brand.brown, height: 1.4),
+        ),
+        if (onRetry != null) ...[
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text(
+              'Try again',
+              style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class EmptyPanel extends StatelessWidget {
+  const EmptyPanel(this.message, {super.key, this.icon = Icons.inbox_outlined});
+  final String message;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+    child: Column(
+      children: [
+        Icon(icon, color: const Color(0xFFC9BBA6), size: 34),
+        const SizedBox(height: 10),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Brand.muted),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Shimmering placeholder rows inside a white card while a list loads.
+class SkeletonCard extends StatelessWidget {
+  const SkeletonCard({super.key, this.rows = 6});
+  final int rows;
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Shimmer(
+      child: Column(
+        children: [
+          for (var i = 0; i < rows; i++)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Bone(width: 50, height: 50, radius: 14),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Bone(height: 13), SizedBox(height: 8), Bone(width: 120, height: 10)]),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Asks for the password again before a sensitive action (the website does the same).
+Future<bool> askPassword(BuildContext context, AdminData data) async {
+  final ctrl = TextEditingController();
+  var busy = false;
+  String? error;
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setState) => AlertDialog(
+        backgroundColor: Brand.sand,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Confirm your password',
+          style: TextStyle(fontFamily: 'Agency', fontSize: 24, color: Brand.brownDark),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('For your security, this action needs your password.', style: TextStyle(color: Brand.brown)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              obscureText: true,
+              autofocus: true,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: Colors.white,
+                hintText: 'Password',
+                errorText: error,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Brand.line),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(c, false),
+            child: const Text('Cancel', style: TextStyle(color: Brand.muted)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
+            onPressed: busy
+                ? null
+                : () async {
+                    setState(() {
+                      busy = true;
+                      error = null;
+                    });
+                    try {
+                      await data.auth.reauthenticate(ctrl.text);
+                      if (c.mounted) Navigator.pop(c, true);
+                    } catch (e) {
+                      setState(() {
+                        busy = false;
+                        error = '$e';
+                      });
+                    }
+                  },
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return ok == true;
+}
+
+String ago(DateTime? d) {
+  if (d == null) return '';
+  final diff = DateTime.now().difference(d);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+  if (diff.inHours < 24) return '${diff.inHours} h ago';
+  if (diff.inDays == 1) return 'Yesterday';
+  if (diff.inDays < 7) return '${diff.inDays} days ago';
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${m[d.month - 1]}${d.year == DateTime.now().year ? '' : ' ${d.year}'}';
+}
+
+/// Opens a page over the whole app, hiding the nav bar (editors, details).
+Future<T?> pushFull<T>(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page));

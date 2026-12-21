@@ -31,6 +31,19 @@ android {
         versionName = flutter.versionName
     }
 
+    // Two apps from one codebase: the public app and the Admin app.
+    // Build with --flavor public, or --flavor admin -t lib/main_admin.dart.
+    flavorDimensions += "app"
+    productFlavors {
+        create("public") {
+            dimension = "app"
+        }
+        create("admin") {
+            dimension = "app"
+            applicationIdSuffix = ".admin"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -52,4 +65,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Admin app: fingerprint prompt needs an AppCompat theme on older Android versions.
+    add("adminImplementation", "androidx.appcompat:appcompat:1.7.1")
 }

@@ -42,7 +42,7 @@ jobs:
       # Release mode, like the APK people install (code shrinking included).
       - name: Build the media test app
         run: |
-          flutter build apk --release --target integration_test/media_notification_test.dart --target-platform android-x64
+          flutter build apk --release --flavor public --target integration_test/media_notification_test.dart --target-platform android-x64
           # Free the memory Gradle holds before the emulator starts.
           pkill -f GradleDaemon || true
           pkill -f KotlinCompileDaemon || true
