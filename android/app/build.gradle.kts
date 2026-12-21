@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "org.alasadfoundation.app"
-    compileSdk = flutter.compileSdkVersion
+    // 37: flutter_local_notifications and androidx.core 1.19 need it (targetSdk is unchanged).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
