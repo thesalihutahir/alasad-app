@@ -50,12 +50,7 @@ class AlAsadApp extends StatelessWidget {
       content: content,
       downloads: downloads,
       player: player,
-      child: MaterialApp(
-        title: 'Al-Asad',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        home: const _Root(),
-      ),
+      child: MaterialApp(title: 'Al-Asad', debugShowCheckedModeBanner: false, theme: buildTheme(), home: const _Root()),
     );
   }
 }

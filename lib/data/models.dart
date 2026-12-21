@@ -58,65 +58,65 @@ class AudioItem {
   final String? coverUrl;
 
   factory AudioItem.fromMap(Map<String, dynamic> m) => AudioItem(
-        id: '${m['id']}',
-        title: '${m['title'] ?? ''}'.trim(),
-        audioUrl: '${m['audioUrl'] ?? ''}',
-        speaker: '${m['speaker'] ?? ''}',
-        category: '${m['category'] ?? ''}',
-        series: '${m['series'] ?? ''}',
-        description: '${m['description'] ?? ''}',
-        fileName: '${m['fileName'] ?? ''}',
-        fileSize: '${m['fileSize'] ?? ''}',
-        date: parseDate(m['date']) ?? parseDate(m['createdAt']),
-        coverUrl: (m['coverUrl'] ?? m['thumbnail']) as String?,
-        source: '${m['source'] ?? 'audios'}',
-      );
+    id: '${m['id']}',
+    title: '${m['title'] ?? ''}'.trim(),
+    audioUrl: '${m['audioUrl'] ?? ''}',
+    speaker: '${m['speaker'] ?? ''}',
+    category: '${m['category'] ?? ''}',
+    series: '${m['series'] ?? ''}',
+    description: '${m['description'] ?? ''}',
+    fileName: '${m['fileName'] ?? ''}',
+    fileSize: '${m['fileSize'] ?? ''}',
+    date: parseDate(m['date']) ?? parseDate(m['createdAt']),
+    coverUrl: (m['coverUrl'] ?? m['thumbnail']) as String?,
+    source: '${m['source'] ?? 'audios'}',
+  );
 
   /// A podcast episode's audio file, played and saved like any audio.
   factory AudioItem.fromPodcast(Map<String, dynamic> m) => AudioItem(
-        id: '${m['id']}',
-        title: '${m['title'] ?? ''}'.trim(),
-        audioUrl: '${m['audioUrl'] ?? ''}',
-        speaker: '${m['host'] ?? m['speaker'] ?? ''}',
-        category: '${m['category'] ?? ''}',
-        series: '${m['show'] ?? ''}',
-        description: '${m['description'] ?? ''}',
-        fileName: '${m['fileName'] ?? ''}',
-        fileSize: '${m['fileSize'] ?? ''}',
-        date: parseDate(m['date']) ?? parseDate(m['createdAt']),
-        coverUrl: m['thumbnail'] as String?,
-        source: 'podcasts',
-      );
+    id: '${m['id']}',
+    title: '${m['title'] ?? ''}'.trim(),
+    audioUrl: '${m['audioUrl'] ?? ''}',
+    speaker: '${m['host'] ?? m['speaker'] ?? ''}',
+    category: '${m['category'] ?? ''}',
+    series: '${m['show'] ?? ''}',
+    description: '${m['description'] ?? ''}',
+    fileName: '${m['fileName'] ?? ''}',
+    fileSize: '${m['fileSize'] ?? ''}',
+    date: parseDate(m['date']) ?? parseDate(m['createdAt']),
+    coverUrl: m['thumbnail'] as String?,
+    source: 'podcasts',
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'audioUrl': audioUrl,
-        'speaker': speaker,
-        'category': category,
-        'series': series,
-        'description': description,
-        'fileName': fileName,
-        'fileSize': fileSize,
-        'date': date?.toIso8601String(),
-        'coverUrl': coverUrl,
-        'source': source,
-      };
+    'id': id,
+    'title': title,
+    'audioUrl': audioUrl,
+    'speaker': speaker,
+    'category': category,
+    'series': series,
+    'description': description,
+    'fileName': fileName,
+    'fileSize': fileSize,
+    'date': date?.toIso8601String(),
+    'coverUrl': coverUrl,
+    'source': source,
+  };
 
   AudioItem withCover(String? cover) => AudioItem(
-        id: id,
-        title: title,
-        audioUrl: audioUrl,
-        speaker: speaker,
-        category: category,
-        series: series,
-        description: description,
-        fileName: fileName,
-        fileSize: fileSize,
-        date: date,
-        coverUrl: cover ?? coverUrl,
-        source: source,
-      );
+    id: id,
+    title: title,
+    audioUrl: audioUrl,
+    speaker: speaker,
+    category: category,
+    series: series,
+    description: description,
+    fileName: fileName,
+    fileSize: fileSize,
+    date: date,
+    coverUrl: cover ?? coverUrl,
+    source: source,
+  );
 
   /// Key of this item in Downloads (matches Downloads.key).
   String get saveKey => source == 'podcasts' ? 'podcast_$id' : id;
@@ -131,14 +131,7 @@ class AudioItem {
 }
 
 class AudioSeries {
-  AudioSeries({
-    required this.id,
-    required this.title,
-    this.description = '',
-    this.category = '',
-    this.cover,
-    this.createdAt,
-  });
+  AudioSeries({required this.id, required this.title, this.description = '', this.category = '', this.cover, this.createdAt});
 
   final String id;
   final String title;
@@ -148,20 +141,13 @@ class AudioSeries {
   final DateTime? createdAt;
 
   factory AudioSeries.fromMap(Map<String, dynamic> m) => AudioSeries(
-        id: '${m['id']}',
-        title: '${m['title'] ?? ''}'.trim(),
-        description: '${m['description'] ?? ''}',
-        category: '${m['category'] ?? ''}',
-        cover: (m['cover'] as String?)?.isNotEmpty == true ? m['cover'] as String : null,
-        createdAt: parseDate(m['createdAt']),
-      );
+    id: '${m['id']}',
+    title: '${m['title'] ?? ''}'.trim(),
+    description: '${m['description'] ?? ''}',
+    category: '${m['category'] ?? ''}',
+    cover: (m['cover'] as String?)?.isNotEmpty == true ? m['cover'] as String : null,
+    createdAt: parseDate(m['createdAt']),
+  );
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'description': description,
-        'category': category,
-        'cover': cover,
-        'createdAt': createdAt?.toIso8601String(),
-      };
+  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'description': description, 'category': category, 'cover': cover, 'createdAt': createdAt?.toIso8601String()};
 }

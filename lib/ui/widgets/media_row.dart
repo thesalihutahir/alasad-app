@@ -7,19 +7,7 @@ import 'smart_text.dart';
 /// The website's list row for audios, episodes and videos:
 /// thumbnail, category tag, size and date, title, and an action on the right.
 class MediaRow extends StatelessWidget {
-  const MediaRow({
-    super.key,
-    required this.title,
-    required this.onTap,
-    this.image,
-    this.tag,
-    this.size,
-    this.date,
-    this.subtitle,
-    this.trailing,
-    this.wideThumb = false,
-    this.highlight = false,
-  });
+  const MediaRow({super.key, required this.title, required this.onTap, this.image, this.tag, this.size, this.date, this.subtitle, this.trailing, this.wideThumb = false, this.highlight = false});
 
   final String title;
   final VoidCallback onTap;
@@ -66,22 +54,33 @@ class MediaRow extends StatelessWidget {
                         children: [
                           if (tag != null && tag!.isNotEmpty) Tag(tag!),
                           if (size != null && size!.isNotEmpty)
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.description_outlined, size: 11, color: Brand.lightGray),
-                              const SizedBox(width: 3),
-                              Text(size!, style: meta),
-                            ]),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.description_outlined, size: 11, color: Brand.lightGray),
+                                const SizedBox(width: 3),
+                                Text(size!, style: meta),
+                              ],
+                            ),
                           if (date != null && date!.isNotEmpty)
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.calendar_today_outlined, size: 10, color: Brand.lightGray),
-                              const SizedBox(width: 3),
-                              Text(date!, style: meta),
-                            ]),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.calendar_today_outlined, size: 10, color: Brand.lightGray),
+                                const SizedBox(width: 3),
+                                Text(date!, style: meta),
+                              ],
+                            ),
                         ],
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Brand.lightGray)),
+                        Text(
+                          subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, color: Brand.lightGray),
+                        ),
                       ],
                       const SizedBox(height: 5),
                       SmartText(
@@ -109,7 +108,7 @@ class ShowingCount extends StatelessWidget {
   final String noun;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        child: Center(child: MicroLabel('Showing $shown of $total $noun')),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 28),
+    child: Center(child: MicroLabel('Showing $shown of $total $noun')),
+  );
 }

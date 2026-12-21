@@ -1,5 +1,3 @@
-
-
 import 'package:material_ui/material_ui.dart';
 import 'package:path_drawing/path_drawing.dart';
 
@@ -74,12 +72,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(0, -0.1),
-          radius: 1.2,
-          colors: [Color(0xFF5A3F20), Brand.brownDark, Color(0xFF2B1D0D)],
-          stops: [0, 0.45, 1],
-        ),
+        gradient: RadialGradient(center: Alignment(0, -0.1), radius: 1.2, colors: [Color(0xFF5A3F20), Brand.brownDark, Color(0xFF2B1D0D)], stops: [0, 0.45, 1]),
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -103,7 +96,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 children: [
                   Transform.translate(
                     offset: const Offset(0, -10),
-                    child: Transform.scale(scale: scale, child: CustomPaint(size: const Size(190, 200), painter: LionPainter(draw: draw, fill: fill, strokeColor: Brand.sand))),
+                    child: Transform.scale(
+                      scale: scale,
+                      child: CustomPaint(
+                        size: const Size(190, 200),
+                        painter: LionPainter(draw: draw, fill: fill, strokeColor: Brand.sand),
+                      ),
+                    ),
                   ),
                 ],
               );
@@ -114,4 +113,3 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     );
   }
 }
-

@@ -33,45 +33,68 @@ class MiniPlayer extends StatelessWidget {
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => pushFull(context, const PlayerScreen()),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 9, 6, 7),
-                          child: Row(children: [
-                            ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: 44, height: 44, child: Img(a.coverUrl))),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                SmartText(a.title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark)),
-                                Text(a.series.isNotEmpty ? a.series : a.speaker, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
-                              ]),
-                            ),
-                            StreamBuilder<PlayerState>(
-                              stream: p.player.playerStateStream,
-                              builder: (context, snap) {
-                                final playing = snap.data?.playing ?? false;
-                                return Material(
-                                  color: Brand.gold,
-                                  shape: const CircleBorder(),
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: p.toggle,
-                                    child: SizedBox(width: 40, height: 40, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 24)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 9, 6, 7),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(width: 44, height: 44, child: Img(a.coverUrl)),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      SmartText(
+                                        a.title,
+                                        maxLines: 1,
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark),
+                                      ),
+                                      Text(
+                                        a.series.isNotEmpty ? a.series : a.speaker,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11.5, color: Brand.muted),
+                                      ),
+                                    ],
                                   ),
-                                );
-                              },
+                                ),
+                                StreamBuilder<PlayerState>(
+                                  stream: p.player.playerStateStream,
+                                  builder: (context, snap) {
+                                    final playing = snap.data?.playing ?? false;
+                                    return Material(
+                                      color: Brand.gold,
+                                      shape: const CircleBorder(),
+                                      child: InkWell(
+                                        customBorder: const CircleBorder(),
+                                        onTap: p.toggle,
+                                        child: SizedBox(width: 40, height: 40, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 24)),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                IconButton(
+                                  onPressed: p.player.hasNext ? p.next : null,
+                                  icon: const Icon(Icons.skip_next_rounded, color: Brand.brownDark),
+                                ),
+                              ],
                             ),
-                            IconButton(onPressed: p.player.hasNext ? p.next : null, icon: const Icon(Icons.skip_next_rounded, color: Brand.brownDark)),
-                          ]),
-                        ),
-                        StreamBuilder<Duration>(
-                          stream: p.player.positionStream,
-                          builder: (context, snap) {
-                            final d = p.player.duration?.inMilliseconds ?? 0;
-                            final v = d > 0 ? ((snap.data?.inMilliseconds ?? 0) / d).clamp(0.0, 1.0) : 0.0;
-                            return LinearProgressIndicator(value: v, minHeight: 2.5, color: Brand.gold, backgroundColor: Brand.beige);
-                          },
-                        ),
-                      ]),
+                          ),
+                          StreamBuilder<Duration>(
+                            stream: p.player.positionStream,
+                            builder: (context, snap) {
+                              final d = p.player.duration?.inMilliseconds ?? 0;
+                              final v = d > 0 ? ((snap.data?.inMilliseconds ?? 0) / d).clamp(0.0, 1.0) : 0.0;
+                              return LinearProgressIndicator(value: v, minHeight: 2.5, color: Brand.gold, backgroundColor: Brand.beige);
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

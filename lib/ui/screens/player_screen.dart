@@ -70,74 +70,85 @@ class _PlayerViewState extends State<PlayerView> {
           final player = p.player;
           return DecoratedBox(
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF5A3F20), Brand.brownDark, Color(0xFF2B1D0D)],
-                stops: [0, 0.35, 0.75],
-              ),
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF5A3F20), Brand.brownDark, Color(0xFF2B1D0D)], stops: [0, 0.35, 0.75]),
             ),
             child: ListView(
               padding: EdgeInsets.fromLTRB(0, pad.top + 8, 0, pad.bottom + 32),
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: Row(children: [
-                    _GlassButton(icon: Icons.keyboard_arrow_down_rounded, tooltip: 'Close', onTap: () => Navigator.of(context).maybePop()),
-                    Expanded(
-                      child: Column(children: [
-                        Text(active ? 'NOW PLAYING' : 'READY TO PLAY', style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2)),
-                        const SizedBox(height: 2),
-                        Text(
-                          [if (a.series.isNotEmpty) a.series, if (_queue.length > 1 && index >= 0) '${index + 1} of ${_queue.length}'].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12.5),
+                  child: Row(
+                    children: [
+                      _GlassButton(icon: Icons.keyboard_arrow_down_rounded, tooltip: 'Close', onTap: () => Navigator.of(context).maybePop()),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Text(
+                              active ? 'NOW PLAYING' : 'READY TO PLAY',
+                              style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [if (a.series.isNotEmpty) a.series, if (_queue.length > 1 && index >= 0) '${index + 1} of ${_queue.length}'].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12.5),
+                            ),
+                          ],
                         ),
-                      ]),
-                    ),
-                    _GlassButton(
-                      icon: Icons.ios_share_rounded,
-                      tooltip: 'Share',
-                      onTap: () => SharePlus.instance.share(ShareParams(text: '${a.title}\n${AppConfig.siteUrl}/media/${a.source == 'podcasts' ? 'podcasts' : 'audios'}/play/${a.id}')),
-                    ),
-                  ]),
+                      ),
+                      _GlassButton(
+                        icon: Icons.ios_share_rounded,
+                        tooltip: 'Share',
+                        onTap: () => SharePlus.instance.share(ShareParams(text: '${a.title}\n${AppConfig.siteUrl}/media/${a.source == 'podcasts' ? 'podcasts' : 'audios'}/play/${a.id}')),
+                      ),
+                    ],
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(40, 24, 40, 0),
                   child: AspectRatio(
                     aspectRatio: 1.05,
                     child: Container(
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(30), boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 30))]),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(30),
+                        boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 60, offset: Offset(0, 30))],
+                      ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(30),
-                        child: Stack(fit: StackFit.expand, children: [
-                          Img(a.coverUrl),
-                          if (a.category.isNotEmpty)
-                            Positioned(
-                              left: 14,
-                              bottom: 14,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(color: const Color(0x992B1D0D), borderRadius: BorderRadius.circular(20)),
-                                child: Text(a.category.toUpperCase(), style: const TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Img(a.coverUrl),
+                            if (a.category.isNotEmpty)
+                              Positioned(
+                                left: 14,
+                                bottom: 14,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(color: const Color(0x992B1D0D), borderRadius: BorderRadius.circular(20)),
+                                  child: Text(
+                                    a.category.toUpperCase(),
+                                    style: const TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+                                  ),
+                                ),
                               ),
-                            ),
-                        ]),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(32, 22, 32, 0),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    SmartText(a.title, maxLines: 3, style: agencyStyle(28, color: Brand.sand, height: 1.05)),
-                    const SizedBox(height: 6),
-                    Text(
-                      [if (a.speaker.isNotEmpty) a.speaker, if (a.date != null) shortDate(a.date)].join(' · '),
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
-                    ),
-                  ]),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SmartText(a.title, maxLines: 3, style: agencyStyle(28, color: Brand.sand, height: 1.05)),
+                      const SizedBox(height: 6),
+                      Text([if (a.speaker.isNotEmpty) a.speaker, if (a.date != null) shortDate(a.date)].join(' · '), style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+                    ],
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
@@ -149,19 +160,19 @@ class _PlayerViewState extends State<PlayerView> {
                       if (pos > dur) pos = dur;
                       final prog = dur.inMilliseconds == 0 ? 0.0 : pos.inMilliseconds / dur.inMilliseconds;
                       const mono = TextStyle(color: Color(0x99F8F6F2), fontSize: 11.5, fontFeatures: [FontFeature.tabularFigures()]);
-                      return Column(children: [
-                        Waveform(
-                          seed: a.id,
-                          progress: prog,
-                          playing: active && player.playing,
-                          onSeek: active && dur > Duration.zero ? (v) => player.seek(dur * v) : null,
-                        ),
-                        const SizedBox(height: 6),
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                          Text(formatDuration(pos), style: mono),
-                          Text(dur == Duration.zero ? '--:--' : formatDuration(dur), style: mono),
-                        ]),
-                      ]);
+                      return Column(
+                        children: [
+                          Waveform(seed: a.id, progress: prog, playing: active && player.playing, onSeek: active && dur > Duration.zero ? (v) => player.seek(dur * v) : null),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(formatDuration(pos), style: mono),
+                              Text(dur == Duration.zero ? '--:--' : formatDuration(dur), style: mono),
+                            ],
+                          ),
+                        ],
+                      );
                     },
                   ),
                 ),
@@ -174,82 +185,90 @@ class _PlayerViewState extends State<PlayerView> {
                       final loading = active && (st?.processingState == ProcessingState.loading || st?.processingState == ProcessingState.buffering);
                       final playing = active && (st?.playing ?? false) && st?.processingState != ProcessingState.completed;
                       const c = Colors.white;
-                      return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        IconButton(
-                          tooltip: 'Previous',
-                          onPressed: active ? p.previous : (index > 0 ? () => _play(index - 1) : null),
-                          icon: const Icon(Icons.skip_previous_rounded, size: 32, color: c),
-                          disabledColor: Colors.white24,
-                        ),
-                        IconButton(
-                          tooltip: 'Back 15 seconds',
-                          onPressed: active ? () => p.skip(const Duration(seconds: -15)) : null,
-                          icon: const Icon(Icons.replay_rounded, size: 28, color: c),
-                        ),
-                        Material(
-                          color: Brand.gold,
-                          shape: const CircleBorder(),
-                          elevation: 10,
-                          shadowColor: Brand.gold.withValues(alpha: 0.6),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () async {
-                              if (!active) return _play(index < 0 ? 0 : index);
-                              if (st?.processingState == ProcessingState.completed) await player.seek(Duration.zero);
-                              await p.toggle();
-                            },
-                            child: SizedBox(
-                              width: 76,
-                              height: 76,
-                              child: Center(
-                                child: loading
-                                    ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                                    : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 42),
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous',
+                            onPressed: active ? p.previous : (index > 0 ? () => _play(index - 1) : null),
+                            icon: const Icon(Icons.skip_previous_rounded, size: 32, color: c),
+                            disabledColor: Colors.white24,
+                          ),
+                          IconButton(
+                            tooltip: 'Back 15 seconds',
+                            onPressed: active ? () => p.skip(const Duration(seconds: -15)) : null,
+                            icon: const Icon(Icons.replay_rounded, size: 28, color: c),
+                          ),
+                          Material(
+                            color: Brand.gold,
+                            shape: const CircleBorder(),
+                            elevation: 10,
+                            shadowColor: Brand.gold.withValues(alpha: 0.6),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () async {
+                                if (!active) return _play(index < 0 ? 0 : index);
+                                if (st?.processingState == ProcessingState.completed) await player.seek(Duration.zero);
+                                await p.toggle();
+                              },
+                              child: SizedBox(
+                                width: 76,
+                                height: 76,
+                                child: Center(
+                                  child: loading
+                                      ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                                      : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 42),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Forward 15 seconds',
-                          onPressed: active ? () => p.skip(const Duration(seconds: 15)) : null,
-                          icon: Transform.flip(flipX: true, child: const Icon(Icons.replay_rounded, size: 28, color: c)),
-                        ),
-                        IconButton(
-                          tooltip: 'Next',
-                          onPressed: active ? (player.hasNext ? p.next : null) : (index >= 0 && index < _queue.length - 1 ? () => _play(index + 1) : null),
-                          icon: const Icon(Icons.skip_next_rounded, size: 32, color: c),
-                        ),
-                      ]);
+                          IconButton(
+                            tooltip: 'Forward 15 seconds',
+                            onPressed: active ? () => p.skip(const Duration(seconds: 15)) : null,
+                            icon: Transform.flip(flipX: true, child: const Icon(Icons.replay_rounded, size: 28, color: c)),
+                          ),
+                          IconButton(
+                            tooltip: 'Next',
+                            onPressed: active ? (player.hasNext ? p.next : null) : (index >= 0 && index < _queue.length - 1 ? () => _play(index + 1) : null),
+                            icon: const Icon(Icons.skip_next_rounded, size: 32, color: c),
+                          ),
+                        ],
+                      );
                     },
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(32, 18, 32, 0),
-                  child: Row(children: [
-                    StreamBuilder<double>(
-                      stream: player.speedStream,
-                      builder: (context, snap) {
-                        final speed = snap.data ?? 1.0;
-                        return _Chip(
-                          label: '${speed}x',
-                          onTap: () => player.setSpeed(_speeds[(_speeds.indexOf(speed) + 1) % _speeds.length]),
-                        );
-                      },
-                    ),
-                    const Spacer(),
-                    _DownloadChip(audio: a),
-                  ]),
+                  child: Row(
+                    children: [
+                      StreamBuilder<double>(
+                        stream: player.speedStream,
+                        builder: (context, snap) {
+                          final speed = snap.data ?? 1.0;
+                          return _Chip(label: '${speed}x', onTap: () => player.setSpeed(_speeds[(_speeds.indexOf(speed) + 1) % _speeds.length]));
+                        },
+                      ),
+                      const Spacer(),
+                      _DownloadChip(audio: a),
+                    ],
+                  ),
                 ),
                 if (_queue.length > 1) _UpNext(title: widget.queueTitle ?? (a.series.isNotEmpty ? a.series : 'Playlist'), queue: _queue, currentId: a.id, active: active, onTap: _play),
                 if (widget.description.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                     child: _DarkCard(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('ABOUT', style: TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2)),
-                        const SizedBox(height: 8),
-                        SmartText(widget.description, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14.5, height: 1.65)),
-                      ]),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ABOUT',
+                            style: TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2),
+                          ),
+                          const SizedBox(height: 8),
+                          SmartText(widget.description, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14.5, height: 1.65)),
+                        ],
+                      ),
                     ),
                   ),
                 if (widget.commentsPath != null)
@@ -257,7 +276,13 @@ class _PlayerViewState extends State<PlayerView> {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(26),
-                      child: ColoredBox(color: Brand.sand, child: Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: CommentsSection(parentPath: widget.commentsPath!))),
+                      child: ColoredBox(
+                        color: Brand.sand,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: CommentsSection(parentPath: widget.commentsPath!),
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -276,13 +301,17 @@ class _GlassButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: Material(
-          color: Colors.white.withValues(alpha: 0.12),
-          shape: const CircleBorder(),
-          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 44, height: 44, child: Icon(icon, color: Colors.white, size: 22))),
-        ),
-      );
+    message: tooltip,
+    child: Material(
+      color: Colors.white.withValues(alpha: 0.12),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(width: 44, height: 44, child: Icon(icon, color: Colors.white, size: 22)),
+      ),
+    ),
+  );
 }
 
 class _Chip extends StatelessWidget {
@@ -293,20 +322,26 @@ class _Chip extends StatelessWidget {
   final bool gold;
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: gold ? Brand.gold : Colors.white), const SizedBox(width: 6)],
-              Text(label, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
-            ]),
-          ),
+    color: Colors.white.withValues(alpha: 0.08),
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[Icon(icon, size: 16, color: gold ? Brand.gold : Colors.white), const SizedBox(width: 6)],
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _DownloadChip extends StatelessWidget {
@@ -318,7 +353,8 @@ class _DownloadChip extends StatelessWidget {
     if (audio.audioUrl.isEmpty) return const SizedBox.shrink();
     return switch (d.stateOf(audio.saveKey)) {
       DownloadState.done => const _Chip(label: 'Saved offline', icon: Icons.check_rounded, gold: true),
-      DownloadState.queued || DownloadState.running => _Chip(label: 'Downloading ${(d.progressOf(audio.saveKey) * 100).round()}%', icon: Icons.downloading_rounded, onTap: () => d.cancel(audio.saveKey)),
+      DownloadState.queued ||
+      DownloadState.running => _Chip(label: 'Downloading ${(d.progressOf(audio.saveKey) * 100).round()}%', icon: Icons.downloading_rounded, onTap: () => d.cancel(audio.saveKey)),
       DownloadState.failed => _Chip(label: 'Retry download', icon: Icons.refresh_rounded, onTap: () => d.download(audio)),
       DownloadState.none => _Chip(label: 'Download${audio.fileSize.isEmpty ? '' : ' · ${audio.fileSize}'}', icon: Icons.download_rounded, onTap: () => d.download(audio)),
     };
@@ -330,14 +366,14 @@ class _DarkCard extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.06),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-          borderRadius: BorderRadius.circular(26),
-        ),
-        child: child,
-      );
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.06),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      borderRadius: BorderRadius.circular(26),
+    ),
+    child: child,
+  );
 }
 
 class _UpNext extends StatelessWidget {
@@ -355,60 +391,87 @@ class _UpNext extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
       child: _DarkCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('UP NEXT', style: TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2)),
-                const SizedBox(height: 2),
-                SmartText(title, maxLines: 1, style: agencyStyle(22, color: Brand.sand)),
-              ]),
-            ),
-            Text('${queue.length} parts', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
-          ]),
-          const SizedBox(height: 10),
-          for (var i = 0; i < queue.length; i++)
-            Builder(builder: (context) {
-              final a = queue[i];
-              final isCur = i == cur;
-              final played = active && i < cur;
-              final saved = d.stateOf(a.saveKey) == DownloadState.done;
-              return Material(
-                color: isCur ? Brand.gold.withValues(alpha: 0.16) : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => onTap(i),
-                  child: Opacity(
-                    opacity: played ? 0.55 : 1,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                      child: Row(children: [
-                        SizedBox(
-                          width: 30,
-                          child: isCur
-                              ? const Icon(Icons.graphic_eq_rounded, color: Brand.gold, size: 20)
-                              : Text((i + 1).toString().padLeft(2, '0'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()])),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            SmartText(a.title, maxLines: 1, style: TextStyle(color: isCur ? Brand.gold : Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-                            const SizedBox(height: 2),
-                            Text(
-                              [if (isCur && active) 'Playing' else if (played) 'Played', if (saved) 'Saved' else if (a.fileSize.isNotEmpty) a.fileSize].join(' · '),
-                              style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5),
-                            ),
-                          ]),
-                        ),
-                        if (saved || played) const Icon(Icons.check_rounded, color: Brand.gold, size: 18),
-                      ]),
-                    ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'UP NEXT',
+                        style: TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 2),
+                      ),
+                      const SizedBox(height: 2),
+                      SmartText(title, maxLines: 1, style: agencyStyle(22, color: Brand.sand)),
+                    ],
                   ),
                 ),
-              );
-            }),
-        ]),
+                Text('${queue.length} parts', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < queue.length; i++)
+              Builder(
+                builder: (context) {
+                  final a = queue[i];
+                  final isCur = i == cur;
+                  final played = active && i < cur;
+                  final saved = d.stateOf(a.saveKey) == DownloadState.done;
+                  return Material(
+                    color: isCur ? Brand.gold.withValues(alpha: 0.16) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => onTap(i),
+                      child: Opacity(
+                        opacity: played ? 0.55 : 1,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 30,
+                                child: isCur
+                                    ? const Icon(Icons.graphic_eq_rounded, color: Brand.gold, size: 20)
+                                    : Text(
+                                        (i + 1).toString().padLeft(2, '0'),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]),
+                                      ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SmartText(
+                                      a.title,
+                                      maxLines: 1,
+                                      style: TextStyle(color: isCur ? Brand.gold : Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [if (isCur && active) 'Playing' else if (played) 'Played', if (saved) 'Saved' else if (a.fileSize.isNotEmpty) a.fileSize].join(' · '),
+                                      style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (saved || played) const Icon(Icons.check_rounded, color: Brand.gold, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

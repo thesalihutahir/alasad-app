@@ -18,7 +18,10 @@ const languages = ['English', 'Hausa', 'Arabic'];
 /// Audios with series covers attached, newest first.
 List<AudioItem> audioItems(ContentStore c) {
   final covers = {for (final s in c.list('audio_series')) s.s('title'): s.opt('cover')};
-  return [for (final a in c.list('audios')) if (a.s('audioUrl').isNotEmpty) AudioItem.fromMap(a).withCover(a.opt('thumbnail') ?? covers[a.s('series')])];
+  return [
+    for (final a in c.list('audios'))
+      if (a.s('audioUrl').isNotEmpty) AudioItem.fromMap(a).withCover(a.opt('thumbnail') ?? covers[a.s('series')]),
+  ];
 }
 
 List<AudioItem> sortByDate(List<AudioItem> list, {required bool newestFirst}) {
@@ -53,7 +56,9 @@ class _AudiosScreenState extends State<AudiosScreen> {
         final all = audioItems(c);
         final q = _q.toLowerCase();
         final filtered = sortByDate(
-          all.where((a) => (_lang == 'All' || a.category == _lang) && (q.isEmpty || a.title.toLowerCase().contains(q) || a.series.toLowerCase().contains(q) || a.speaker.toLowerCase().contains(q))).toList(),
+          all
+              .where((a) => (_lang == 'All' || a.category == _lang) && (q.isEmpty || a.title.toLowerCase().contains(q) || a.series.toLowerCase().contains(q) || a.speaker.toLowerCase().contains(q)))
+              .toList(),
           newestFirst: _newest,
         );
         final series = c.list('audio_series');
@@ -73,16 +78,18 @@ class _AudiosScreenState extends State<AudiosScreen> {
               const SizedBox(height: 48),
               SectionTitle('Featured Series', action: 'View All', onAction: () => go(context, '/media/audios/series'), divider: false),
               const SizedBox(height: 8),
-              CoverRow(items: [
-                for (final s in series.take(8))
-                  (
-                    title: s.s('title'),
-                    image: s.opt('cover'),
-                    count: all.where((a) => a.series == s.s('title')).length,
-                    icon: Icons.queue_music_rounded,
-                    onTap: () => push(context, AudioSeriesScreen(id: s.id)),
-                  ),
-              ]),
+              CoverRow(
+                items: [
+                  for (final s in series.take(8))
+                    (
+                      title: s.s('title'),
+                      image: s.opt('cover'),
+                      count: all.where((a) => a.series == s.s('title')).length,
+                      icon: Icons.queue_music_rounded,
+                      onTap: () => push(context, AudioSeriesScreen(id: s.id)),
+                    ),
+                ],
+              ),
               const SizedBox(height: 32),
               const Divider(color: Color(0xFFF3F4F6)),
             ],
@@ -104,9 +111,16 @@ class _AudiosScreenState extends State<AudiosScreen> {
                   child: Padding(
                     padding: const EdgeInsets.only(top: 16),
                     child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: const BorderSide(color: Color(0xFFE5E7EB)), padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12)),
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        side: const BorderSide(color: Color(0xFFE5E7EB)),
+                        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                      ),
                       onPressed: () => setState(() => _visible += 20),
-                      child: const Text('Load More', style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'Load More',
+                        style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ),
@@ -151,13 +165,15 @@ class _NoResults extends StatelessWidget {
   final String title;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-        child: Column(children: [
-          Text(title, style: agencyStyle(22, color: Brand.lightGray)),
-          const SizedBox(height: 4),
-          const Text('Try clearing filters or search terms.', style: TextStyle(color: Brand.lightGray, fontSize: 13)),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+    child: Column(
+      children: [
+        Text(title, style: agencyStyle(22, color: Brand.lightGray)),
+        const SizedBox(height: 4),
+        const Text('Try clearing filters or search terms.', style: TextStyle(color: Brand.lightGray, fontSize: 13)),
+      ],
+    ),
+  );
 }
 
 class AudioSeriesListScreen extends StatefulWidget {
@@ -230,7 +246,10 @@ class SeriesCard extends StatelessWidget {
       child: Material(
         color: Colors.white,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFF3F4F6))),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFF3F4F6)),
+        ),
         child: InkWell(
           onTap: onTap,
           child: Column(
@@ -242,19 +261,24 @@ class SeriesCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(meta.toUpperCase(), style: const TextStyle(fontSize: 10.5, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+                    Text(
+                      meta.toUpperCase(),
+                      style: const TextStyle(fontSize: 10.5, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+                    ),
                     const SizedBox(height: 6),
                     SmartText(title, maxLines: 2, style: agencyStyle(24)),
-                    if (description.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      SmartText(description, maxLines: 2, style: const TextStyle(fontSize: 13.5, color: Brand.gray, height: 1.5)),
-                    ],
+                    if (description.isNotEmpty) ...[const SizedBox(height: 8), SmartText(description, maxLines: 2, style: const TextStyle(fontSize: 13.5, color: Brand.gray, height: 1.5))],
                     const SizedBox(height: 14),
-                    Row(children: [
-                      Text(action.toUpperCase(), style: const TextStyle(color: Brand.brownDark, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6)),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.arrow_forward_rounded, size: 14, color: Brand.brownDark),
-                    ]),
+                    Row(
+                      children: [
+                        Text(
+                          action.toUpperCase(),
+                          style: const TextStyle(color: Brand.brownDark, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.arrow_forward_rounded, size: 14, color: Brand.brownDark),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -346,13 +370,19 @@ class CollectionHeader extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 112, height: 112, child: Img(image))),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox(width: 112, height: 112, child: Img(image)),
+                    ),
                     const SizedBox(width: 18),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(eyebrow.toUpperCase(), style: const TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2)),
+                          Text(
+                            eyebrow.toUpperCase(),
+                            style: const TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2),
+                          ),
                           const SizedBox(height: 6),
                           SmartText(title, maxLines: 3, style: agencyStyle(28, color: Colors.white, height: 1.05)),
                           const SizedBox(height: 8),

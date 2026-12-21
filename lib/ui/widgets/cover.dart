@@ -24,14 +24,7 @@ class Cover extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: url == null
-            ? fallback
-            : CachedNetworkImage(
-                imageUrl: url!,
-                fit: BoxFit.cover,
-                placeholder: (_, _) => fallback,
-                errorWidget: (_, _, _) => fallback,
-              ),
+        child: url == null ? fallback : CachedNetworkImage(imageUrl: url!, fit: BoxFit.cover, placeholder: (_, _) => fallback, errorWidget: (_, _, _) => fallback),
       ),
     );
   }

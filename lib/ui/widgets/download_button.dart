@@ -67,7 +67,11 @@ class DownloadButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
             ),
             icon: busy
-                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, value: state == DownloadState.queued ? null : p, color: Brand.gold))
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, value: state == DownloadState.queued ? null : p, color: Brand.gold),
+                  )
                 : Icon(icon, size: 18, color: state == DownloadState.done ? Brand.gold : (light ? Colors.white : Brand.brownDark)),
             label: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
           );
@@ -79,7 +83,11 @@ class DownloadButton extends StatelessWidget {
           child: Container(
             width: size,
             height: size,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFF3F4F6)), color: Colors.white),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFF3F4F6)),
+              color: Colors.white,
+            ),
             child: busy
                 ? Padding(
                     padding: const EdgeInsets.all(7),

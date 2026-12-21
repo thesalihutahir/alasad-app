@@ -29,15 +29,7 @@ class SavedItem {
   bool get isAudio => kind != SavedKind.ebook;
   AudioItem get audio => AudioItem.fromMap(data);
 
-  Map<String, dynamic> toJson() => {
-        'kind': kind.name,
-        'id': id,
-        'title': title,
-        'data': data,
-        'fileName': fileName,
-        'bytes': bytes,
-        'savedAt': savedAt.toIso8601String(),
-      };
+  Map<String, dynamic> toJson() => {'kind': kind.name, 'id': id, 'title': title, 'data': data, 'fileName': fileName, 'bytes': bytes, 'savedAt': savedAt.toIso8601String()};
 
   factory SavedItem.fromJson(Map<String, dynamic> j) {
     // Version 1 of the app stored only audios as {audio, fileName, bytes, savedAt}.
@@ -142,26 +134,20 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> download(AudioItem audio) => _start(
-        kind: audio.source == 'podcasts' ? SavedKind.podcast : SavedKind.audio,
-        id: audio.id,
-        title: audio.title,
-        url: audio.audioUrl,
-        ext: audio.extension,
-        data: audio.toJson(),
-      );
+  Future<void> download(AudioItem audio) =>
+      _start(kind: audio.source == 'podcasts' ? SavedKind.podcast : SavedKind.audio, id: audio.id, title: audio.title, url: audio.audioUrl, ext: audio.extension, data: audio.toJson());
 
   Future<void> downloadEbook(Map<String, dynamic> book) => _start(
-        kind: SavedKind.ebook,
-        id: '${book['id']}',
-        title: '${book['title'] ?? 'eBook'}',
-        url: '${book['fileUrl'] ?? ''}',
-        ext: 'pdf',
-        data: {
-          for (final e in book.entries)
-            if (e.value is String || e.value is num || e.value is bool) e.key: e.value,
-        },
-      );
+    kind: SavedKind.ebook,
+    id: '${book['id']}',
+    title: '${book['title'] ?? 'eBook'}',
+    url: '${book['fileUrl'] ?? ''}',
+    ext: 'pdf',
+    data: {
+      for (final e in book.entries)
+        if (e.value is String || e.value is num || e.value is bool) e.key: e.value,
+    },
+  );
 
   Future<void> _start({required SavedKind kind, required String id, required String title, required String url, required String ext, required Map<String, dynamic> data}) async {
     final k = key(kind, id);
@@ -257,17 +243,13 @@ class Downloads extends ChangeNotifier {
       }
       final file = File('$_root/$_dir/${task.filename}');
       if (!await file.exists()) return;
-      _saved[k] = SavedItem(
-        kind: kind,
-        id: '${data['id']}',
-        title: '${data['title'] ?? ''}',
-        data: data,
-        fileName: task.filename,
-        bytes: await file.length(),
-        savedAt: DateTime.now(),
-      );
+      _saved[k] = SavedItem(kind: kind, id: '${data['id']}', title: '${data['title'] ?? ''}', data: data, fileName: task.filename, bytes: await file.length(), savedAt: DateTime.now());
       await _writeIndex();
-      final col = switch (kind) { SavedKind.audio => 'audios', SavedKind.podcast => 'podcasts', SavedKind.ebook => 'ebooks' };
+      final col = switch (kind) {
+        SavedKind.audio => 'audios',
+        SavedKind.podcast => 'podcasts',
+        SavedKind.ebook => 'ebooks',
+      };
       if (kind != SavedKind.podcast) _api.increment(col, '${data['id']}', 'downloads');
     } catch (_) {
       _failed.add(k);

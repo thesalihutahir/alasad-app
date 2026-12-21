@@ -40,15 +40,12 @@ class _AudioPlayScreenState extends State<AudioPlayScreen> {
             backgroundColor: Brand.brownDark,
             appBar: AppBar(backgroundColor: Brand.brownDark, foregroundColor: Colors.white),
             body: Center(
-              child: c.has('audios')
-                  ? const Text('Audio Not Found', style: TextStyle(color: Colors.white70))
-                  : const CircularProgressIndicator(color: Brand.gold),
+              child: c.has('audios') ? const Text('Audio Not Found', style: TextStyle(color: Colors.white70)) : const CircularProgressIndicator(color: Brand.gold),
             ),
           );
         }
         final raw = c.find('audios', audio.id) ?? const <String, dynamic>{};
-        final queue = widget.queue ??
-            (audio.series.isNotEmpty ? sortByDate(items.where((a) => a.series == audio.series).toList(), newestFirst: false) : [audio]);
+        final queue = widget.queue ?? (audio.series.isNotEmpty ? sortByDate(items.where((a) => a.series == audio.series).toList(), newestFirst: false) : [audio]);
         return PlayerView(
           audio: audio,
           queue: queue,

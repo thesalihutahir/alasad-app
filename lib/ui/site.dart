@@ -286,17 +286,17 @@ class DarkHero extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: SizedBox(
-          height: height,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height),
           child: Stack(
-            fit: StackFit.expand,
+            alignment: Alignment.center,
             children: [
-              Img(image),
-              Container(color: const Color(0xFF432E16).withValues(alpha: 0.82)),
+              Positioned.fill(child: Img(image)),
+              Positioned.fill(child: Container(color: const Color(0xFF432E16).withValues(alpha: 0.82))),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (badge != null)
                       Container(

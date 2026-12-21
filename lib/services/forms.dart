@@ -10,11 +10,7 @@ class Forms {
   static Future<({bool ok, String? message})> submit(String form, Map<String, String> fields) async {
     try {
       final res = await http
-          .post(
-            Uri.parse('${AppConfig.siteUrl}/api/forms'),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({'form': form, 'fields': fields}),
-          )
+          .post(Uri.parse('${AppConfig.siteUrl}/api/forms'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'form': form, 'fields': fields}))
           .timeout(const Duration(seconds: 25));
       if (res.statusCode == 200) return (ok: true, message: null);
       final body = jsonDecode(res.body);
@@ -25,8 +21,8 @@ class Forms {
   }
 
   static String _message(String? code) => switch (code) {
-        'too_many' => 'You have sent several submissions in a short time. Please wait a few minutes and try again.',
-        'invalid' || 'bad_request' => 'Please check the details and try again.',
-        _ => 'Something went wrong. Please try again.',
-      };
+    'too_many' => 'You have sent several submissions in a short time. Please wait a few minutes and try again.',
+    'invalid' || 'bad_request' => 'Please check the details and try again.',
+    _ => 'Something went wrong. Please try again.',
+  };
 }

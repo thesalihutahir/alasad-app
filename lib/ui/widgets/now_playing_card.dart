@@ -48,7 +48,11 @@ class NowPlayingCard extends StatelessWidget {
               SmartText(audio.title, textAlign: TextAlign.center, maxLines: 4, style: agencyStyle(26, height: 1.1)),
               if (audio.speaker.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text(audio.speaker, textAlign: TextAlign.center, style: const TextStyle(color: Brand.gray, fontSize: 13.5)),
+                Text(
+                  audio.speaker,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Brand.gray, fontSize: 13.5),
+                ),
               ],
               const SizedBox(height: 18),
               StreamBuilder<Duration>(
@@ -68,10 +72,7 @@ class NowPlayingCard extends StatelessWidget {
                           overlayShape: SliderComponentShape.noOverlay,
                           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
                         ),
-                        child: Slider(
-                          value: dur.inMilliseconds == 0 ? 0 : pos.inMilliseconds / dur.inMilliseconds,
-                          onChanged: dur.inMilliseconds == 0 ? null : (v) => player.seek(dur * v),
-                        ),
+                        child: Slider(value: dur.inMilliseconds == 0 ? 0 : pos.inMilliseconds / dur.inMilliseconds, onChanged: dur.inMilliseconds == 0 ? null : (v) => player.seek(dur * v)),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -142,8 +143,7 @@ class NowPlayingCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              if (audio.audioUrl.isNotEmpty)
-                DownloadButton(saveKey: audio.saveKey, onStart: () => scope.downloads.download(audio), label: 'DOWNLOAD MP3'),
+              if (audio.audioUrl.isNotEmpty) DownloadButton(saveKey: audio.saveKey, onStart: () => scope.downloads.download(audio), label: 'DOWNLOAD MP3'),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -219,12 +219,7 @@ class _LikeShareRowState extends State<LikeShareRow> {
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       child: Row(
         children: [
-          _Pill(
-            icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            label: count > 0 ? '$count' : 'Like',
-            active: _liked,
-            onTap: _like,
-          ),
+          _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: count > 0 ? '$count' : 'Like', active: _liked, onTap: _like),
           const SizedBox(width: 10),
           _Pill(
             icon: Icons.share_outlined,
@@ -254,11 +249,16 @@ class _Pill extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(children: [
-            Icon(icon, size: 17, color: active ? Brand.gold : Brand.brown),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: active ? Brand.gold : Brand.brown)),
-          ]),
+          child: Row(
+            children: [
+              Icon(icon, size: 17, color: active ? Brand.gold : Brand.brown),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: active ? Brand.gold : Brand.brown),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -275,20 +275,26 @@ class PlayBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget pill(String text, {IconData? icon, VoidCallback? onTap, bool gold = false}) => Material(
-          color: gold ? Brand.gold : Colors.white.withValues(alpha: 0.12),
-          shape: const StadiumBorder(),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (icon != null) ...[Icon(icon, size: 14, color: Colors.white), const SizedBox(width: 6)],
-                Text(text.toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
-              ]),
-            ),
+      color: gold ? Brand.gold : Colors.white.withValues(alpha: 0.12),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 14, color: Colors.white), const SizedBox(width: 6)],
+              Text(
+                text.toUpperCase(),
+                style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+              ),
+            ],
           ),
-        );
+        ),
+      ),
+    );
     return Container(
       height: 150,
       color: Brand.brownDark,

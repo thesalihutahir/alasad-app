@@ -14,14 +14,8 @@ class Brand {
 }
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: Brand.gold,
-    primary: Brand.brownDark,
-    secondary: Brand.gold,
-    surface: Colors.white,
-    brightness: Brightness.light,
-  );
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Lato');
+  final scheme = ColorScheme.fromSeed(seedColor: Brand.gold, primary: Brand.brownDark, secondary: Brand.gold, surface: Colors.white, brightness: Brightness.light);
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Lato', fontFamilyFallback: const ['Tajawal']);
   final t = base.textTheme;
   return base.copyWith(
     scaffoldBackgroundColor: Colors.white,
@@ -34,28 +28,16 @@ ThemeData buildTheme() {
       bodySmall: t.bodySmall?.copyWith(color: Brand.muted, fontSize: 12),
       labelSmall: t.labelSmall?.copyWith(color: Brand.muted, fontSize: 11, letterSpacing: 0.2),
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      centerTitle: false,
-      foregroundColor: Brand.brownDark,
-    ),
+    appBarTheme: const AppBarTheme(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent, elevation: 0, centerTitle: false, foregroundColor: Brand.brownDark),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
       indicatorColor: Brand.gold.withValues(alpha: 0.14),
       surfaceTintColor: Colors.transparent,
       height: 64,
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => TextStyle(
-          fontSize: 12,
-          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w400,
-          color: s.contains(WidgetState.selected) ? Brand.brownDark : Brand.muted,
-        ),
+        (s) => TextStyle(fontSize: 12, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w400, color: s.contains(WidgetState.selected) ? Brand.brownDark : Brand.muted),
       ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? Brand.gold : Brand.muted),
-      ),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Brand.gold : Brand.muted)),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Colors.white,
@@ -66,12 +48,7 @@ ThemeData buildTheme() {
       shape: const StadiumBorder(),
       showCheckmark: false,
     ),
-    sliderTheme: const SliderThemeData(
-      activeTrackColor: Brand.gold,
-      inactiveTrackColor: Brand.line,
-      thumbColor: Brand.gold,
-      trackHeight: 3,
-    ),
+    sliderTheme: const SliderThemeData(activeTrackColor: Brand.gold, inactiveTrackColor: Brand.line, thumbColor: Brand.gold, trackHeight: 3),
     dividerTheme: const DividerThemeData(color: Brand.line, thickness: 1, space: 1),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating, backgroundColor: Brand.brownDark),
   );

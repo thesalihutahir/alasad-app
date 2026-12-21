@@ -51,6 +51,9 @@ class ContentStore extends ChangeNotifier {
     'research': 'createdAt',
     'programs': 'createdAt',
     'events': 'date',
+    'leadership_members': 'order',
+    'team_members': 'createdAt',
+    'donation_funds': 'createdAt',
   };
 
   Future<void> init() async {
@@ -98,8 +101,7 @@ class ContentStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadAll(Iterable<String> collections, {bool force = false}) =>
-      Future.wait([for (final c in collections) load(c, force: force)]);
+  Future<void> loadAll(Iterable<String> collections, {bool force = false}) => Future.wait([for (final c in collections) load(c, force: force)]);
 
   /// Loads a single document such as general_settings/homepage.
   Future<Doc?> loadDoc(String path) async {

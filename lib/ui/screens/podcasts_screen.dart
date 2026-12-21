@@ -48,9 +48,7 @@ class EpisodeRow extends StatelessWidget {
       date: slashDate(ep.d('date') ?? ep.d('createdAt')),
       subtitle: ep.s('show').isEmpty ? null : ep.s('show'),
       onTap: () => push(context, PodcastPlayScreen(id: ep.id)),
-      trailing: audio == null
-          ? const Icon(Icons.play_circle_outline_rounded, color: Brand.gold, size: 30)
-          : DownloadButton(saveKey: audio.saveKey, onStart: () => downloads.download(audio)),
+      trailing: audio == null ? const Icon(Icons.play_circle_outline_rounded, color: Brand.gold, size: 30) : DownloadButton(saveKey: audio.saveKey, onStart: () => downloads.download(audio)),
     );
   }
 }
@@ -102,16 +100,12 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
               const SizedBox(height: 48),
               SectionTitle('Featured Shows', action: 'View All', onAction: () => go(context, '/media/podcasts/shows'), divider: false),
               const SizedBox(height: 8),
-              CoverRow(items: [
-                for (final s in shows.take(8))
-                  (
-                    title: s.s('title'),
-                    image: s.opt('cover'),
-                    count: eps.where((e) => inShow(e, s)).length,
-                    icon: Icons.mic_none_rounded,
-                    onTap: () => push(context, PodcastShowScreen(id: s.id)),
-                  ),
-              ]),
+              CoverRow(
+                items: [
+                  for (final s in shows.take(8))
+                    (title: s.s('title'), image: s.opt('cover'), count: eps.where((e) => inShow(e, s)).length, icon: Icons.mic_none_rounded, onTap: () => push(context, PodcastShowScreen(id: s.id))),
+                ],
+              ),
               const SizedBox(height: 32),
               const Divider(color: Color(0xFFF3F4F6)),
             ],
@@ -144,15 +138,22 @@ class LoadMore extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: const BorderSide(color: Color(0xFFE5E7EB)), padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12)),
-            onPressed: onTap,
-            child: const Text('Load More', style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700)),
-          ),
+    child: Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          shape: const StadiumBorder(),
+          side: const BorderSide(color: Color(0xFFE5E7EB)),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
         ),
-      );
+        onPressed: onTap,
+        child: const Text(
+          'Load More',
+          style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
+        ),
+      ),
+    ),
+  );
 }
 
 class PodcastShowsScreen extends StatefulWidget {
@@ -178,26 +179,28 @@ class _PodcastShowsScreenState extends State<PodcastShowsScreen> {
       builder: (context, _) {
         final eps = c.list('podcasts');
         final list = c.list('podcast_shows').where((s) => _lang == 'All' || s.s('category') == _lang).toList();
-        return SitePage(children: [
-          const OfflineNote(),
-          const DarkHero(image: 'assets/images/heroes/media-podcasts-hero.webp', badge: 'Shows', badgeIcon: Icons.mic_none_rounded, title: 'Podcast Shows'),
-          const SizedBox(height: 32),
-          FilterPills(options: const ['All', ...languages], selected: _lang, onSelected: (v) => setState(() => _lang = v)),
-          const SizedBox(height: 32),
-          if (list.isEmpty)
-            const EmptyNote('No shows found', icon: Icons.mic_none_rounded)
-          else
-            for (final s in list)
-              SeriesCard(
-                title: s.s('title'),
-                image: s.opt('cover'),
-                description: s.s('description'),
-                meta: '${eps.where((e) => inShow(e, s)).length} episodes${s.s('host').isEmpty ? '' : '  ·  ${s.s('host')}'}',
-                action: 'View Show',
-                onTap: () => push(context, PodcastShowScreen(id: s.id)),
-              ),
-          const SizedBox(height: 32),
-        ]);
+        return SitePage(
+          children: [
+            const OfflineNote(),
+            const DarkHero(image: 'assets/images/heroes/media-podcasts-hero.webp', badge: 'Shows', badgeIcon: Icons.mic_none_rounded, title: 'Podcast Shows'),
+            const SizedBox(height: 32),
+            FilterPills(options: const ['All', ...languages], selected: _lang, onSelected: (v) => setState(() => _lang = v)),
+            const SizedBox(height: 32),
+            if (list.isEmpty)
+              const EmptyNote('No shows found', icon: Icons.mic_none_rounded)
+            else
+              for (final s in list)
+                SeriesCard(
+                  title: s.s('title'),
+                  image: s.opt('cover'),
+                  description: s.s('description'),
+                  meta: '${eps.where((e) => inShow(e, s)).length} episodes${s.s('host').isEmpty ? '' : '  ·  ${s.s('host')}'}',
+                  action: 'View Show',
+                  onTap: () => push(context, PodcastShowScreen(id: s.id)),
+                ),
+            const SizedBox(height: 32),
+          ],
+        );
       },
     );
   }
@@ -229,22 +232,24 @@ class _PodcastShowScreenState extends State<PodcastShowScreen> {
         if (s == null) return SitePage(children: [const EmptyNote('Show not found')]);
         final eps = byDate(c.list('podcasts').where((e) => inShow(e, s)).toList(), newestFirst: _newest);
         final audios = [for (final e in eps) ?episodeAudio(e)];
-        return SitePage(children: [
-          const OfflineNote(),
-          CollectionHeader(
-            image: s.opt('cover'),
-            eyebrow: 'Podcast Show',
-            title: s.s('title'),
-            description: s.s('description'),
-            meta: '${eps.length} episodes${s.s('host').isEmpty ? '' : '  ·  ${s.s('host')}'}',
-          ),
-          if (audios.isNotEmpty) PlayAllBar(items: audios),
-          const SizedBox(height: 32),
-          ListHeader(title: 'Episodes', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
-          const SizedBox(height: 16),
-          if (eps.isEmpty) const EmptyNote('No episodes yet') else for (final e in eps) EpisodeRow(ep: e),
-          const SizedBox(height: 40),
-        ]);
+        return SitePage(
+          children: [
+            const OfflineNote(),
+            CollectionHeader(
+              image: s.opt('cover'),
+              eyebrow: 'Podcast Show',
+              title: s.s('title'),
+              description: s.s('description'),
+              meta: '${eps.length} episodes${s.s('host').isEmpty ? '' : '  ·  ${s.s('host')}'}',
+            ),
+            if (audios.isNotEmpty) PlayAllBar(items: audios),
+            const SizedBox(height: 32),
+            ListHeader(title: 'Episodes', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
+            const SizedBox(height: 16),
+            if (eps.isEmpty) const EmptyNote('No episodes yet') else for (final e in eps) EpisodeRow(ep: e),
+            const SizedBox(height: 40),
+          ],
+        );
       },
     );
   }

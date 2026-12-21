@@ -49,51 +49,57 @@ class _SearchScreenState extends State<SearchScreen> {
         final total = audios.length + pods.length + vids.length + books.length;
         Widget group(String title, List<Widget> rows) => rows.isEmpty
             ? const SizedBox.shrink()
-            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const SizedBox(height: 28),
-                SectionTitle(title, divider: false, size: 22),
-                const SizedBox(height: 10),
-                ...rows,
-              ]);
-        return SitePage(children: [
-          const SizedBox(height: 28),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text('Search', style: agencyStyle(36))),
-          const SizedBox(height: 16),
-          SearchBox(hint: 'Audios, podcasts, videos, books...', onChanged: (v) => setState(() => _q = v), label: false),
-          if (!active)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text('Type at least 2 letters.', textAlign: TextAlign.center, style: TextStyle(color: Brand.lightGray)),
-            )
-          else if (total == 0)
-            const EmptyNote('No results', icon: Icons.search_off_rounded)
-          else ...[
-            group('Audios', [for (final a in audios) AudioRow(audio: a, queue: [a])]),
-            group('Podcasts', [for (final p in pods) EpisodeRow(ep: p)]),
-            group('Videos', [
-              for (final v in vids)
-                MediaRow(
-                  title: v.s('title'),
-                  image: youtubeThumb(v),
-                  wideThumb: true,
-                  tag: v.s('category'),
-                  date: slashDate(v.d('date')),
-                  onTap: () => push(context, VideoScreen(id: v.id)),
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const SizedBox(height: 28), SectionTitle(title, divider: false, size: 22), const SizedBox(height: 10), ...rows]);
+        return SitePage(
+          children: [
+            const SizedBox(height: 28),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text('Search', style: agencyStyle(36)),
+            ),
+            const SizedBox(height: 16),
+            SearchBox(hint: 'Audios, podcasts, videos, books...', onChanged: (v) => setState(() => _q = v), label: false),
+            if (!active)
+              const Padding(
+                padding: EdgeInsets.all(32),
+                child: Text(
+                  'Type at least 2 letters.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Brand.lightGray),
                 ),
-            ]),
-            group('eBooks', [
-              for (final b in books)
-                MediaRow(
-                  title: b.s('title'),
-                  image: b.opt('coverUrl'),
-                  tag: b.s('language'),
-                  subtitle: b.s('author'),
-                  onTap: () => push(context, EbookScreen(id: b.id)),
-                ),
-            ]),
+              )
+            else if (total == 0)
+              const EmptyNote('No results', icon: Icons.search_off_rounded)
+            else ...[
+              group('Audios', [
+                for (final a in audios) AudioRow(audio: a, queue: [a]),
+              ]),
+              group('Podcasts', [for (final p in pods) EpisodeRow(ep: p)]),
+              group('Videos', [
+                for (final v in vids)
+                  MediaRow(
+                    title: v.s('title'),
+                    image: youtubeThumb(v),
+                    wideThumb: true,
+                    tag: v.s('category'),
+                    date: slashDate(v.d('date')),
+                    onTap: () => push(context, VideoScreen(id: v.id)),
+                  ),
+              ]),
+              group('eBooks', [
+                for (final b in books)
+                  MediaRow(
+                    title: b.s('title'),
+                    image: b.opt('coverUrl'),
+                    tag: b.s('language'),
+                    subtitle: b.s('author'),
+                    onTap: () => push(context, EbookScreen(id: b.id)),
+                  ),
+              ]),
+            ],
+            const SizedBox(height: 40),
           ],
-          const SizedBox(height: 40),
-        ]);
+        );
       },
     );
   }

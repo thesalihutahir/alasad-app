@@ -44,13 +44,15 @@ class Player extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getInt(_posKey(queue[index].id)) ?? 0;
     try {
-      await player.setAudioSources(sources, initialIndex: index, initialPosition: Duration(milliseconds: saved));
+      await player.setAudioSources(
+        sources,
+        initialIndex: index,
+        initialPosition: Duration(milliseconds: saved),
+      );
       notifyListeners();
       unawaited(player.play());
     } catch (e) {
-      error = _downloads.localPath(queue[index].saveKey) == null
-          ? 'This audio needs internet. Download it to listen offline.'
-          : 'Could not play this audio.';
+      error = _downloads.localPath(queue[index].saveKey) == null ? 'This audio needs internet. Download it to listen offline.' : 'Could not play this audio.';
       notifyListeners();
     }
   }
@@ -97,8 +99,7 @@ class Player extends ChangeNotifier {
   }
 
   /// Whether [items] is the list the player is working through.
-  bool isQueue(List<AudioItem> items) =>
-      queue.length == items.length && queue.isNotEmpty && Iterable.generate(queue.length).every((i) => queue[i].id == items[i].id);
+  bool isQueue(List<AudioItem> items) => queue.length == items.length && queue.isNotEmpty && Iterable.generate(queue.length).every((i) => queue[i].id == items[i].id);
 
   Future<void> next() async {
     if (player.hasNext) await player.seekToNext();

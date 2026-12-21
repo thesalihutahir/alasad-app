@@ -51,15 +51,24 @@ class _MediaScreenState extends State<MediaScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('DIGITAL ARCHIVE', style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2)),
-                    Text('Media Library', style: agencyStyle(36, height: 1.0)),
-                  ]),
-                ),
-                RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', dark: true, onTap: () => go(context, '/search')),
-              ]),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'DIGITAL ARCHIVE',
+                          style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2),
+                        ),
+                        Text('Media Library', style: agencyStyle(36, height: 1.0)),
+                      ],
+                    ),
+                  ),
+                  RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', dark: true, onTap: () => go(context, '/search')),
+                ],
+              ),
             ),
             const OfflineNote(),
             const SizedBox(height: 16),
@@ -96,11 +105,13 @@ class _MediaScreenState extends State<MediaScreen> {
               const Shimmer(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(children: [
-                    Expanded(child: Bone(height: 300, radius: 26)),
-                    SizedBox(width: 12),
-                    Expanded(child: Column(children: [Bone(height: 144, radius: 24), SizedBox(height: 12), Bone(height: 144, radius: 24)])),
-                  ]),
+                  child: Row(
+                    children: [
+                      Expanded(child: Bone(height: 300, radius: 26)),
+                      SizedBox(width: 12),
+                      Expanded(child: Column(children: [Bone(height: 144, radius: 24), SizedBox(height: 12), Bone(height: 144, radius: 24)])),
+                    ],
+                  ),
                 ),
               )
             else
@@ -108,62 +119,74 @@ class _MediaScreenState extends State<MediaScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: SizedBox(
                   height: 300,
-                  child: Row(children: [
-                    Expanded(
-                      flex: 115,
-                      child: _PhotoCard(
-                        title: 'Audio\nArchive',
-                        meta: '${count(c.list('audios').length, 'lecture', 'lectures')} · ${count(c.list('audio_series').length, 'series', 'series')}',
-                        image: 'assets/images/heroes/media-audios-hero.webp',
-                        icon: Icons.headphones_outlined,
-                        big: true,
-                        onTap: () => go(context, '/media/audios'),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 115,
+                        child: _PhotoCard(
+                          title: 'Audio\nArchive',
+                          meta: '${count(c.list('audios').length, 'lecture', 'lectures')} · ${count(c.list('audio_series').length, 'series', 'series')}',
+                          image: 'assets/images/heroes/media-audios-hero.webp',
+                          icon: Icons.headphones_outlined,
+                          big: true,
+                          onTap: () => go(context, '/media/audios'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 100,
-                      child: Column(children: [
-                        Expanded(
-                          child: _PhotoCard(
-                            title: 'Videos',
-                            meta: count(c.list('videos').length, 'video', 'videos'),
-                            image: 'assets/images/heroes/media-videos-hero.webp',
-                            onTap: () => go(context, '/media/videos'),
-                          ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 100,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: _PhotoCard(
+                                title: 'Videos',
+                                meta: count(c.list('videos').length, 'video', 'videos'),
+                                image: 'assets/images/heroes/media-videos-hero.webp',
+                                onTap: () => go(context, '/media/videos'),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Expanded(
+                              child: _PhotoCard(
+                                title: 'Podcasts',
+                                meta: count(c.list('podcasts').length, 'episode', 'episodes'),
+                                image: 'assets/images/heroes/media-podcasts-hero.webp',
+                                onTap: () => go(context, '/media/podcasts'),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        Expanded(
-                          child: _PhotoCard(
-                            title: 'Podcasts',
-                            meta: count(c.list('podcasts').length, 'episode', 'episodes'),
-                            image: 'assets/images/heroes/media-podcasts-hero.webp',
-                            onTap: () => go(context, '/media/podcasts'),
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ]),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(children: [
-                Expanded(
-                  child: _TileCard(title: 'eBooks', meta: count(c.list('ebooks').length, 'book', 'books'), icon: Icons.menu_book_outlined, color: Brand.beige, onTap: () => go(context, '/media/ebooks')),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _TileCard(
-                    title: 'Gallery',
-                    meta: count(c.list('gallery_albums').length, 'album', 'albums'),
-                    icon: Icons.photo_library_outlined,
-                    color: Colors.white,
-                    onTap: () => go(context, '/media/gallery'),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _TileCard(
+                      title: 'eBooks',
+                      meta: count(c.list('ebooks').length, 'book', 'books'),
+                      icon: Icons.menu_book_outlined,
+                      color: Brand.beige,
+                      onTap: () => go(context, '/media/ebooks'),
+                    ),
                   ),
-                ),
-              ]),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _TileCard(
+                      title: 'Gallery',
+                      meta: count(c.list('gallery_albums').length, 'album', 'albums'),
+                      icon: Icons.photo_library_outlined,
+                      color: Colors.white,
+                      onTap: () => go(context, '/media/gallery'),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 26, 20, 8),
@@ -185,23 +208,38 @@ class _MediaScreenState extends State<MediaScreen> {
                       onTap: onTap,
                       child: Padding(
                         padding: const EdgeInsets.all(10),
-                        child: Row(children: [
-                          ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 54, height: 54, child: Img(img))),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(
-                                [type, if ((d.s('category').isNotEmpty ? d.s('category') : d.s('language')).isNotEmpty) (d.s('category').isNotEmpty ? d.s('category') : d.s('language'))].join(' · ').toUpperCase(),
-                                style: const TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: SizedBox(width: 54, height: 54, child: Img(img)),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    [
+                                      type,
+                                      if ((d.s('category').isNotEmpty ? d.s('category') : d.s('language')).isNotEmpty) (d.s('category').isNotEmpty ? d.s('category') : d.s('language')),
+                                    ].join(' · ').toUpperCase(),
+                                    style: const TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  SmartText(
+                                    d.s('title'),
+                                    maxLines: 1,
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(shortDate(when(d)), style: const TextStyle(fontSize: 11, color: Brand.muted)),
+                                ],
                               ),
-                              const SizedBox(height: 2),
-                              SmartText(d.s('title'), maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark)),
-                              const SizedBox(height: 2),
-                              Text(shortDate(when(d)), style: const TextStyle(fontSize: 11, color: Brand.muted)),
-                            ]),
-                          ),
-                          const Icon(Icons.chevron_right_rounded, color: Color(0xFFC3B8A8)),
-                        ]),
+                            ),
+                            const Icon(Icons.chevron_right_rounded, color: Color(0xFFC3B8A8)),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -224,39 +262,47 @@ class _PhotoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(big ? 26 : 24),
-          child: Stack(fit: StackFit.expand, children: [
-            Img(image),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x1A2B1D0D), Color(0xE02B1D0D)]),
-              ),
+    onTap: onTap,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(big ? 26 : 24),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Img(image),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x1A2B1D0D), Color(0xE02B1D0D)]),
             ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  if (icon != null)
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
-                      child: Icon(icon, color: Colors.white, size: 18),
-                    ),
-                  const Spacer(),
-                  const Icon(Icons.north_east_rounded, color: Colors.white, size: 20),
-                ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (icon != null)
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+                        child: Icon(icon, color: Colors.white, size: 18),
+                      ),
+                    const Spacer(),
+                    const Icon(Icons.north_east_rounded, color: Colors.white, size: 20),
+                  ],
+                ),
                 const Spacer(),
                 Text(title, style: agencyStyle(big ? 27 : 21, color: Colors.white, height: 1.0)),
                 const SizedBox(height: 4),
                 Text(meta, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
-              ]),
+              ],
             ),
-          ]),
-        ),
-      );
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _TileCard extends StatelessWidget {
@@ -269,23 +315,32 @@ class _TileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: color,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: onTap,
-          child: SizedBox(
-            height: 96,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Icon(icon, color: Brand.gold, size: 21), const Spacer(), const Icon(Icons.north_east_rounded, color: Brand.brownDark, size: 19)]),
-                const Spacer(),
-                Text(title, style: agencyStyle(20)),
-                Text(meta, style: const TextStyle(fontSize: 11, color: Brand.muted)),
-              ]),
-            ),
+    color: color,
+    borderRadius: BorderRadius.circular(24),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: onTap,
+      child: SizedBox(
+        height: 96,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: Brand.gold, size: 21),
+                  const Spacer(),
+                  const Icon(Icons.north_east_rounded, color: Brand.brownDark, size: 19),
+                ],
+              ),
+              const Spacer(),
+              Text(title, style: agencyStyle(20)),
+              Text(meta, style: const TextStyle(fontSize: 11, color: Brand.muted)),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }

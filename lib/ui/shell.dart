@@ -83,10 +83,13 @@ class AppShellState extends State<AppShell> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const MiniPlayer(),
-                    NavBar(index: index, onSelect: (i) => select(i)),
-                  ]),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const MiniPlayer(),
+                      NavBar(index: index, onSelect: (i) => select(i)),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -132,19 +135,25 @@ class NavBar extends StatelessWidget {
                   height: 48,
                   padding: EdgeInsets.symmetric(horizontal: i == index ? 18 : 14),
                   decoration: BoxDecoration(color: i == index ? Brand.beige : Colors.transparent, borderRadius: BorderRadius.circular(24)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(i == index ? _tabs[i].activeIcon : _tabs[i].icon, size: 22, color: i == index ? Brand.brownDark : Brand.sand.withValues(alpha: 0.6)),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      child: i == index
-                          ? Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: Text(_tabs[i].label, style: const TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700, fontSize: 14)),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ]),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(i == index ? _tabs[i].activeIcon : _tabs[i].icon, size: 22, color: i == index ? Brand.brownDark : Brand.sand.withValues(alpha: 0.6)),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        child: i == index
+                            ? Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text(
+                                  _tabs[i].label,
+                                  style: const TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700, fontSize: 14),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

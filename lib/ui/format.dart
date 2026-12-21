@@ -28,5 +28,4 @@ String monthYear(DateTime? d) => d == null ? '' : '${_months[d.month - 1].toUppe
 
 String longDate(DateTime? d) => d == null ? '' : '${d.day} ${_longMonths[d.month - 1]} ${d.year}';
 
-({String day, String month}) dayMonth(DateTime? d) =>
-    d == null ? (day: '01', month: 'JAN') : (day: '${d.day}', month: _months[d.month - 1].toUpperCase());
+({String day, String month}) dayMonth(DateTime? d) => d == null ? (day: '01', month: 'JAN') : (day: '${d.day}', month: _months[d.month - 1].toUpperCase());

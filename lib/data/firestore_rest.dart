@@ -17,8 +17,7 @@ class FirestoreException implements Exception {
 /// without signing in) and bumps the public play/download counters, so the
 /// full Firebase SDK and a separate Firebase app registration are not needed.
 class FirestoreRest {
-  FirestoreRest({required this.projectId, required this.apiKey, http.Client? client})
-      : _client = client ?? http.Client();
+  FirestoreRest({required this.projectId, required this.apiKey, http.Client? client}) : _client = client ?? http.Client();
 
   final String projectId;
   final String apiKey;
@@ -29,22 +28,18 @@ class FirestoreRest {
   Future<List<Map<String, dynamic>>> list(String collection, {String? orderBy, bool descending = true}) async {
     final query = <String, dynamic>{
       'from': [
-        {'collectionId': collection}
+        {'collectionId': collection},
       ],
       if (orderBy != null)
         'orderBy': [
           {
             'field': {'fieldPath': orderBy},
             'direction': descending ? 'DESCENDING' : 'ASCENDING',
-          }
+          },
         ],
     };
     final res = await _client
-        .post(
-          Uri.parse('$_root:runQuery?key=$apiKey'),
-          headers: const {'Content-Type': 'application/json'},
-          body: jsonEncode({'structuredQuery': query}),
-        )
+        .post(Uri.parse('$_root:runQuery?key=$apiKey'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'structuredQuery': query}))
         .timeout(const Duration(seconds: 25));
     if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
     final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
@@ -63,26 +58,21 @@ class FirestoreRest {
   }
 
   /// Lists a sub-collection, e.g. comments under audios/{id}.
-  Future<List<Map<String, dynamic>>> listChildren(String parentPath, String collection,
-      {String? orderBy, bool descending = true}) async {
+  Future<List<Map<String, dynamic>>> listChildren(String parentPath, String collection, {String? orderBy, bool descending = true}) async {
     final query = <String, dynamic>{
       'from': [
-        {'collectionId': collection}
+        {'collectionId': collection},
       ],
       if (orderBy != null)
         'orderBy': [
           {
             'field': {'fieldPath': orderBy},
             'direction': descending ? 'DESCENDING' : 'ASCENDING',
-          }
+          },
         ],
     };
     final res = await _client
-        .post(
-          Uri.parse('$_root/$parentPath:runQuery?key=$apiKey'),
-          headers: const {'Content-Type': 'application/json'},
-          body: jsonEncode({'structuredQuery': query}),
-        )
+        .post(Uri.parse('$_root/$parentPath:runQuery?key=$apiKey'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'structuredQuery': query}))
         .timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
     final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
@@ -112,10 +102,10 @@ class FirestoreRest {
                   },
                 },
                 'updateTransforms': [
-                  {'fieldPath': 'createdAt', 'setToServerValue': 'REQUEST_TIME'}
+                  {'fieldPath': 'createdAt', 'setToServerValue': 'REQUEST_TIME'},
                 ],
                 'currentDocument': {'exists': false},
-              }
+              },
             ],
           }),
         )
@@ -146,10 +136,10 @@ class FirestoreRest {
                       {
                         'fieldPath': field,
                         'increment': {'integerValue': '1'},
-                      }
+                      },
                     ],
                   },
-                }
+                },
               ],
             }),
           )
@@ -161,10 +151,7 @@ class FirestoreRest {
 Map<String, dynamic> decodeDocument(Map<dynamic, dynamic> doc) {
   final name = doc['name'] as String? ?? '';
   final fields = (doc['fields'] as Map?) ?? const {};
-  return {
-    'id': name.split('/').last,
-    for (final e in fields.entries) e.key as String: decodeValue(e.value as Map),
-  };
+  return {'id': name.split('/').last, for (final e in fields.entries) e.key as String: decodeValue(e.value as Map)};
 }
 
 dynamic decodeValue(Map<dynamic, dynamic> v) {

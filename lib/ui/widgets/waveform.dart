@@ -68,32 +68,31 @@ class _WaveformState extends State<Waveform> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, box) {
-      final count = (box.maxWidth / 7).floor().clamp(20, 90);
-      final bars = barsFor(widget.seed, count);
-      double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: widget.onSeek == null ? null : (d) => widget.onSeek!(at(d.localPosition)),
-        onHorizontalDragUpdate: widget.onSeek == null ? null : (d) => setState(() => _drag = at(d.localPosition)),
-        onHorizontalDragEnd: widget.onSeek == null
-            ? null
-            : (_) {
-                if (_drag != null) widget.onSeek!(_drag!);
-                setState(() => _drag = null);
-              },
-        child: SizedBox(
-          height: widget.height,
-          child: AnimatedBuilder(
-            animation: _pulse,
-            builder: (context, _) => CustomPaint(
-              size: Size(box.maxWidth, widget.height),
-              painter: _WavePainter(bars, _drag ?? widget.progress, widget.playing ? _pulse.value : 0, widget.dark),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final count = (box.maxWidth / 7).floor().clamp(20, 90);
+        final bars = barsFor(widget.seed, count);
+        double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: widget.onSeek == null ? null : (d) => widget.onSeek!(at(d.localPosition)),
+          onHorizontalDragUpdate: widget.onSeek == null ? null : (d) => setState(() => _drag = at(d.localPosition)),
+          onHorizontalDragEnd: widget.onSeek == null
+              ? null
+              : (_) {
+                  if (_drag != null) widget.onSeek!(_drag!);
+                  setState(() => _drag = null);
+                },
+          child: SizedBox(
+            height: widget.height,
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, _) => CustomPaint(size: Size(box.maxWidth, widget.height), painter: _WavePainter(bars, _drag ?? widget.progress, widget.playing ? _pulse.value : 0, widget.dark)),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 

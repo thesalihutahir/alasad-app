@@ -21,11 +21,7 @@ class _YoutubeBoxState extends State<YoutubeBox> {
 
   void _start() {
     setState(() {
-      _c = YoutubePlayerController.fromVideoId(
-        videoId: widget.videoId,
-        autoPlay: true,
-        params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true, playsInline: true),
-      );
+      _c = YoutubePlayerController.fromVideoId(videoId: widget.videoId, autoPlay: true, params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true, playsInline: true));
     });
   }
 
@@ -46,34 +42,40 @@ class _YoutubeBoxState extends State<YoutubeBox> {
             ? YoutubePlayer(controller: c, aspectRatio: 16 / 9)
             : GestureDetector(
                 onTap: _start,
-                child: Stack(fit: StackFit.expand, children: [
-                  Img(widget.thumbnail ?? 'https://img.youtube.com/vi/${widget.videoId}/hqdefault.jpg'),
-                  Container(color: Colors.black.withValues(alpha: 0.25)),
-                  Center(
-                    child: Container(
-                      width: 68,
-                      height: 68,
-                      decoration: const BoxDecoration(color: Brand.gold, shape: BoxShape.circle),
-                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 40),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Img(widget.thumbnail ?? 'https://img.youtube.com/vi/${widget.videoId}/hqdefault.jpg'),
+                    Container(color: Colors.black.withValues(alpha: 0.25)),
+                    Center(
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        decoration: const BoxDecoration(color: Brand.gold, shape: BoxShape.circle),
+                        child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 40),
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child: Material(
-                      color: Colors.black54,
-                      shape: const StadiumBorder(),
-                      child: InkWell(
-                        customBorder: const StadiumBorder(),
-                        onTap: () => openExternal('https://www.youtube.com/watch?v=${widget.videoId}'),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          child: Text('Open in YouTube', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    Positioned(
+                      right: 10,
+                      bottom: 10,
+                      child: Material(
+                        color: Colors.black54,
+                        shape: const StadiumBorder(),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () => openExternal('https://www.youtube.com/watch?v=${widget.videoId}'),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            child: Text(
+                              'Open in YouTube',
+                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
               ),
       ),
     );

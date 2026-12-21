@@ -129,10 +129,7 @@ class _CommentsSectionState extends State<CommentsSection> {
           ),
           const SizedBox(height: 20),
           if (_comments == null && !_failed)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: SkeletonList(count: 2),
-            )
+            const Padding(padding: EdgeInsets.all(16), child: SkeletonList(count: 2))
           else if (_failed)
             const _Note('Comments are available when you are online.')
           else if (_comments!.isEmpty)

@@ -3,7 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import 'screens/audios_screen.dart';
+import 'screens/about_screens.dart';
+import 'screens/blogs_screen.dart';
+import 'screens/involve_screens.dart';
 import 'screens/downloads_screen.dart';
+import 'screens/events_screen.dart';
+import 'screens/programs_screen.dart';
 import 'screens/ebooks_screen.dart';
 import 'screens/gallery_screen.dart';
 import 'screens/media_screen.dart';
@@ -18,10 +23,29 @@ void go(BuildContext context, String path) {
   if (path == '/') return goHome(context);
   final shell = AppShell.maybeOf(context);
   if (shell != null) {
-    final tab = switch (path) { '/media' => 1, '/downloads' => 2, '/more' => 3, _ => -1 };
+    final tab = switch (path) {
+      '/media' => 1,
+      '/downloads' => 2,
+      '/more' => 3,
+      _ => -1,
+    };
     if (tab >= 0) return shell.select(tab, toRoot: true);
   }
-  final Widget? page = switch (path) {
+  final uri = Uri.parse(path);
+  final seg = uri.pathSegments;
+  if (seg.length == 3 && seg[0] == 'blogs' && seg[1] == 'read') {
+    final t = uri.queryParameters['type'];
+    return push(context, BlogReadScreen(id: seg[2], kind: t == null ? null : BlogKind.fromType(t)));
+  }
+  if (seg.length == 3 && seg[0] == 'get-involved' && seg[1] == 'donate') {
+    openOnWebsite(path);
+    return;
+  }
+  if (seg.length == 2 && seg[0] == 'programs') {
+    final pillar = Pillar.fromSlug(seg[1]);
+    return push(context, pillar != null ? PillarScreen(pillar: pillar) : ProgramScreen(id: seg[1]));
+  }
+  final Widget? page = switch (uri.path) {
     '/media' => const MediaScreen(),
     '/media/audios' => const AudiosScreen(),
     '/media/audios/series' => const AudioSeriesListScreen(),
@@ -33,6 +57,20 @@ void go(BuildContext context, String path) {
     '/media/gallery' => const GalleryScreen(),
     '/downloads' => const DownloadsScreen(),
     '/search' => const SearchScreen(),
+    '/blogs' => const BlogsScreen(),
+    '/programs' => const ProgramsScreen(),
+    '/events' => const EventsScreen(),
+    '/about' => const AboutScreen(),
+    '/faq' => const FaqScreen(),
+    '/terms-and-policies' => const TermsScreen(),
+    '/contact' => const ContactScreen(),
+    '/get-involved' => const GetInvolvedScreen(),
+    '/get-involved/volunteer' => const VolunteerScreen(),
+    '/get-involved/partner-with-us' => const PartnerScreen(),
+    '/get-involved/donate' => const DonateScreen(),
+    '/blogs/articles' => const BlogListScreen(kind: BlogKind.article),
+    '/blogs/updates' => const BlogListScreen(kind: BlogKind.news),
+    '/blogs/research-and-publications' => const BlogListScreen(kind: BlogKind.research),
     _ => null,
   };
   push(context, page ?? PlaceholderScreen(path: path));
