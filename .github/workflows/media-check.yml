@@ -38,6 +38,11 @@ jobs:
 
       - run: flutter pub get
 
+      # Build first, so the small runner isn't building and emulating at once.
+      # Release mode, like the APK people install (code shrinking included).
+      - name: Build the media test app
+        run: flutter build apk --release --target integration_test/media_notification_test.dart --target-platform android-x64
+
       - name: Play audio on an Android 14 emulator and look for the media notification
         uses: reactivecircus/android-emulator-runner@v2
         with:
