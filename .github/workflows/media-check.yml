@@ -41,7 +41,12 @@ jobs:
       # Build first, so the small runner isn't building and emulating at once.
       # Release mode, like the APK people install (code shrinking included).
       - name: Build the media test app
-        run: flutter build apk --release --target integration_test/media_notification_test.dart --target-platform android-x64
+        run: |
+          flutter build apk --release --target integration_test/media_notification_test.dart --target-platform android-x64
+          # Free the memory Gradle holds before the emulator starts.
+          pkill -f GradleDaemon || true
+          pkill -f KotlinCompileDaemon || true
+          free -m
 
       - name: Play audio on an Android 14 emulator and look for the media notification
         uses: reactivecircus/android-emulator-runner@v2
@@ -51,7 +56,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           disk-size: 4096M
-          ram-size: 3072M
+          ram-size: 2048M
           script: bash tool/ci_media_check.sh
 
       - name: Publish evidence to the "ci-checks" pre-release
