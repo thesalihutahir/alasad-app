@@ -290,7 +290,7 @@ final class VideoSlimmer {
         final List<AudioProcessor> audio = new ArrayList<>();
         if (hasAudio) {
             final ChannelMixingAudioProcessor mono = new ChannelMixingAudioProcessor();
-            for (int n = 1; n <= 8; n++) mono.putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(n, 1));
+            for (int n = 1; n <= 6; n++) mono.putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(n, 1));
             audio.add(mono);
             final SonicAudioProcessor rate = new SonicAudioProcessor();
             rate.setOutputSampleRateHz(44100);
