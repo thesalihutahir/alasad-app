@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/widgets/lion.dart' show LionPainter;
 import '../api.dart';
 import '../data.dart';
 import '../schema.dart';
@@ -46,6 +47,13 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _notify = false;
   bool _videoBusy = false;
 
+  /// Notification title and message: filled in from the item; typing here replaces them.
+  final _pushTitle = TextEditingController();
+  final _pushBody = TextEditingController();
+
+  /// An older video or episode that still plays from YouTube (no new YouTube links: owner, 22 Dec).
+  bool _ytLegacy = false;
+
   bool get _hasVideo => def.fields.any((f) => f.type == F.video);
 
   static const _textTypes = {F.text, F.multiline, F.markdown, F.number, F.youtube, F.tags};
@@ -53,7 +61,8 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void initState() {
     super.initState();
-    _notify = creating && pushPresetFor(def.id) != null;
+    // On for new content; off for groups and photos, and when editing (agreed with the website).
+    _notify = creating && pushPresetFor(def.id) != null && !const {'audio_series', 'video_playlists', 'podcast_shows', 'ebook_collections', 'gallery_albums', 'gallery_photos'}.contains(def.id);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -62,6 +71,8 @@ class _EditorScreenState extends State<EditorScreen> {
     for (final c in _text.values) {
       c.dispose();
     }
+    _pushTitle.dispose();
+    _pushBody.dispose();
     super.dispose();
   }
 
@@ -91,6 +102,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (doc.containsKey(k)) _v[k] = doc[k];
       }
       if (_hasVideo) _v['thumbnail'] = '${doc['thumbnail'] ?? ''}';
+      _ytLegacy = !creating && '${doc['url'] ?? ''}'.trim().isNotEmpty && def.fields.any((f) => f.type == F.youtube);
       if (def.publish) {
         _status = creating ? 'Published' : '${doc['status'] ?? 'Published'}';
         if (!['Published', 'Draft', 'Scheduled'].contains(_status)) _status = 'Published';
@@ -219,7 +231,12 @@ class _EditorScreenState extends State<EditorScreen> {
         final files = _batch[batchField.key]!;
         for (var i = 0; i < files.length; i++) {
           final url = await _upload(data, batchField, files[i], index: i + 1, total: files.length);
-          await data.api.create(def.id, {...payload, batchField.key: url, 'name': files[i].name, 'createdAt': serverTime});
+          final newId = await data.api.create(def.id, {...payload, batchField.key: url, 'name': files[i].name, 'createdAt': serverTime});
+          // One notification for the whole batch, about the first photo (agreed with the website).
+          if (i == 0) {
+            id = newId;
+            payload[batchField.key] = url;
+          }
         }
       } else if (def.settings) {
         await data.api.set('${def.id}/$id', {..._nest(payload), 'updatedAt': serverTime}, merge: true);
@@ -233,7 +250,10 @@ class _EditorScreenState extends State<EditorScreen> {
       final preset = pushPresetFor(def.id);
       if (_notify && preset != null && status == 'Published' && id.isNotEmpty && data.can('push.send')) {
         try {
-          await data.api.post('/api/admin/push', preset.message({...payload, 'id': id}, def));
+          final m = preset.message({...payload, 'id': id}, def);
+          if (_pushTitle.text.trim().isNotEmpty) m['title'] = _pushTitle.text.trim();
+          if (_pushBody.text.trim().isNotEmpty) m['body'] = _pushBody.text.trim();
+          await data.api.post('/api/admin/push', m);
         } catch (e) {
           if (mounted) toast(context, 'Saved, but the notification was not sent: $e');
         }
@@ -417,7 +437,8 @@ class _EditorScreenState extends State<EditorScreen> {
         child: ErrorPanel(_error!, onRetry: _reload),
       );
     }
-    final fields = def.fields;
+    // New YouTube links are no longer offered; an older item keeps its link (shown read-only).
+    final fields = def.fields.where((f) => f.type != F.youtube || _ytLegacy).toList();
     final children = <Widget>[];
     if (!canWrite) {
       children.add(
@@ -464,28 +485,131 @@ class _EditorScreenState extends State<EditorScreen> {
     final preset = pushPresetFor(def.id);
     if (preset != null && canWrite && AdminScope.read(context).can('push.send')) {
       children.add(const SizedBox(height: 10));
-      children.add(
-        _Box(
-          child: Row(
+      final t = _text[def.titleField];
+      children.add(t == null ? _notifyCard(preset) : ListenableBuilder(listenable: t, builder: (_, _) => _notifyCard(preset)));
+    }
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 30), children: children);
+  }
+
+  /// "Notify app users": on for new items; sends to everyone with the app once published.
+  Widget _notifyCard(PushPreset preset) {
+    final title = _str(def.titleField).isEmpty ? def.label : _str(def.titleField);
+    final auto = preset.message({..._v, def.titleField: title, 'id': widget.id ?? ''}, def);
+    final msg = {'title': _pushTitle.text.trim().isEmpty ? auto['title'] : _pushTitle.text.trim(), 'body': _pushBody.text.trim().isEmpty ? auto['body'] : _pushBody.text.trim()};
+    final willSend = _status == 'Published';
+    return _Box(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              const Expanded(
+              const IconBubble(Icons.notifications_active_outlined, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Label('Notify app users'),
-                    SizedBox(height: 3),
-                    Text('Send a push when published', style: TextStyle(fontSize: 13.5, color: Brand.brownDark)),
+                    const Text(
+                      'Notify app users',
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      !_notify ? 'No notification will be sent' : (willSend ? 'Everyone with the app, when you publish' : 'Sent only when published, not for ${_status.toLowerCase()}s'),
+                      style: const TextStyle(fontSize: 12, color: Brand.muted),
+                    ),
                   ],
                 ),
               ),
               Switch(value: _notify, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: (v) => setState(() => _notify = v)),
             ],
           ),
-        ),
-      );
-    }
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 30), children: children);
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: !_notify
+                ? const SizedBox(width: double.infinity)
+                : Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(14)),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(8)),
+                              child: CustomPaint(painter: LionPainter(draw: 1, fill: 1, strokeColor: Brand.sand)),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Al-Asad Platform · now', style: TextStyle(fontSize: 10.5, color: Brand.muted)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${msg['title']}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                                  ),
+                                  if ('${msg['body']}'.isNotEmpty)
+                                    Text(
+                                      '${msg['body']}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12, color: Brand.muted, height: 1.3),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _pushInput('Notification title', _pushTitle, '${auto['title']}', pushLimits.title),
+                      const SizedBox(height: 8),
+                      _pushInput('Message', _pushBody, '${auto['body']}', pushLimits.body, lines: 2),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
   }
+
+  Widget _pushInput(String label, TextEditingController c, String auto, int max, {int lines = 1}) => TextField(
+    controller: c,
+    maxLength: max,
+    minLines: lines,
+    maxLines: lines + 1,
+    onChanged: (_) => setState(() {}),
+    style: const TextStyle(fontSize: 13.5, color: Brand.brownDark),
+    decoration: InputDecoration(
+      isDense: true,
+      labelText: label,
+      hintText: auto.isEmpty ? 'Optional' : auto,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      filled: true,
+      fillColor: Colors.white,
+      counterStyle: const TextStyle(fontSize: 10.5, color: Brand.muted),
+      contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Brand.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Brand.line),
+      ),
+    ),
+  );
 
   Widget _progressCard() {
     final p = (_progress ?? 0).clamp(0.0, 1.0);
@@ -530,6 +654,36 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _field(FieldDef f, bool enabled) {
     switch (f.type) {
+      case F.youtube when _ytLegacy && _v['videoFile'] == null:
+        return _Box(
+          child: Row(
+            children: [
+              const IconBubble(Icons.smart_display_outlined, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Plays from YouTube',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                    ),
+                    Text(
+                      'Until you upload the video file above. ${_str(f.key)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5, color: Brand.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      case F.youtube when _ytLegacy:
+        return _Box(
+          child: const Text('Visitors now watch the uploaded video instead of YouTube.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+        );
       case F.text:
       case F.number:
       case F.youtube:

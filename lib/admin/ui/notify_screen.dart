@@ -50,15 +50,22 @@ class PushPreset {
 }
 
 final pushPresets = [
-  PushPreset('audios', 'audios', 'New audio', (d) => '/media/audios/play/${d['id']}', order: 'date'),
-  PushPreset('videos', 'videos', 'New video', (d) => '/media/videos/${d['id']}', order: 'date'),
-  PushPreset('podcasts', 'podcasts', 'New episode', (d) => '/media/podcasts/play/${d['id']}', order: 'date'),
-  PushPreset('ebooks', 'ebooks', 'New eBook', (d) => '/media/ebooks/read/${d['id']}'),
-  PushPreset('articles', 'blogs', 'New article', (d) => '/blogs/read/${d['id']}?type=article'),
-  PushPreset('news', 'blogs', 'News', (d) => '/blogs/read/${d['id']}?type=news'),
-  PushPreset('research', 'blogs', 'New research', (d) => '/blogs/read/${d['id']}?type=research'),
-  PushPreset('programs', 'programs', 'Program', (d) => '/programs/${d['id']}'),
-  PushPreset('events', 'events', 'Event', (_) => '/events', order: 'date'),
+  // Owner (22 Dec): every notification goes to everyone with the app.
+  PushPreset('audios', 'all', 'New audio', (d) => '/media/audios/play/${d['id']}', order: 'date'),
+  PushPreset('videos', 'all', 'New video', (d) => '/media/videos/${d['id']}', order: 'date'),
+  PushPreset('podcasts', 'all', 'New episode', (d) => '/media/podcasts/play/${d['id']}', order: 'date'),
+  PushPreset('ebooks', 'all', 'New eBook', (d) => '/media/ebooks/read/${d['id']}'),
+  PushPreset('articles', 'all', 'New article', (d) => '/blogs/read/${d['id']}?type=article'),
+  PushPreset('news', 'all', 'News', (d) => '/blogs/read/${d['id']}?type=news'),
+  PushPreset('research', 'all', 'New research', (d) => '/blogs/read/${d['id']}?type=research'),
+  PushPreset('programs', 'all', 'Program', (d) => '/programs/${d['id']}'),
+  PushPreset('events', 'all', 'Event', (_) => '/events', order: 'date'),
+  PushPreset('audio_series', 'all', 'New series', (d) => '/media/audios/series/${d['id']}'),
+  PushPreset('video_playlists', 'all', 'New playlist', (d) => '/media/videos/playlists/${d['id']}'),
+  PushPreset('podcast_shows', 'all', 'New show', (d) => '/media/podcasts/shows/${d['id']}'),
+  PushPreset('ebook_collections', 'all', 'New collection', (d) => '/media/ebooks/collections/${d['id']}'),
+  PushPreset('gallery_albums', 'all', 'New album', (d) => '/media/gallery/albums/${d['id']}'),
+  PushPreset('gallery_photos', 'all', 'New photos', (_) => '/media/gallery'),
 ];
 
 PushPreset? pushPresetFor(String collection) => pushPresets.where((p) => p.collection == collection).firstOrNull;
@@ -76,7 +83,6 @@ class NotifyScreen extends StatefulWidget {
 class _NotifyScreenState extends State<NotifyScreen> {
   final _title = TextEditingController();
   final _body = TextEditingController();
-  String _topic = 'all';
   String _image = '';
   String _path = '/';
   String _opens = 'Home page';
@@ -107,7 +113,6 @@ class _NotifyScreenState extends State<NotifyScreen> {
   void _apply(PushPreset preset, Map<String, dynamic> d) {
     final m = preset.message(d);
     {
-      _topic = m['topic'] as String;
       _title.text = m['title'] as String;
       _body.text = m['body'] as String;
       _image = m['image'] as String;
@@ -125,13 +130,13 @@ class _NotifyScreenState extends State<NotifyScreen> {
     final ok = await confirm(
       context,
       title: 'Send this notification?',
-      message: '"${_title.text.trim()}" goes to ${pushTopics[_topic]!.toLowerCase()} on the Al-Asad app straight away. It cannot be recalled.',
+      message: '"${_title.text.trim()}" goes to everyone with the Al-Asad app straight away. It cannot be recalled.',
       action: 'Send now',
     );
     if (!ok) return;
     setState(() => _sending = true);
     try {
-      await data.api.post('/api/admin/push', {'topic': _topic, 'title': _title.text.trim(), 'body': _body.text.trim(), 'image': _image, 'path': _path});
+      await data.api.post('/api/admin/push', {'topic': 'all', 'title': _title.text.trim(), 'body': _body.text.trim(), 'image': _image, 'path': _path});
       if (!mounted) return;
       toast(context, 'Notification sent.');
       setState(() {
@@ -140,7 +145,6 @@ class _NotifyScreenState extends State<NotifyScreen> {
         _image = '';
         _path = '/';
         _opens = 'Home page';
-        _topic = 'all';
       });
     } catch (e) {
       if (mounted) toast(context, '$e');
@@ -248,20 +252,15 @@ class _NotifyScreenState extends State<NotifyScreen> {
         _input('Title', _title, pushLimits.title),
         const SizedBox(height: 10),
         _input('Message', _body, pushLimits.body, lines: 3),
-        const Eyebrow('Send to'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        const SizedBox(height: 10),
+        Row(
           children: [
-            for (final e in pushTopics.entries)
-              ChoiceChip(
-                label: Text(
-                  e.value,
-                  style: TextStyle(fontSize: 12.5, color: _topic == e.key ? Colors.white : Brand.brownDark, fontWeight: _topic == e.key ? FontWeight.w700 : FontWeight.w400),
-                ),
-                selected: _topic == e.key,
-                onSelected: (_) => setState(() => _topic = e.key),
-              ),
+            const Icon(Icons.groups_2_outlined, size: 18, color: Brand.gold),
+            const SizedBox(width: 8),
+            Text(
+              'Goes to everyone with the Al-Asad app',
+              style: TextStyle(fontSize: 12.5, color: Brand.brownDark.withValues(alpha: 0.8), fontWeight: FontWeight.w700),
+            ),
           ],
         ),
         const SizedBox(height: 10),

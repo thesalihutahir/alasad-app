@@ -239,7 +239,7 @@ class _VideoFileFieldState extends State<VideoFileField> {
       children: [
         _label('Video file'),
         const SizedBox(height: 4),
-        const Text('Upload the video itself, or paste a YouTube link below. It is made smaller on this phone first.', style: TextStyle(fontSize: 12, color: Brand.muted, height: 1.35)),
+        const Text('Choose a video from this phone. It is made smaller first, then uploaded, and keeps going if you lock the phone.', style: TextStyle(fontSize: 12, color: Brand.muted, height: 1.35)),
         const SizedBox(height: 10),
         Row(
           children: [

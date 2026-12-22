@@ -122,7 +122,7 @@ void _videoSource(Map<String, dynamic> data) {
   final file = data['videoFile'];
   final thumb = '${data['thumbnail'] ?? ''}';
   if (url.isEmpty) {
-    if (file is! Map) throw 'Upload a video or paste a YouTube link.';
+    if (file is! Map) throw 'Please upload the video file.';
     data['url'] = '';
     data['videoId'] = null;
     return;
