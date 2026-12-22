@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/firestore_rest.dart';
@@ -13,15 +13,15 @@ import 'downloads.dart';
 /// One shared player for the whole app, with lock-screen and notification
 /// controls. Remembers where you stopped in each audio.
 class Player extends ChangeNotifier {
-  Player(this._api, this._downloads) {
-    _subs.add(player.sequenceStateStream.listen((_) => _onTrackChanged()));
-    _subs.add(player.playerStateStream.listen((_) => notifyListeners()));
-    _subs.add(player.positionStream.listen(_maybeSavePosition));
+  Player(this._api, this._downloads, [AudioPlayer? player]) : player = player ?? AudioPlayer() {
+    _subs.add(this.player.sequenceStateStream.listen((_) => _onTrackChanged()));
+    _subs.add(this.player.playerStateStream.listen((_) => notifyListeners()));
+    _subs.add(this.player.positionStream.listen(_maybeSavePosition));
   }
 
   final FirestoreRest _api;
   final Downloads _downloads;
-  final player = AudioPlayer();
+  final AudioPlayer player;
   final _subs = <StreamSubscription<dynamic>>[];
   final _counted = <String>{};
   List<AudioItem> queue = const [];

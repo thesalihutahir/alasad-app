@@ -66,9 +66,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   const _QuickAccess(),
                   if (show('showLectures') || show('showAudios')) _Featured(c: c, home: home),
                   if (show('showUpdates')) _LatestUpdates(c: c),
-                  _WhoWeAre(about: AboutContent.from(c.doc('general_settings/about'))),
                   _ActivePrograms(programs: _programs(c)),
                   if (show('showEvents')) _UpcomingEvents(events: _events(c)),
+                  _WhoWeAre(about: AboutContent.from(c.doc('general_settings/about'))),
                   const SizedBox(height: 8),
                 ],
         );
@@ -117,11 +117,10 @@ class _Greeting extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Assalamu Alaikum', style: TextStyle(fontSize: 12, color: Brand.muted)),
               Text(
                 'أهلاً وسهلاً',
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontFamily: 'Tajawal', fontSize: 18, height: 1.3, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                style: TextStyle(fontFamily: 'Tajawal', fontSize: 21, height: 1.3, fontWeight: FontWeight.w700, color: Brand.brownDark),
               ),
             ],
           ),

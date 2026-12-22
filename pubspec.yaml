@@ -37,7 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.7.0
   just_audio: ^0.10.6
-  just_audio_background: ^0.0.1-beta.17
+  audio_service: ^0.18.19
   background_downloader: ^9.8.1
   path_provider: ^2.1.7
   shared_preferences: ^2.5.6

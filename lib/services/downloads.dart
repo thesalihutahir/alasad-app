@@ -107,10 +107,10 @@ class Downloads extends ChangeNotifier {
     } catch (_) {}
 
     _downloader.configureNotification(
-      running: const TaskNotification('Downloading', '{displayName}'),
-      complete: const TaskNotification('Saved for offline', '{displayName}'),
-      error: const TaskNotification('Download failed', '{displayName}'),
-      paused: const TaskNotification('Download paused', '{displayName}'),
+      running: const TaskNotification('Saving for offline · {progress}', '{displayName}'),
+      complete: const TaskNotification('Ready to play offline', '{displayName}'),
+      error: const TaskNotification('Could not save', '{displayName}. Tap Downloads in the app to try again.'),
+      paused: const TaskNotification('Paused · {progress}', '{displayName}'),
       progressBar: true,
     );
     _downloader.updates.listen(_onUpdate);

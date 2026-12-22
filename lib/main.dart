@@ -1,10 +1,11 @@
 import 'package:background_downloader/background_downloader.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
 import 'data/content.dart';
 import 'data/firestore_rest.dart';
+import 'services/audio_handler.dart';
 import 'services/downloads.dart';
 import 'services/player.dart';
 import 'services/push.dart';
@@ -15,12 +16,8 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await JustAudioBackground.init(
-    androidNotificationChannelId: 'org.alasadfoundation.app.audio',
-    androidNotificationChannelName: 'Audio playback',
-    androidNotificationOngoing: true,
-    androidNotificationIcon: 'drawable/ic_notification',
-  );
+  final audio = AudioPlayer();
+  await AefAudioHandler.start(audio);
 
   final api = FirestoreRest(projectId: AppConfig.projectId, apiKey: AppConfig.apiKey);
   final content = ContentStore(api);
@@ -30,7 +27,7 @@ Future<void> main() async {
   content.loadDoc('general_settings/homepage');
   final downloads = Downloads(api);
   await downloads.init();
-  final player = Player(api, downloads);
+  final player = Player(api, downloads, audio);
 
   runApp(AlAsadApp(content: content, downloads: downloads, player: player));
 

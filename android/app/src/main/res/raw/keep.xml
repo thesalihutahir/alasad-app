@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Keep notification icons that are only looked up by name at runtime. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification,@drawable/audio_service_*" />
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification,@drawable/audio_service_*,@drawable/ic_replay_10,@drawable/ic_forward_30,@drawable/ic_brand_round" />

@@ -145,9 +145,9 @@ class Push extends ChangeNotifier {
     StyleInformation? style;
     final big = item.image == null ? null : await _bytes(item.image!);
     if (big != null) {
-      style = BigPictureStyleInformation(ByteArrayAndroidBitmap(big), largeIcon: ByteArrayAndroidBitmap(big), contentTitle: item.title, summaryText: item.body, hideExpandedLargeIcon: true);
+      style = BigPictureStyleInformation(ByteArrayAndroidBitmap(big), contentTitle: item.title, summaryText: item.body, hideExpandedLargeIcon: true);
     } else {
-      style = BigTextStyleInformation(item.body);
+      style = BigTextStyleInformation(item.body, contentTitle: item.title);
     }
     await _local.show(
       id: m.hashCode & 0x7fffffff,
@@ -162,11 +162,36 @@ class Push extends ChangeNotifier {
           priority: Priority.high,
           icon: 'ic_notification',
           color: const Color(0xFFD17600),
+          largeIcon: big != null ? ByteArrayAndroidBitmap(big) : const DrawableResourceAndroidBitmap('ic_brand_round'),
+          subText: _label(item.path),
+          category: AndroidNotificationCategory.recommendation,
           styleInformation: style,
         ),
       ),
       payload: item.path,
     );
+  }
+
+  /// The small grey line beside the app name, such as "New audio".
+  static String? _label(String? path) {
+    const kinds = {
+      '/media/audios': 'New audio',
+      '/media/podcasts': 'New podcast',
+      '/media/videos': 'New video',
+      '/media/ebooks': 'New eBook',
+      '/media/gallery': 'New photos',
+      '/blogs/news': 'News',
+      '/blogs/research': 'Research',
+      '/blogs': 'New article',
+      '/programs': 'Programs',
+      '/events': 'Events',
+      '/get-involved/donate': 'Donate',
+    };
+    if (path == null) return null;
+    for (final e in kinds.entries) {
+      if (path.startsWith(e.key)) return e.value;
+    }
+    return null;
   }
 
   Future<Uint8List?> _bytes(String url) async {
