@@ -1,4 +1,10 @@
+import 'dart:io';
+
+import 'package:background_downloader/background_downloader.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../data/content.dart';
 import '../app_scope.dart';
@@ -7,6 +13,7 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/smart_text.dart';
 import 'audios_screen.dart' show CollectionHeader;
 
 const _ratios = [3 / 4, 4 / 3, 1.0, 3 / 5];
@@ -125,8 +132,9 @@ class AlbumFolder extends StatelessWidget {
 
 /// Two-column staggered photo wall. Tap a photo to view it full screen.
 class Masonry extends StatelessWidget {
-  const Masonry({super.key, required this.photos});
+  const Masonry({super.key, required this.photos, this.album});
   final List<Doc> photos;
+  final String? album;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +148,7 @@ class Masonry extends StatelessWidget {
     Widget tile(int i) => Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: GestureDetector(
-        onTap: () => pushFull(context, PhotoViewer(photos: photos, index: i)),
+        onTap: () => pushFull(context, PhotoViewer(photos: photos, index: i, album: album)),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: AspectRatio(aspectRatio: _ratios[i % _ratios.length], child: Img(photos[i].opt('url'))),
@@ -179,7 +187,7 @@ class AlbumScreen extends StatelessWidget {
           children: [
             CollectionHeader(image: a.opt('cover'), eyebrow: 'Album', title: a.s('title'), description: a.s('description'), meta: '${photos.length} photos'),
             const SizedBox(height: 28),
-            if (photos.isEmpty) const EmptyNote('No photos found.', icon: Icons.photo_outlined) else Masonry(photos: photos),
+            if (photos.isEmpty) const EmptyNote('No photos found.', icon: Icons.photo_outlined) else Masonry(photos: photos, album: a.s('title')),
             const SizedBox(height: 40),
           ],
         );
@@ -188,42 +196,221 @@ class AlbumScreen extends StatelessWidget {
   }
 }
 
+/// Full-screen photo viewer: swipe or tap the arrows for the previous / next photo
+/// in the album, pinch to zoom, save to the phone's Pictures, share.
+/// Tap the photo to hide or show the controls.
 class PhotoViewer extends StatefulWidget {
-  const PhotoViewer({super.key, required this.photos, required this.index});
+  const PhotoViewer({super.key, required this.photos, required this.index, this.album});
   final List<Doc> photos;
   final int index;
+
+  /// Album name shown at the top, when known.
+  final String? album;
   @override
   State<PhotoViewer> createState() => _PhotoViewerState();
 }
 
 class _PhotoViewerState extends State<PhotoViewer> {
   late final _page = PageController(initialPage: widget.index);
+  late final _strip = ScrollController();
   late int _i = widget.index;
+  bool _chrome = true;
+  bool _saving = false;
+
+  Doc get _photo => widget.photos[_i];
+  String get _url => _photo.s('url');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centerThumb(jump: true));
+  }
 
   @override
   void dispose() {
     _page.dispose();
+    _strip.dispose();
     super.dispose();
+  }
+
+  void _go(int i) {
+    if (i < 0 || i >= widget.photos.length) return;
+    _page.animateToPage(i, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+  }
+
+  void _centerThumb({bool jump = false}) {
+    if (!_strip.hasClients) return;
+    const w = 58.0;
+    final target = (_i * w - (_strip.position.viewportDimension - 52) / 2).clamp(0.0, _strip.position.maxScrollExtent);
+    jump ? _strip.jumpTo(target) : _strip.animateTo(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  Future<void> _save() async {
+    if (_url.isEmpty || _saving) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    String msg;
+    try {
+      final res = await http.get(Uri.parse(_url));
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final type = res.headers['content-type'] ?? 'image/jpeg';
+      final ext = type.contains('png') ? 'png' : type.contains('webp') ? 'webp' : 'jpg';
+      final dir = await getTemporaryDirectory();
+      final name = 'alasad_${_photo.id}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final f = File('${dir.path}/$name');
+      await f.writeAsBytes(res.bodyBytes);
+      final saved = await FileDownloader().moveFileToSharedStorage(f.path, SharedStorage.images, directory: 'Al-Asad', mimeType: type);
+      msg = saved == null ? 'Could not save the photo.' : 'Saved to your Pictures (Al-Asad folder).';
+    } catch (_) {
+      msg = 'Could not save the photo. Check your connection and try again.';
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text('${_i + 1} / ${widget.photos.length}', style: const TextStyle(color: Colors.white70, fontSize: 14)),
-        centerTitle: true,
-      ),
-      body: PageView.builder(
-        controller: _page,
-        itemCount: widget.photos.length,
-        onPageChanged: (i) => setState(() => _i = i),
-        itemBuilder: (context, i) => InteractiveViewer(
-          maxScale: 5,
-          child: Center(child: Img(widget.photos[i].opt('url'), fit: BoxFit.contain)),
+    final n = widget.photos.length;
+    final caption = [_photo.s('caption'), _photo.s('title')].firstWhere((x) => x.isNotEmpty, orElse: () => '');
+    final pad = MediaQuery.paddingOf(context);
+    Widget fade(Widget child) => AnimatedOpacity(
+      opacity: _chrome ? 1 : 0,
+      duration: const Duration(milliseconds: 200),
+      child: IgnorePointer(ignoring: !_chrome, child: child),
+    );
+    Widget round(IconData icon, String tip, VoidCallback? onTap, {bool gold = false}) => Tooltip(
+      message: tip,
+      child: Opacity(
+        opacity: onTap == null ? 0.35 : 1,
+        child: Material(
+          color: gold ? Brand.gold : Colors.white.withValues(alpha: 0.1),
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 40, height: 40, child: Icon(icon, color: Colors.white, size: 20)),
+          ),
         ),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0D0905),
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _page,
+            itemCount: n,
+            onPageChanged: (i) {
+              setState(() => _i = i);
+              _centerThumb();
+            },
+            itemBuilder: (context, i) => GestureDetector(
+              onTap: () => setState(() => _chrome = !_chrome),
+              child: InteractiveViewer(
+                maxScale: 5,
+                child: Center(child: Img(widget.photos[i].opt('url'), fit: BoxFit.contain)),
+              ),
+            ),
+          ),
+          // Top: close, counter, album name.
+          Positioned(
+            left: 16,
+            right: 16,
+            top: pad.top + 10,
+            child: fade(
+              Row(
+                children: [
+                  round(Icons.close_rounded, 'Close', () => Navigator.of(context).maybePop()),
+                  Expanded(
+                    child: Text('${_i + 1} / $n', textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13, fontWeight: FontWeight.w700)),
+                  ),
+                  round(Icons.share_outlined, 'Share', _url.isEmpty ? null : () => SharePlus.instance.share(ShareParams(text: _url))),
+                ],
+              ),
+            ),
+          ),
+          // Side arrows.
+          if (n > 1) ...[
+            Positioned(left: 10, top: 0, bottom: 0, child: Center(child: fade(round(Icons.chevron_left_rounded, 'Previous photo', _i > 0 ? () => _go(_i - 1) : null)))),
+            Positioned(right: 10, top: 0, bottom: 0, child: Center(child: fade(round(Icons.chevron_right_rounded, 'Next photo', _i < n - 1 ? () => _go(_i + 1) : null)))),
+          ],
+          // Bottom: caption, thumbnails, actions.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: fade(
+              Container(
+                padding: EdgeInsets.fromLTRB(0, 28, 0, pad.bottom + 16),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000D0905), Color(0xF20D0905)]),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if ((widget.album ?? '').isNotEmpty) Text(widget.album!, maxLines: 1, overflow: TextOverflow.ellipsis, style: agencyStyle(20, color: Colors.white)),
+                          if (shortDate(_photo.d('createdAt')).isNotEmpty)
+                            Text(shortDate(_photo.d('createdAt')), style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+                          if (caption.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            SmartText(caption, maxLines: 3, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13.5, height: 1.45)),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder(), minimumSize: const Size.fromHeight(44)),
+                        onPressed: _url.isEmpty || _saving ? null : _save,
+                        icon: _saving
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.download_rounded, size: 19),
+                        label: Text(_saving ? 'Saving…' : 'Download', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    if (n > 1) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 52,
+                        child: ListView.builder(
+                          controller: _strip,
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          itemCount: n,
+                          itemBuilder: (context, i) => GestureDetector(
+                            onTap: () => _go(i),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 52,
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: i == _i ? Brand.gold : Colors.transparent, width: 2),
+                              ),
+                              child: Opacity(
+                                opacity: i == _i ? 1 : 0.55,
+                                child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Img(widget.photos[i].opt('url'))),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
