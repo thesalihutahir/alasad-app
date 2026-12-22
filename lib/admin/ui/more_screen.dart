@@ -9,6 +9,8 @@ import '../schema.dart';
 import 'about_screen.dart';
 import 'content_screen.dart';
 import 'editor_screen.dart';
+import 'activity_sheet.dart';
+import 'info_sheet.dart';
 import 'kit.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
@@ -38,7 +40,12 @@ class MoreScreen extends StatelessWidget {
       children: [
         CardList(
           children: [
-            Row2(leading: Avatar(p?.name ?? '', size: 50, dark: true), title: p?.name ?? '', subtitle: '${p?.roleLabel ?? ''} · ${p?.email ?? ''}', onTap: () => push(context, const ProfileScreen())),
+            Row2(
+              leading: Avatar(p?.name ?? '', size: 50, dark: true, photoUrl: p?.photoURL),
+              title: p?.name ?? '',
+              subtitle: '${p?.roleLabel ?? ''} · ${p?.email ?? ''}',
+              onTap: () => push(context, const ProfileScreen()),
+            ),
           ],
         ),
         const Eyebrow('Engagement'),
@@ -131,7 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return AdminPage(
       title: 'My profile',
       children: [
-        Center(child: Avatar(p?.name ?? '', size: 76, dark: true)),
+        Center(child: Avatar(p?.name ?? '', size: 76, dark: true, photoUrl: p?.photoURL)),
         const SizedBox(height: 10),
         Center(
           child: Text(p?.email ?? '', style: const TextStyle(color: Brand.muted)),
@@ -234,7 +241,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
     'media' => Icons.perm_media_outlined,
     'finance' => Icons.volunteer_activism_outlined,
     'settings' => Icons.tune_rounded,
-    'admins' => Icons.manage_accounts_outlined,
+    'admin' || 'admins' => Icons.manage_accounts_outlined,
+    'content' => Icons.edit_note_rounded,
+    'system' => Icons.settings_suggest_outlined,
     _ => Icons.edit_note_rounded,
   };
 
@@ -274,8 +283,13 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 Row2(
                   leading: IconBubble(_icon('${e['category'] ?? ''}'), size: 36),
                   title: '${e['summary'] ?? e['action'] ?? ''}',
-                  subtitle: [e['actorName'], ago(asDate(e['createdAt'])), if (e['outcome'] != null && e['outcome'] != 'success') e['outcome']].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
+                  subtitle: [
+                    e['actorName'],
+                    ago(asDate(e['createdAt'])),
+                    if (e['outcome'] != null && e['outcome'] != 'success') activityOutcomeLabel('${e['outcome']}'),
+                  ].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
                   bold: false,
+                  onTap: () => showActivitySheet(context, e),
                 ),
             ],
           ),
@@ -561,7 +575,16 @@ class _DonationsScreenState extends State<DonationsScreen> {
                   title: '${_naira(double.tryParse('${d['amount'] ?? 0}') ?? 0)} · ${d['donorName'] ?? 'Anonymous'}',
                   subtitle: [d['fundTitle'], ago(asDate(d['createdAt']))].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
                   trailing: StatusPill('${d['status'] ?? ''}'),
-                  onTap: () => pushFull(context, _DonationScreen(d: d, naira: _naira)).then((_) => _load(force: true)),
+                  onTap: () {
+                    final data = AdminScope.read(context);
+                    showInfoSheet<void>(
+                      context,
+                      (_) => AdminScope(
+                        data: data,
+                        child: _DonationScreen(d: d, naira: _naira),
+                      ),
+                    ).then((_) => _load(force: true));
+                  },
                 ),
             ],
           ),
@@ -620,79 +643,47 @@ class _DonationScreenState extends State<_DonationScreen> {
     }
   }
 
+  String _label(String key) {
+    const named = {
+      'donorName': 'Donor',
+      'donorEmail': 'Email',
+      'donorPhone': 'Phone',
+      'fundTitle': 'Fund',
+      'reference': 'Reference',
+      'createdAt': 'Date',
+      'verifiedAt': 'Confirmed',
+      'voidedAt': 'Voided',
+    };
+    if (named.containsKey(key)) return named[key]!;
+    final spaced = key.replaceAllMapped(RegExp(r'([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}').replaceAll('_', ' ');
+    return spaced.isEmpty ? key : spaced[0].toUpperCase() + spaced.substring(1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = widget.d;
     final data = AdminScope.of(context);
     final canWrite = data.can('finance.write');
-    const skip = {'id', 'amount', 'donorName', 'status', 'updatedAt', 'updatedBy'};
-    return AdminPage(
-      title: 'Donation',
-      padBottom: 30,
-      bottom: canWrite && d['status'] != 'Voided'
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Row(
-                  children: [
-                    Expanded(child: GoldButton('Void', outline: true, danger: true, onTap: _busy ? null : () => _set('Voided'))),
-                    if (d['status'] == 'Pending') ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: GoldButton('Confirm received', busy: _busy, onTap: () => _set('Success')),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            )
-          : null,
-      children: [
-        Center(
-          child: Text(
-            widget.naira(double.tryParse('${d['amount'] ?? 0}') ?? 0),
-            style: const TextStyle(fontFamily: 'Agency', fontSize: 44, color: Brand.brownDark, fontFamilyFallback: ['Lato']),
+    const skip = {'id', 'amount', 'status', 'updatedAt', 'updatedBy', 'fundId'};
+    const first = ['donorName', 'fundTitle', 'reference', 'createdAt'];
+    final keys = [...first.where(d.containsKey), ...d.keys.where((k) => !first.contains(k))].where((k) => !skip.contains(k) && '${d[k] ?? ''}'.isNotEmpty && d[k] is! Map);
+    final status = '${d['status'] ?? ''}';
+    return InfoSheet(
+      kicker: 'Transaction details',
+      title: widget.naira(double.tryParse('${d['amount'] ?? 0}') ?? 0),
+      chips: [status],
+      facts: [
+        for (final k in keys)
+          InfoFact(
+            _label(k),
+            d[k] is DateTime ? watDateTime(d[k] as DateTime) : (d[k] is List ? (d[k] as List).join(', ') : '${d[k]}'),
+            wide: d[k] is DateTime || k.toLowerCase().contains('email') || k == 'reference',
+            copy: k == 'reference' || k.toLowerCase().contains('email') || k.toLowerCase().contains('phone'),
           ),
-        ),
-        Center(
-          child: Text(
-            '${d['donorName'] ?? 'Anonymous'}',
-            style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brown),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Center(child: StatusPill('${d['status'] ?? ''}')),
-        const Eyebrow('Details'),
-        CardList(
-          children: [
-            for (final e in d.entries.where((e) => !skip.contains(e.key) && '${e.value ?? ''}'.isNotEmpty))
-              GestureDetector(
-                onLongPress: () {
-                  Clipboard.setData(ClipboardData(text: '${e.value}'));
-                  toast(context, 'Copied.');
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 120,
-                        child: Text(e.key, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
-                      ),
-                      Expanded(
-                        child: Text(
-                          e.value is DateTime ? '${longDate(e.value as DateTime)} · ${ago(e.value as DateTime)}' : '${e.value}',
-                          style: const TextStyle(fontSize: 13.5, color: Brand.brownDark),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
+      ],
+      actions: [
+        if (canWrite && status != 'Voided') InfoAction(Icons.block_rounded, 'Void', _busy ? () {} : () => _set('Voided'), tone: InfoTone.danger),
+        if (canWrite && status == 'Pending') InfoAction(Icons.check_circle_outline_rounded, _busy ? 'Saving…' : 'Confirm received', _busy ? () {} : () => _set('Success'), tone: InfoTone.primary),
       ],
     );
   }
@@ -891,7 +882,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
             children: [
               for (final u in rows)
                 Row2(
-                  leading: Avatar('${u['displayName'] ?? u['email'] ?? '?'}', dark: u['role'] == 'super_admin'),
+                  leading: Avatar('${u['displayName'] ?? u['email'] ?? '?'}', dark: u['role'] == 'super_admin', photoUrl: '${u['photoURL'] ?? ''}'),
                   title: '${u['displayName'] ?? ''}'.isEmpty ? '${u['email'] ?? ''}' : '${u['displayName']}',
                   subtitle: [
                     u['isPrimary'] == true ? 'Primary Super Admin' : (u['role'] == 'super_admin' ? 'Super Admin' : 'Admin'),

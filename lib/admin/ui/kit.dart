@@ -458,21 +458,31 @@ class ThumbImage extends StatelessWidget {
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 42, this.dark = false});
+  const Avatar(this.name, {super.key, this.size = 42, this.dark = false, this.photoUrl});
   final String name;
   final double size;
   final bool dark;
+
+  /// The person's profile photo. The initial shows while it loads and when there is none.
+  final String? photoUrl;
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: dark ? Brand.brownDark : Brand.beige, shape: BoxShape.circle),
-    child: Text(
-      name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
-      style: TextStyle(fontWeight: FontWeight.w700, fontSize: size * 0.38, color: dark ? Brand.beige : Brand.brownDark),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final initial = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: dark ? Brand.brownDark : Brand.beige, shape: BoxShape.circle),
+      child: Text(
+        name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: size * 0.38, color: dark ? Brand.beige : Brand.brownDark),
+      ),
+    );
+    final url = (photoUrl ?? '').trim();
+    if (!url.startsWith('http')) return initial;
+    return ClipOval(
+      child: CachedNetworkImage(imageUrl: url, width: size, height: size, fit: BoxFit.cover, memCacheWidth: (size * 3).round(), placeholder: (_, _) => initial, errorWidget: (_, _, _) => initial),
+    );
+  }
 }
 
 class StatusPill extends StatelessWidget {

@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../ui/theme.dart';
 import '../api.dart' show serverTime;
 import '../uploads.dart';
 import 'about_defaults.dart';
+import 'info_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
 
@@ -341,6 +343,45 @@ class _PartnersScreenState extends State<PartnersScreen> {
     if (await _store(items) && mounted) toast(context, result['__delete'] == true ? 'Partner removed.' : 'Saved.');
   }
 
+  /// Partner details, like the website's Partner Logos info modal.
+  Future<void> _view(int index) async {
+    final canWrite = AdminScope.read(context).can('settings.write');
+    final p = _items![index];
+    final url = '${p['url'] ?? ''}'.trim();
+    final hidden = p['visible'] == false;
+    final pick = await showInfoSheet<String>(
+      context,
+      (c) => InfoSheet(
+        kicker: 'Partner',
+        title: '${p['name'] ?? ''}',
+        image: '${p['logo'] ?? ''}',
+        imageContain: true,
+        chips: [hidden ? 'Hidden' : 'Shown on site'],
+        facts: [InfoFact('Website', url, wide: true)],
+        description: '${p['description'] ?? ''}',
+        actions: [
+          if (url.startsWith('http')) InfoAction(Icons.open_in_new_rounded, 'Visit', () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+          if (canWrite) InfoAction(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, hidden ? 'Show' : 'Hide', () => Navigator.pop(c, 'toggle')),
+          if (canWrite) InfoAction(Icons.edit_outlined, 'Edit', () => Navigator.pop(c, 'edit'), tone: InfoTone.primary),
+          if (canWrite) InfoAction(Icons.delete_outline_rounded, 'Remove', () => Navigator.pop(c, 'remove'), tone: InfoTone.danger),
+        ],
+      ),
+    );
+    if (!mounted || pick == null) return;
+    final items = [..._items!];
+    switch (pick) {
+      case 'edit':
+        await _edit(index);
+      case 'toggle':
+        items[index] = {..._copy(items[index]), 'visible': hidden};
+        if (await _store(items) && mounted) toast(context, hidden ? 'Shown on the site.' : 'Hidden from the site.');
+      case 'remove':
+        if (!await confirm(context, title: 'Remove ${p['name'] ?? 'this partner'}?', message: 'It disappears from the website and apps.', action: 'Remove', danger: true)) return;
+        items.removeAt(index);
+        if (await _store(items) && mounted) toast(context, 'Partner removed.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = AdminScope.of(context);
@@ -388,7 +429,8 @@ class _PartnersScreenState extends State<PartnersScreen> {
                         ),
                     ],
                   ),
-                  onTap: canWrite ? () => _edit(i) : null,
+                  onTap: () => _view(i),
+                  onLongPress: canWrite ? () => _edit(i) : null,
                 ),
             ],
           ),

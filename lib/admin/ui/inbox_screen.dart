@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../ui/theme.dart';
 import '../data.dart';
+import 'info_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
 
@@ -182,7 +183,7 @@ class InboxScreenState extends State<InboxScreen> {
             unread: k.fresh.isNotEmpty && '${d['status'] ?? k.fresh}' == k.fresh,
             status: k.statuses.isEmpty ? '${d['status'] ?? ''}' : '',
             onTap: () async {
-              await pushFull(context, InboxItemScreen(kind: k, item: d));
+              await showInboxItem(context, k, d);
               if (mounted) {
                 await data.list(k.collection, orderBy: k.orderBy, force: true).catchError((_) => <Map<String, dynamic>>[]);
                 data.attention();
@@ -312,15 +313,28 @@ class _InboxRow extends StatelessWidget {
 }
 
 /// One message / application / inquiry: every field, reply shortcuts and status.
-class InboxItemScreen extends StatefulWidget {
-  const InboxItemScreen({super.key, required this.kind, required this.item});
+/// Opens one inbox item (message, application, inquiry) in a details modal,
+/// like the website admin's "Application Details" modal.
+Future<void> showInboxItem(BuildContext context, InboxKind kind, Map<String, dynamic> item) {
+  final data = AdminScope.read(context);
+  return showInfoSheet<void>(
+    context,
+    (_) => AdminScope(
+      data: data,
+      child: InboxItemSheet(kind: kind, item: item),
+    ),
+  );
+}
+
+class InboxItemSheet extends StatefulWidget {
+  const InboxItemSheet({super.key, required this.kind, required this.item});
   final InboxKind kind;
   final Map<String, dynamic> item;
   @override
-  State<InboxItemScreen> createState() => _InboxItemScreenState();
+  State<InboxItemSheet> createState() => _InboxItemSheetState();
 }
 
-class _InboxItemScreenState extends State<InboxItemScreen> {
+class _InboxItemSheetState extends State<InboxItemSheet> {
   late Map<String, dynamic> d = {...widget.item};
   bool _busy = false;
 
@@ -341,7 +355,8 @@ class _InboxItemScreenState extends State<InboxItemScreen> {
     setState(() => _busy = true);
     try {
       await data.api.update('${widget.kind.collection}/${d['id']}', {'status': s});
-      setState(() => d['status'] = s);
+      widget.item['status'] = s;
+      if (mounted) setState(() => d['status'] = s);
       if (!quiet && mounted) toast(context, 'Marked as $s.');
     } catch (e) {
       if (!quiet && mounted) toast(context, '$e');
@@ -384,154 +399,68 @@ class _InboxItemScreenState extends State<InboxItemScreen> {
     return spaced.isEmpty ? key : spaced[0].toUpperCase() + spaced.substring(1);
   }
 
+  String _value(dynamic v) {
+    if (v is List) return v.join(', ');
+    if (v is bool) return v ? 'Yes' : 'No';
+    final dt = v is DateTime ? v : null;
+    return dt != null ? watDateTime(dt) : '$v';
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = AdminScope.of(context);
     final k = widget.kind;
     final canWrite = data.can('inbox.write');
     final name = '${d[k.nameKey] ?? d['name'] ?? 'Unknown'}';
-    final subject = '${d['subject'] ?? d['type'] ?? d['department'] ?? ''}';
+    final subject = '${d['subject'] ?? ''}';
     final body = '${d['message'] ?? d['proposal'] ?? d['reason'] ?? d['motivation'] ?? ''}';
-    final extra = d.entries.where((e) => !_hidden.contains(e.key) && !['message', 'proposal', 'subject', k.nameKey, 'email', 'phone'].contains(e.key) && '${e.value ?? ''}'.isNotEmpty).toList();
-    return AdminPage(
-      padBottom: 30,
+    final skip = {..._hidden, 'message', 'proposal', 'reason', 'motivation', 'subject', k.nameKey, 'email', 'phone', 'phoneNumber', 'whatsapp'};
+    final extra = d.entries.where((e) => !skip.contains(e.key) && '${e.value ?? ''}'.isNotEmpty && e.value is! Map).toList();
+    final received = asDate(d[k.orderBy] ?? d['createdAt']);
+    final status = '${d['status'] ?? k.fresh}';
+    return InfoSheet(
+      kicker: k.heading.isEmpty ? k.label : k.heading,
+      title: subject.isNotEmpty ? subject : name,
+      chips: [if (status.isNotEmpty) status, if (!canWrite) 'View only'],
+      facts: [
+        if (subject.isNotEmpty) InfoFact(k.collection == 'partners' ? 'Organisation' : 'Name', name),
+        InfoFact('Email', _email, wide: true, copy: true),
+        InfoFact('Phone', _phone, copy: true),
+        for (final e in extra) InfoFact(_label(e.key), _value(e.value)),
+        if (received != null) InfoFact('Received', watDateTime(received), wide: true),
+      ],
+      description: body,
+      descriptionLabel: k.collection == 'partners' ? 'Message / proposal' : 'Message',
       actions: [
-        if (canWrite && k.collection == 'contact_messages') RoundButton(icon: Icons.mark_email_read_outlined, tooltip: 'Mark as replied', onTap: () => _setStatus('Replied')),
-        if (canWrite) RoundButton(icon: Icons.delete_outline_rounded, tooltip: 'Delete', color: const Color(0xFFB54A2A), onTap: _delete),
+        if (_email.isNotEmpty)
+          InfoAction(
+            Icons.mail_outline_rounded,
+            'Email',
+            () => _open(Uri(scheme: 'mailto', path: _email, queryParameters: {'subject': 'Re: ${subject.isEmpty ? 'Al-Asad Education Foundation' : subject}'})),
+          ),
+        if (_phone.isNotEmpty) InfoAction(Icons.chat_outlined, 'WhatsApp', () => _open(Uri.parse('https://wa.me/${_waNumber(_phone)}'))),
+        if (_phone.isNotEmpty) InfoAction(Icons.call_outlined, 'Call', () => _open(Uri(scheme: 'tel', path: _phone))),
+        if (canWrite && k.collection == 'contact_messages' && status != 'Replied') InfoAction(Icons.mark_email_read_outlined, 'Replied', () => _setStatus('Replied'), tone: InfoTone.primary),
+        if (canWrite) InfoAction(Icons.delete_outline_rounded, 'Delete', _delete, tone: InfoTone.danger),
       ],
       children: [
-        Text(
-          k.heading.toUpperCase(),
-          style: const TextStyle(fontSize: 10.5, letterSpacing: 2, fontWeight: FontWeight.w700, color: Brand.gold),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          subject.isEmpty ? name : subject,
-          style: const TextStyle(fontFamily: 'Agency', fontSize: 28, height: 1.05, color: Brand.brownDark),
-        ),
-        const SizedBox(height: 16),
-        CardList(
-          children: [
-            Row2(
-              leading: Avatar(name, size: 46),
-              title: name,
-              subtitle: [_email, _phone].where((x) => x.isNotEmpty).join(' · '),
-              trailing: '${d['status'] ?? ''}'.isEmpty ? null : StatusPill('${d['status']}'),
-            ),
-          ],
-        ),
-        if (body.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        if (k.statuses.isNotEmpty)
+          InfoBlock(
+            label: canWrite ? 'Status' : 'Status (Super Admins can change it)',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                SelectableText(body, style: const TextStyle(fontSize: 14.5, height: 1.6, color: Brand.brown)),
-                const SizedBox(height: 12),
-                Text('Received ${ago(asDate(d[k.orderBy] ?? d['createdAt']))}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                for (final s in k.statuses)
+                  ChoiceChip(
+                    label: Text(s, style: TextStyle(fontSize: 12.5, color: status == s ? Colors.white : Brand.brownDark)),
+                    selected: status == s,
+                    onSelected: canWrite && !_busy ? (_) => _setStatus(s) : null,
+                  ),
               ],
             ),
           ),
-        ],
-        if (extra.isNotEmpty) ...[
-          const Eyebrow('Details'),
-          CardList(
-            children: [
-              for (final e in extra)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 110,
-                        child: Text(_label(e.key), style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
-                      ),
-                      Expanded(
-                        child: SelectableText(
-                          e.value is List ? (e.value as List).join(', ') : (e.value is DateTime ? ago(e.value as DateTime) : '${e.value}'),
-                          style: const TextStyle(fontSize: 13.5, color: Brand.brownDark),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
-        if (_email.isNotEmpty || _phone.isNotEmpty) ...[
-          const Eyebrow('Reply'),
-          Row(
-            children: [
-              if (_email.isNotEmpty)
-                _ReplyButton(
-                  Icons.mail_outline_rounded,
-                  'Email',
-                  () => _open(Uri(scheme: 'mailto', path: _email, queryParameters: {'subject': 'Re: ${subject.isEmpty ? 'Al-Asad Education Foundation' : subject}'})),
-                ),
-              if (_phone.isNotEmpty) ...[
-                _ReplyButton(Icons.chat_outlined, 'WhatsApp', () => _open(Uri.parse('https://wa.me/${_waNumber(_phone)}'))),
-                _ReplyButton(Icons.call_outlined, 'Call', () => _open(Uri(scheme: 'tel', path: _phone))),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Center(
-            child: Text("Opens your phone's mail, WhatsApp or dialler", style: TextStyle(fontSize: 12, color: Brand.muted)),
-          ),
-        ],
-        if (k.statuses.isNotEmpty) ...[
-          Eyebrow(canWrite ? 'Status' : 'Status (Super Admins can change it)'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in k.statuses)
-                ChoiceChip(
-                  label: Text(s, style: TextStyle(fontSize: 12.5, color: '${d['status'] ?? k.fresh}' == s ? Colors.white : Brand.brownDark)),
-                  selected: '${d['status'] ?? k.fresh}' == s,
-                  onSelected: canWrite && !_busy ? (_) => _setStatus(s) : null,
-                ),
-            ],
-          ),
-        ],
       ],
     );
   }
-}
-
-class _ReplyButton extends StatelessWidget {
-  const _ReplyButton(this.icon, this.label, this.onTap);
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Column(
-              children: [
-                IconBubble(icon),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

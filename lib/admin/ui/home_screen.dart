@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../data.dart';
+import 'activity_sheet.dart';
 import 'kit.dart';
 import 'more_screen.dart';
 import 'notify_screen.dart';
@@ -100,44 +101,55 @@ class _HomeScreenState extends State<HomeScreen> {
     return AdminPage(
       onRefresh: () => _load(force: true),
       leading: Expanded(
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Assalamu Alaikum', style: TextStyle(fontSize: 12, color: Color(0xFF9A8D7C))),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          p?.firstName ?? '',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Brand.brownDark),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(10)),
-                        child: Text(
-                          (p?.roleLabel ?? '').toUpperCase(),
-                          style: const TextStyle(color: Brand.beige, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.3),
-                        ),
-                      ),
-                    ],
+            // Same greeting as the public app.
+            const Text(
+              'أهلاً وسهلاً',
+              textDirection: TextDirection.rtl,
+              style: TextStyle(fontFamily: 'Tajawal', fontSize: 21, height: 1.3, fontWeight: FontWeight.w700, color: Brand.brownDark),
+            ),
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    p?.firstName ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF9A8D7C)),
+                  ),
+                ),
+                if ((p?.roleLabel ?? '').isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(10)),
+                    child: Text(
+                      p!.roleLabel.toUpperCase(),
+                      style: const TextStyle(color: Brand.beige, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.3),
+                    ),
                   ),
                 ],
-              ),
+              ],
             ),
           ],
         ),
       ),
       actions: [
         RoundButton(icon: Icons.notifications_none_rounded, tooltip: 'App notifications', onTap: () => push(context, const NotifyScreen())),
-        const SizedBox(width: 10),
-        // The logo is Arabic, so it always sits on the right.
-        Image.asset('assets/images/logo.png', height: 32, semanticLabel: 'Al-Asad Education Foundation'),
+        // The logo is Arabic, so it always sits on the right (same round mark as the public app).
+        Container(
+          width: 46,
+          height: 46,
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.08), blurRadius: 10)],
+          ),
+          child: Image.asset('assets/images/mark.png', semanticLabel: 'Al-Asad Education Foundation'),
+        ),
       ],
       children: [
         // ---- this month ----
@@ -269,10 +281,11 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               for (final e in s.activity)
                 Row2(
-                  leading: Avatar('${e['actorName'] ?? '?'}', size: 38),
+                  leading: Avatar('${e['actorName'] ?? '?'}', size: 38, photoUrl: e['actorUid'] == p?.uid ? p?.photoURL : null),
                   title: '${e['summary'] ?? e['action'] ?? ''}',
                   subtitle: [e['actorName'], ago(asDate(e['createdAt']))].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
                   bold: false,
+                  onTap: () => showActivitySheet(context, e),
                 ),
             ],
           ),
