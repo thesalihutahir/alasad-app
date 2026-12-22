@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/about_content.dart';
 import '../../data/content.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
@@ -37,7 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load({bool force = false}) async {
     final c = AppScope.of(context).content;
-    await Future.wait([c.loadAll(_cols, force: force), c.loadDoc('general_settings/homepage')]);
+    await Future.wait([c.loadAll(_cols, force: force), c.loadDoc('general_settings/homepage'), c.loadDoc('general_settings/about')]);
   }
 
   @override
@@ -65,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const _QuickAccess(),
                   if (show('showLectures') || show('showAudios')) _Featured(c: c, home: home),
                   if (show('showUpdates')) _LatestUpdates(c: c),
+                  _WhoWeAre(about: AboutContent.from(c.doc('general_settings/about'))),
                   _ActivePrograms(programs: _programs(c)),
                   if (show('showEvents')) _UpcomingEvents(events: _events(c)),
                   const SizedBox(height: 8),
@@ -156,7 +158,7 @@ class _HeroCard extends StatelessWidget {
     final image = '${hero['image'] ?? ''}'.isNotEmpty ? '${hero['image']}' : 'assets/images/heroes/home-main-hero.webp';
     final sub = '${hero['subtext'] ?? ''}';
     final headline = '${hero['headline'] ?? ''}'.trim();
-    final lines = (headline.isNotEmpty ? headline : 'Where Education\nCreates Impact').split('\n');
+    final lines = (headline.isNotEmpty ? headline : 'Knowledge that\nServes the Community').split('\n');
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       child: ClipRRect(
@@ -254,7 +256,7 @@ class _ContinueListeningState extends State<_ContinueListening> {
             borderRadius: BorderRadius.circular(24),
             child: InkWell(
               borderRadius: BorderRadius.circular(24),
-              onTap: () => pushFull(context, AudioPlayScreen(id: a.id, queue: live ? player.queue : null, item: a)),
+              onTap: () => openPlayer(context, a),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
@@ -307,7 +309,9 @@ class _ContinueListeningState extends State<_ContinueListening> {
                         customBorder: const CircleBorder(),
                         onTap: () async {
                           if (live) return player.toggle();
-                          await player.playQueue([a], 0);
+                          // Resume inside its series, so next/previous and Up next work.
+                          final q = seriesQueue(AppScope.of(context).content, a);
+                          await player.playQueue(q, q.indexWhere((x) => x.id == a.id).clamp(0, q.length - 1));
                           if (context.mounted && player.error != null) {
                             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(player.error!)));
                           }
@@ -772,6 +776,77 @@ class _EventRow extends StatelessWidget {
             ),
             const Icon(Icons.chevron_right_rounded, color: Brand.lightGray),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Who we are": the About summary, with a link to the full page.
+class _WhoWeAre extends StatelessWidget {
+  const _WhoWeAre({required this.about});
+  final AboutContent about;
+
+  @override
+  Widget build(BuildContext context) {
+    final en = about.lang('en');
+    Widget chip(IconData icon, String label) => Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 11),
+      decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Brand.gold),
+          const SizedBox(width: 5),
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 0),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => go(context, '/about'),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('WHO WE ARE', style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2)),
+                const SizedBox(height: 4),
+                Text(en.tagline, style: agencyStyle(23, height: 1.1)),
+                const SizedBox(height: 8),
+                Text(en.summary, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.65, color: Brand.gray)),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    chip(Icons.location_on_outlined, about.location),
+                    chip(Icons.history_rounded, 'Since the ${about.established}'),
+                    Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(20)),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('About us', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+                          SizedBox(width: 4),
+                          Icon(Icons.arrow_forward_rounded, size: 13, color: Colors.white),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
