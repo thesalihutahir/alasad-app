@@ -4,9 +4,9 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/widgets/aef_video_player.dart';
 import '../api.dart';
 import '../uploads.dart';
 import '../video_upload.dart';
@@ -201,13 +201,53 @@ class _VideoFileFieldState extends State<VideoFileField> {
     if (mounted) setState(() => _saved = '');
   }
 
-  Future<void> _watch(String key) async {
+  /// A short-lived address for watching the uploaded file in our own player (as on the website).
+  String? _previewKey;
+  String? _previewUrl;
+  String? _previewError;
+
+  Future<void> _loadPreview(String key) async {
+    _previewKey = key;
+    _previewUrl = null;
+    _previewError = null;
     try {
       final url = await VideoUploader(AdminScope.read(context).api).previewUrl(key);
-      if (url.isNotEmpty) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (mounted && _previewKey == key) setState(() => _previewUrl = url);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted && _previewKey == key) setState(() => _previewError = '$e');
     }
+  }
+
+  Widget _preview(Map<String, dynamic> v) {
+    final key = '${v['key']}';
+    if (_previewKey != key) WidgetsBinding.instance.addPostFrameCallback((_) => _loadPreview(key));
+    final w = (v['width'] as num?)?.toDouble() ?? 16;
+    final h = (v['height'] as num?)?.toDouble() ?? 9;
+    final ratio = w > 0 && h > 0 ? (w / h).clamp(9 / 16, 16 / 9) : 16 / 9;
+    if (_previewUrl == null || _previewUrl!.isEmpty) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Container(
+          decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(18)),
+          alignment: Alignment.center,
+          child: _previewError != null
+              ? TextButton(
+                  onPressed: () => _loadPreview(key),
+                  child: const Text('Could not load the video. Try again', style: TextStyle(color: Colors.white)),
+                )
+              : const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Brand.gold)),
+        ),
+      );
+    }
+    return AefVideoPlayer(
+      key: ValueKey(key),
+      url: _previewUrl!,
+      mediaKey: '/api/video/admin/$key',
+      title: 'Preview',
+      poster: widget.thumbnail.isEmpty ? null : widget.thumbnail,
+      aspectRatio: ratio.toDouble(),
+      compact: true,
+    );
   }
 
   @override
@@ -332,6 +372,8 @@ class _VideoFileFieldState extends State<VideoFileField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _preview(v),
+        const SizedBox(height: 12),
         Row(
           children: [
             SizedBox(
@@ -379,7 +421,6 @@ class _VideoFileFieldState extends State<VideoFileField> {
         const SizedBox(height: 8),
         Row(
           children: [
-            _action(Icons.play_circle_outline_rounded, 'Watch', () => _watch('${v['key']}')),
             if (widget.enabled) _action(Icons.image_outlined, 'Cover', _coverBusy ? null : _pickCover),
             if (widget.enabled) _action(Icons.delete_outline_rounded, 'Remove', _coverBusy ? null : _remove, danger: true),
           ],

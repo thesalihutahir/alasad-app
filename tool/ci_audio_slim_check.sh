@@ -43,6 +43,13 @@ for i in $(seq 1 18); do
   sleep 5
 done
 echo "${pline:-ADMIN_PUSH_RESULT none}" | tee media-check/admin-push-result.txt
+# Our video player plays the converted file (video_player on the Admin build's media3 1.11.2).
+yline=$(adb logcat -d 2>/dev/null | grep -m1 "VIDEO_PLAY_RESULT" || true)
+echo "${yline:-VIDEO_PLAY_RESULT none}" | tee media-check/video-play-result.txt
+case "$yline" in
+  *"ok=true"*) echo "video player works" ;;
+  *) echo "::error::Admin video player check failed: ${yline:-no result}"; adb logcat -d | grep -iE "ExoPlayer|media3|VideoPlayer|PlaybackException" | tail -40; exit 1 ;;
+esac
 case "$vline" in
   *"ok=true"*) [ "$service" = "yes" ] && echo "video slimmer works" || { echo "::error::Video slimmer ran but its foreground service was not seen"; exit 1; } ;;
   *) echo "::error::Admin video slimmer check failed: ${vline:-no result}"; grep -iE "VideoSlimmer|Transformer|ExportException|MediaCodec|flutter|exception" media-check/video-slim-logcat.txt | tail -60; exit 1 ;;

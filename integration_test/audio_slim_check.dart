@@ -15,6 +15,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:video_player/video_player.dart';
 
 Uint8List _stereoTone(int seconds, {int rate = 48000}) {
   final frames = rate * seconds;
@@ -122,9 +123,28 @@ Future<void> _videoCheck() async {
       'out=${w}x$h ${p?['videoMime']} ${p?['audioMime']} ch=${p?['audioChannels']} rate=${p?['audioRate']} fps=${p?['frameRate']} '
       'durationMs=$ms/$srcMs bytes=$bytes kbps=$kbps cover=${pic?['width']}x${pic?['height']} ${cover.existsSync() ? cover.lengthSync() : 0}B lastProgress=$last took=${took}ms',
     );
+    await _playCheck(out);
   } catch (e) {
     // ignore: avoid_print
     print('VIDEO_SLIM_RESULT ok=false error=$e');
+  }
+}
+
+/// Our video player (video_player on media3 1.11.2 in the Admin build) can play the converted file.
+Future<void> _playCheck(File f) async {
+  final c = VideoPlayerController.file(f);
+  try {
+    await c.initialize().timeout(const Duration(seconds: 20));
+    await c.play();
+    await Future<void>.delayed(const Duration(seconds: 3));
+    final pos = c.value.position.inMilliseconds;
+    // ignore: avoid_print
+    print('VIDEO_PLAY_RESULT ok=${pos > 500 && !c.value.hasError} size=${c.value.size.width.toInt()}x${c.value.size.height.toInt()} positionMs=$pos');
+  } catch (e) {
+    // ignore: avoid_print
+    print('VIDEO_PLAY_RESULT ok=false error=$e');
+  } finally {
+    await c.dispose();
   }
 }
 
