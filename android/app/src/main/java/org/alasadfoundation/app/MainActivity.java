@@ -92,7 +92,7 @@ public class MainActivity extends AudioServiceActivity {
     }
 
     @Override
-    protected void onUserLeaveHint() {
+    public void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (autoPip && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enter();
     }
