@@ -46,6 +46,7 @@ class _LiveScreenState extends State<LiveScreen> {
   bool _showOnSite = true;
   bool _notify = true;
   bool _record = true;
+  bool _portrait = false;
   int _free = -1;
   bool _starting = false;
 
@@ -105,6 +106,7 @@ class _LiveScreenState extends State<LiveScreen> {
       final s = await _svc.load();
       final prefs = await SharedPreferences.getInstance();
       _record = prefs.getBool('live_record') ?? true;
+      _portrait = prefs.getBool('live_portrait') ?? false;
       if (!s.canGoLive) {
         setState(() {
           _s = s;
@@ -122,7 +124,7 @@ class _LiveScreenState extends State<LiveScreen> {
         });
         return;
       }
-      final r = await _engine.open();
+      final r = await _engine.open(portrait: _portrait);
       _sub = _engine.events.listen(_onEvent);
       final dir = await LiveEngine.recordDir();
       _free = await LiveEngine.freeSpace(dir.path);
@@ -144,6 +146,27 @@ class _LiveScreenState extends State<LiveScreen> {
     }
   }
 
+  /// Landscape (16:9, the default) or portrait (9:16): the camera restarts at the new shape.
+  Future<void> _setPortrait(bool v) async {
+    if (v == _portrait) return;
+    setState(() {
+      _portrait = v;
+      _texture = null;
+    });
+    (await SharedPreferences.getInstance()).setBool('live_portrait', v);
+    try {
+      final r = await _engine.open(portrait: v);
+      if (!mounted) return;
+      setState(() {
+        _texture = r.texture;
+        _recordHeight = r.recordHeight;
+      });
+      _overlayChanged(now: true);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
   void _useSpeaker(LiveSpeaker sp) {
     _name.text = sp.name;
     _topic.text = sp.topic;
@@ -161,7 +184,7 @@ class _LiveScreenState extends State<LiveScreen> {
   Future<void> _draw(LiveOverlay o) async {
     if (_texture == null) return;
     try {
-      final png = await OverlayPainter.render(o);
+      final png = _portrait ? await OverlayPainter.render(o, width: liveHeight, height: liveWidth) : await OverlayPainter.render(o);
       await _engine.overlay(png);
       _shown = o;
     } catch (_) {}
@@ -231,7 +254,7 @@ class _LiveScreenState extends State<LiveScreen> {
         String two(int n) => n.toString().padLeft(2, '0');
         recordPath = '${dir.path}/live_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}.mp4';
       }
-      await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setPreferredOrientations(_portrait ? [DeviceOrientation.portraitUp] : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       await _engine.keepScreenOn(true);
       HapticFeedback.mediumImpact();
@@ -456,20 +479,33 @@ class _LiveScreenState extends State<LiveScreen> {
                 children: [
                   if (_error != null) ...[ErrorPanel(_error!), const SizedBox(height: 14)],
                   if (_texture != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            const ColoredBox(color: Colors.black),
-                            Texture(textureId: _texture!),
-                            Positioned(left: 12, top: 12, child: _chip('PREVIEW', const Color(0xCC2A2116))),
-                          ],
+                    Center(
+                      child: SizedBox(
+                        width: _portrait ? 220 : double.infinity,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: AspectRatio(
+                            aspectRatio: _portrait ? 9 / 16 : 16 / 9,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                const ColoredBox(color: Colors.black),
+                                Texture(textureId: _texture!),
+                                Positioned(left: 12, top: 12, child: _chip('PREVIEW', const Color(0xCC2A2116))),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
+                  if (_texture != null) ...[
+                    const SizedBox(height: 12),
+                    Segmented(
+                      options: const [('landscape', 'Landscape', Icons.stay_current_landscape_rounded), ('portrait', 'Portrait', Icons.stay_current_portrait_rounded)],
+                      value: _portrait ? 'portrait' : 'landscape',
+                      onChanged: (v) => _setPortrait(v == 'portrait'),
+                    ),
+                  ],
                   if (_texture != null && s != null) ...[
                     const SizedBox(height: 14),
                     FormSection(
@@ -507,7 +543,9 @@ class _LiveScreenState extends State<LiveScreen> {
                             text: 'Plug the phone in',
                             style: TextStyle(fontWeight: FontWeight.w700, color: Brand.brown),
                           ),
-                          const TextSpan(text: ' before going live, and turn it sideways for the best picture. '),
+                          TextSpan(
+                            text: _portrait ? ' before going live. Portrait suits phone viewers; landscape suits lectures. ' : ' before going live. The live screen turns sideways (landscape). ',
+                          ),
                           if (_record) TextSpan(text: 'The copy is ${_recordHeight}p with the logo and lower third, about ${_recordHeight >= 1080 ? '2.2' : '1.4'} GB an hour. '),
                           if (_free >= 0) TextSpan(text: 'Free space: ${fmtSize(_free)}.'),
                         ],

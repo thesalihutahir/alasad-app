@@ -234,7 +234,7 @@ class LiveEngine {
   Future<bool> permissions() async => await _ch.invokeMethod<bool>('permissions') ?? false;
 
   /// Starts the camera preview; returns the Flutter texture and the size the phone records at.
-  Future<({int texture, int recordHeight})> open() async {
+  Future<({int texture, int recordHeight})> open({bool portrait = false}) async {
     final r = (await _ch.invokeMethod<Map>('open', {
       'width': liveWidth,
       'height': liveHeight,
@@ -243,6 +243,7 @@ class LiveEngine {
       'recordWidth': recordWidth,
       'recordHeight': recordHeight,
       'recordBitrate': recordBitrate,
+      'portrait': portrait,
     }))!;
     return (texture: (r['textureId'] as num).toInt(), recordHeight: (r['recordHeight'] as num?)?.toInt() ?? liveHeight);
   }
@@ -292,7 +293,8 @@ class OverlayPainter {
   static Future<Uint8List> render(LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
     final rec = ui.PictureRecorder();
     final c = Canvas(rec);
-    final u = height / 720; // design unit
+    final u = (width < height ? width : height) / 720; // design unit (short side)
+    final portrait = height > width;
     if (o.showLogo) {
       final logo = await _loadLogo();
       final lh = 50 * u;
@@ -310,7 +312,7 @@ class OverlayPainter {
         textDirection: dir,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: width * 0.62);
+      )..layout(maxWidth: width * (portrait ? 0.86 : 0.62));
       final name = tp(
         o.name.trim(),
         TextStyle(fontFamily: ar ? 'Tajawal' : 'Agency', fontWeight: ar ? FontWeight.w700 : FontWeight.w400, fontSize: (ar ? 34 : 38) * u, color: Colors.white, height: 1.1),
@@ -318,8 +320,9 @@ class OverlayPainter {
       final topic = o.topic.trim().isEmpty
           ? null
           : tp(o.topic.trim(), TextStyle(fontFamily: ar ? 'Tajawal' : 'Lato', fontWeight: FontWeight.w700, fontSize: 18 * u, color: const Color(0xFF432E16), height: 1.2));
-      final side = 44 * u;
-      final bottom = height - 46 * u;
+      final side = (portrait ? 28 : 44) * u;
+      // Portrait: higher up, clear of Facebook's comments at the bottom of the screen.
+      final bottom = portrait ? height * 0.74 : height - 46 * u;
       final topicH = topic == null ? 0.0 : topic.height + 14 * u;
       final nameH = name.height + 18 * u;
       final nameW = name.width + 40 * u;

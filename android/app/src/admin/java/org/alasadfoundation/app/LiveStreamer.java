@@ -47,7 +47,7 @@ import io.flutter.view.TextureRegistry;
  * live stream (RTMPS to Facebook) and, when the camera allows it, a sharper copy saved on
  * the phone. Channel "alasad/live":
  *   permissions                                   -> true when camera and microphone are allowed (asks first)
- *   open {width, height, fps, bitrate, recordWidth, recordHeight, recordBitrate}
+ *   open {width, height, fps, bitrate, recordWidth, recordHeight, recordBitrate, portrait}
  *                                                 -> {textureId, recordWidth, recordHeight}; starts the preview
  *   overlay {png}                                 -> draws that picture over the whole frame (null removes it)
  *   start {url, recordPath}                       -> connects; "event" calls report how it goes
@@ -105,7 +105,7 @@ final class LiveStreamer implements ConnectChecker {
                         break;
                     case "open":
                         result.success(live.open(call.argument("width"), call.argument("height"), call.argument("fps"), call.argument("bitrate"),
-                                call.argument("recordWidth"), call.argument("recordHeight"), call.argument("recordBitrate")));
+                                call.argument("recordWidth"), call.argument("recordHeight"), call.argument("recordBitrate"), Boolean.TRUE.equals(call.argument("portrait"))));
                         break;
                     case "overlay":
                         live.setOverlay(call.argument("png"));
@@ -189,7 +189,7 @@ final class LiveStreamer implements ConnectChecker {
         activity.requestPermissions(wanted, 7301);
     }
 
-    private Map<String, Object> open(Integer width, Integer height, Integer fps, Integer bitrate, Integer recordWidth, Integer recordHeight, Integer recordBitrate) {
+    private Map<String, Object> open(Integer width, Integer height, Integer fps, Integer bitrate, Integer recordWidth, Integer recordHeight, Integer recordBitrate, boolean portrait) {
         close();
         recordPath = null;
         final int w = width == null ? 1280 : width, h = height == null ? 720 : height, f = fps == null ? 30 : fps;
@@ -197,13 +197,15 @@ final class LiveStreamer implements ConnectChecker {
         stream = new GenericStream(activity.getApplicationContext(), this);
         stream.getGlInterface().setAutoHandleOrientation(true);
         stream.getStreamClient().setReTries(RETRIES);
+        // Portrait: the same sizes turned on their side (720x1280 to Facebook).
+        final int rotation = portrait ? 90 : 0;
         int rw = recordWidth == null ? 0 : recordWidth, rh = recordHeight == null ? 0 : recordHeight;
         final int rb = recordBitrate == null ? videoBitrate : recordBitrate;
         boolean ok = false;
         if (rw > w && rh > h) {
             // A sharper copy on the phone, if the camera and the phone's encoders allow it.
             try {
-                ok = stream.prepareVideo(w, h, videoBitrate, f, 2, 0, -1, -1, rw, rh, rb);
+                ok = stream.prepareVideo(w, h, videoBitrate, f, 2, rotation, -1, -1, rw, rh, rb);
             } catch (Throwable e) {
                 ok = false;
             }
@@ -211,7 +213,7 @@ final class LiveStreamer implements ConnectChecker {
         if (!ok) {
             rw = w;
             rh = h;
-            ok = stream.prepareVideo(w, h, videoBitrate, f, 2, 0, -1, -1, 0, 0, videoBitrate);
+            ok = stream.prepareVideo(w, h, videoBitrate, f, 2, rotation, -1, -1, 0, 0, videoBitrate);
         }
         if (!ok) throw new IllegalStateException("This phone's camera could not start at " + h + "p.");
         if (!stream.prepareAudio(44100, true, AUDIO_BITRATE, true, true)) throw new IllegalStateException("The microphone could not start.");
@@ -220,9 +222,10 @@ final class LiveStreamer implements ConnectChecker {
         });
         texture = textures.createSurfaceTexture();
         final SurfaceTexture st = texture.surfaceTexture();
-        st.setDefaultBufferSize(w, h);
+        final int pw = portrait ? h : w, ph = portrait ? w : h;
+        st.setDefaultBufferSize(pw, ph);
         previewSurface = new Surface(st);
-        stream.startPreview(previewSurface, w, h);
+        stream.startPreview(previewSurface, pw, ph);
         overlay = new ImageObjectFilterRender();
         stream.getGlInterface().addFilter(overlay);
         overlay.setScale(100f, 100f);
