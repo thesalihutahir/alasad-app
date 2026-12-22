@@ -79,7 +79,10 @@ class AdminData extends ChangeNotifier {
 
   /// Fills a list without the network (previews and tests).
   @visibleForTesting
-  void seed(String collection, List<Map<String, dynamic>> rows) => _lists[collection] = rows;
+  void seed(String collection, List<Map<String, dynamic>> rows) {
+    _seeded = true;
+    _lists[collection] = rows;
+  }
 
   /// Lists a collection newest first. Items in the Trash are hidden, as on the website.
   Future<List<Map<String, dynamic>>> list(String collection, {String orderBy = 'createdAt', bool force = false, bool includeTrashed = false}) {
@@ -109,7 +112,16 @@ class AdminData extends ChangeNotifier {
     }();
   }
 
-  Future<Map<String, dynamic>?> doc(String path) => store.get(path);
+  Future<Map<String, dynamic>?> doc(String path) {
+    // Design previews: read from seeded lists.
+    final i = path.indexOf('/');
+    final seeded = i > 0 ? _lists[path.substring(0, i)]?.where((d) => d['id'] == path.substring(i + 1)).firstOrNull : null;
+    if (_seededOnly && seeded != null) return Future.value(Map<String, dynamic>.of(seeded));
+    return store.get(path);
+  }
+
+  bool get _seededOnly => _lists.isNotEmpty && _seeded;
+  bool _seeded = false;
 
   void invalidate(String collection) {
     _lists.remove(collection);

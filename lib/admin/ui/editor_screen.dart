@@ -116,7 +116,10 @@ class _EditorScreenState extends State<EditorScreen> {
       for (final k in ['fileName', 'fileSize', 'fileFormat']) {
         if (doc.containsKey(k)) _v[k] = doc[k];
       }
-      if (_hasVideo) _v['thumbnail'] = '${doc['thumbnail'] ?? ''}';
+      if (_hasVideo) {
+        _v['thumbnail'] = '${doc['thumbnail'] ?? ''}';
+        if (doc['thumbnailFromVideo'] == true) _autoCover = '${doc['thumbnail'] ?? ''}';
+      }
       _ytLegacy = !creating && '${doc['url'] ?? ''}'.trim().isNotEmpty && def.fields.any((f) => f.type == F.youtube);
       if (def.publish) {
         _status = creating ? 'Published' : '${doc['status'] ?? 'Published'}';
@@ -239,7 +242,10 @@ class _EditorScreenState extends State<EditorScreen> {
       for (final k in ['fileName', 'fileSize', 'fileFormat']) {
         if (_v.containsKey(k)) payload[k] = _v[k];
       }
-      if (_hasVideo) payload['thumbnail'] = _v['thumbnail'] ?? '';
+      if (_hasVideo) {
+        payload['thumbnail'] = _v['thumbnail'] ?? '';
+        payload['thumbnailFromVideo'] = _files['thumbnail'] == null && _autoCover.isNotEmpty && payload['thumbnail'] == _autoCover;
+      }
       if (def.publish) {
         payload['status'] = status;
         payload['publishAt'] = status == 'Scheduled' ? ts(_publishAt!) : null;
@@ -690,7 +696,7 @@ class _EditorScreenState extends State<EditorScreen> {
     },
     'cover' =>
       def.fields.any((f) => f.type == F.video)
-          ? ('Cover picture', Icons.image_outlined, 'Taken from the video. You can choose another.')
+          ? ('Cover picture', Icons.image_outlined, "Taken from the video if you don't choose one.")
           : (_hasFile ? 'Cover picture' : 'Picture', Icons.image_outlined, null),
     'listen' => ('Audio version', Icons.mic_none_rounded, 'Optional. For people who prefer to listen.'),
     'when' => ('When', Icons.calendar_today_outlined, null),
@@ -700,6 +706,92 @@ class _EditorScreenState extends State<EditorScreen> {
   };
 
   bool _editPush = false;
+
+  /// The cover taken from the video in this session, so removing a chosen cover goes back to it.
+  String _autoCover = '';
+  int _autoCoverToken = 0;
+
+  /// A video's cover: big, with "From the video" when it was made automatically (as on the website).
+  Widget _videoCover(FieldDef f, bool enabled) {
+    final pending = _files[f.key];
+    final current = '${_v[f.key] ?? ''}';
+    final fromVideo = pending == null && current.isNotEmpty && current == _autoCover;
+    final making = pending == null && current.isEmpty && _v['videoFile'] is Map && _videoBusy;
+    if (pending == null && current.isEmpty) {
+      if (making) {
+        return AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Container(
+            decoration: BoxDecoration(color: const Color(0xFFF8F6F2), borderRadius: BorderRadius.circular(16)),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Brand.gold)),
+                SizedBox(height: 8),
+                Text('Taking a picture from the video', style: TextStyle(fontSize: 12, color: Brand.muted)),
+              ],
+            ),
+          ),
+        );
+      }
+      return DropArea(icon: Icons.add_photo_alternate_outlined, title: 'Choose a picture', onTap: enabled && !_saving ? () => _pick(f) : null);
+    }
+    final canRevert = !fromVideo && _v['videoFile'] is Map;
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            pending != null ? Image.file(pending.file, fit: BoxFit.cover) : CoverImage(current),
+            if (fromVideo)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: const Color(0xCC2B1D0D), borderRadius: BorderRadius.circular(20)),
+                  child: const Text(
+                    'From the video',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+              ),
+            if (enabled)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Row(
+                  children: [
+                    _CoverButton(icon: Icons.sync_rounded, label: 'Change', onTap: _saving ? null : () => _pick(f)),
+                    if (canRevert) ...[
+                      const SizedBox(width: 6),
+                      _CoverButton(
+                        icon: Icons.close_rounded,
+                        tooltip: 'Remove the picture',
+                        onTap: _saving
+                            ? null
+                            : () => setState(() {
+                                // Back to the picture from the video (made again if needed), as on the website.
+                                _files.remove(f.key);
+                                if (_autoCover.isNotEmpty) {
+                                  _v[f.key] = _autoCover;
+                                } else {
+                                  _v[f.key] = '';
+                                  _autoCoverToken++;
+                                }
+                              }),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// "Notify app users", worded and coloured like the website's Admin.
   Widget _notifyCard(PushPreset preset) {
@@ -1118,9 +1210,13 @@ class _EditorScreenState extends State<EditorScreen> {
           onChange: (v) => setState(() => _v[f.key] = v),
           // A cover chosen by hand always wins; the one taken from the video only fills an empty
           // or YouTube cover (same rule as the website's Admin).
+          autoCoverToken: _autoCoverToken,
           onCover: (url, automatic) => setState(() {
             final cur = '${_v['thumbnail'] ?? ''}';
-            if (!automatic || cur.isEmpty || RegExp(r'ytimg\.com|img\.youtube\.com').hasMatch(cur)) _v['thumbnail'] = url;
+            // A new video file also replaces a cover that came from the old one (thumbnailFromVideo).
+            final wasAuto = cur.isNotEmpty && cur == _autoCover;
+            if (automatic) _autoCover = url;
+            if (!automatic || cur.isEmpty || wasAuto || RegExp(r'ytimg\.com|img\.youtube\.com').hasMatch(cur)) _v['thumbnail'] = url;
           }),
           onBusy: (b) {
             if (mounted && b != _videoBusy) setState(() => _videoBusy = b);
@@ -1130,6 +1226,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _fileField(FieldDef f, bool enabled) {
+    if (f.key == 'thumbnail' && _hasVideo) return _videoCover(f, enabled);
     final pending = _files[f.key];
     final batch = _batch[f.key];
     final current = '${_v[f.key] ?? ''}';
@@ -1606,4 +1703,45 @@ class _HistoryScreenState extends State<_HistoryScreen> {
       ],
     );
   }
+}
+
+class _CoverButton extends StatelessWidget {
+  const _CoverButton({required this.icon, required this.onTap, this.label, this.tooltip});
+  final IconData icon;
+  final String? label;
+  final String? tooltip;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip ?? label ?? '',
+    child: Material(
+      color: Colors.white.withValues(alpha: 0.95),
+      shape: const StadiumBorder(),
+      elevation: 2,
+      shadowColor: const Color(0x33000000),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          height: 36,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: label == null ? 9 : 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16, color: label == null ? Brand.muted : Brand.brownDark),
+                if (label != null) ...[
+                  const SizedBox(width: 5),
+                  Text(
+                    label!,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

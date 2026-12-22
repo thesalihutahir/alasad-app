@@ -272,7 +272,20 @@ class VideoUploader {
   }
 
   /// A link the administrator can watch the uploaded file with.
-  Future<String> previewUrl(String key) async => '${(await api.post(_path, {'action': 'preview', 'key': key}))['url'] ?? ''}';
+  /// A cover picture taken from an uploaded video, for items that have none (JPEG on this phone).
+  Future<File> coverFromUpload(String key, num durationSec) async {
+    final url = await previewUrl(key);
+    if (url.isEmpty) throw VideoUploadError('The video link could not be made.');
+    final dir = await getTemporaryDirectory();
+    final out = File('${dir.path}/cover_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    await _ch.invokeMethod('frame', {'path': url, 'out': out.path, 'atMs': math.min(durationSec * 100, 60000).round(), 'maxSide': 1280});
+    return out;
+  }
+
+  /// For the design previews only.
+  static String? debugPreviewUrl;
+
+  Future<String> previewUrl(String key) async => debugPreviewUrl ?? '${(await api.post(_path, {'action': 'preview', 'key': key}))['url'] ?? ''}';
 
   // ---- upload ----------------------------------------------------------------------
   Future<Map<String, dynamic>> _call(Map<String, dynamic> body, VideoCancel cancel, void Function(bool)? onWaiting) async {

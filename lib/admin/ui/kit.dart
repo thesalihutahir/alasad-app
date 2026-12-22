@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -961,4 +963,22 @@ class FormSection extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A picture that fills its box: an uploaded link, or a file on this phone.
+class CoverImage extends StatelessWidget {
+  const CoverImage(this.url, {super.key});
+  final String url;
+  @override
+  Widget build(BuildContext context) {
+    if (url.startsWith('http')) {
+      return CachedNetworkImage(
+        imageUrl: url,
+        fit: BoxFit.cover,
+        errorWidget: (_, _, _) => const ColoredBox(color: Color(0xFFEFE6D8)),
+      );
+    }
+    if (url.startsWith('/')) return Image.file(File(url), fit: BoxFit.cover);
+    return const ColoredBox(color: Color(0xFFEFE6D8));
+  }
 }

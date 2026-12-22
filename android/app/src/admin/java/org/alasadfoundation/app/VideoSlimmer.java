@@ -244,11 +244,46 @@ final class VideoSlimmer {
         }
     }
 
+    /** Nearly black, or almost one colour (a title card, a black lead-in). */
+    private static boolean flat(Bitmap b) {
+        final Bitmap small = Bitmap.createScaledBitmap(b, 32, 18, true);
+        double sum = 0, sq = 0;
+        final int n = 32 * 18;
+        for (int y = 0; y < 18; y++) {
+            for (int x = 0; x < 32; x++) {
+                final int p = small.getPixel(x, y);
+                final double l = 0.299 * ((p >> 16) & 255) + 0.587 * ((p >> 8) & 255) + 0.114 * (p & 255);
+                sum += l;
+                sq += l * l;
+            }
+        }
+        if (small != b) small.recycle();
+        final double mean = sum / n;
+        final double sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+        return mean < 18 || sd < 6;
+    }
+
     private static Map<String, Object> frame(String path, String out, long atMs, int maxSide) throws Exception {
         final MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
-            r.setDataSource(path);
-            Bitmap b = r.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            // A local file, or the uploaded video's short-lived link (for items that have no cover yet).
+            if (path.startsWith("https://")) r.setDataSource(path, new HashMap<String, String>());
+            else r.setDataSource(path);
+            // 10% in (capped at 60 s); a nearly black or one-colour frame tries 25%, then 50% (same rule as the website).
+            long durMs = 0;
+            try {
+                durMs = Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            } catch (Throwable ignored) {
+            }
+            final long[] times = durMs > 0 ? new long[] {atMs, durMs / 4, durMs / 2} : new long[] {atMs};
+            Bitmap b = null;
+            for (long t : times) {
+                final Bitmap c = r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (c == null) continue;
+                if (b != null) b.recycle();
+                b = c;
+                if (!flat(c)) break;
+            }
             if (b == null) b = r.getFrameAtTime();
             if (b == null) throw new IllegalStateException("no picture");
             final int longest = Math.max(b.getWidth(), b.getHeight());

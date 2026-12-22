@@ -17,11 +17,14 @@ import 'scope.dart';
 /// VideoFileField: choose a video, it is made smaller on the phone and uploaded
 /// straight away; the item stores the result in `videoFile`.
 class VideoFileField extends StatefulWidget {
-  const VideoFileField({super.key, required this.value, required this.thumbnail, required this.onChange, required this.onCover, required this.onBusy, this.enabled = true});
+  const VideoFileField({super.key, required this.value, required this.thumbnail, required this.onChange, required this.onCover, required this.onBusy, this.enabled = true, this.autoCoverToken = 0});
 
   final Map<String, dynamic>? value;
   final String thumbnail;
   final ValueChanged<Map<String, dynamic>?> onChange;
+
+  /// Changes when the form wants a cover made from the video again.
+  final int autoCoverToken;
 
   /// A new cover link; [automatic] is true for the picture taken from the video.
   final void Function(String url, bool automatic) onCover;
@@ -154,16 +157,6 @@ class _VideoFileFieldState extends State<VideoFileField> {
     }
   }
 
-  Future<void> _pickCover() async {
-    try {
-      final files = await Uploads.pick(PickKind.image);
-      if (files.isEmpty || !mounted) return;
-      await _uploadCover(files.first.file, automatic: false, picked: files.first);
-    } on UploadException catch (e) {
-      if (mounted) toast(context, e.message);
-    }
-  }
-
   Future<void> _uploadCover(File file, {required bool automatic, PickedFile? picked}) async {
     final data = AdminScope.read(context);
     setState(() => _coverBusy = true);
@@ -253,7 +246,7 @@ class _VideoFileFieldState extends State<VideoFileField> {
   @override
   Widget build(BuildContext context) {
     final v = widget.value;
-    final empty = _stage.isEmpty && !(v != null && '${v['key'] ?? ''}'.isNotEmpty);
+    final empty = _stage.isEmpty;
     return Container(
       padding: empty ? EdgeInsets.zero : const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: empty ? null : BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(16)),
@@ -364,7 +357,38 @@ class _VideoFileFieldState extends State<VideoFileField> {
     );
   }
 
+  /// An uploaded video with no cover yet (for example from an older upload): make one from the video,
+  /// as the website does. Runs once per video.
+  String? _autoCoverFor;
+  int _autoToken = 0;
+  void _maybeAutoCover(Map<String, dynamic> v) {
+    final key = '${v['key'] ?? ''}';
+    if (widget.autoCoverToken != _autoToken) {
+      _autoToken = widget.autoCoverToken;
+      _autoCoverFor = null;
+    }
+    if (!widget.enabled || key.isEmpty || widget.thumbnail.isNotEmpty || _coverBusy || _autoCoverFor == key) return;
+    _autoCoverFor = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final api = AdminScope.read(context).api;
+      setState(() => _coverBusy = true);
+      _setBusy();
+      try {
+        final file = await VideoUploader(api).coverFromUpload(key, (v['duration'] as num?) ?? 0);
+        if (!mounted) return;
+        setState(() => _coverBusy = false);
+        await _uploadCover(file, automatic: true);
+      } catch (_) {
+        // No cover is not an error: the admin can still choose one.
+        if (mounted) setState(() => _coverBusy = false);
+        _setBusy();
+      }
+    });
+  }
+
   Widget _done(Map<String, dynamic> v) {
+    _maybeAutoCover(v);
     final h = (v['height'] as num?)?.toInt() ?? 0;
     final w = (v['width'] as num?)?.toInt() ?? 0;
     final p = w > 0 && h > 0 ? (w < h ? w : h) : 0;
@@ -373,90 +397,45 @@ class _VideoFileFieldState extends State<VideoFileField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _preview(v),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            SizedBox(
-              width: 84,
-              height: 56,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Stack(
-                  fit: StackFit.expand,
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+          decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(16)),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: const Icon(Icons.check_circle_outline_rounded, size: 20, color: Brand.gold),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ThumbImage(widget.thumbnail.isEmpty ? null : widget.thumbnail, size: 84, icon: Icons.smart_display_outlined),
-                    if (_coverBusy)
-                      const ColoredBox(
-                        color: Color(0x66000000),
-                        child: Center(
-                          child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
-                        ),
-                      ),
+                    const Text(
+                      'Video uploaded',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                    ),
+                    Text(facts, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.check_circle_rounded, size: 16, color: Color(0xFF3E8E5A)),
-                      SizedBox(width: 5),
-                      Text(
-                        'Video uploaded',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark),
-                      ),
-                    ],
+              if (widget.enabled)
+                TextButton.icon(
+                  style: TextButton.styleFrom(backgroundColor: Colors.white, shape: const StadiumBorder()),
+                  onPressed: _coverBusy ? null : _remove,
+                  icon: const Icon(Icons.close_rounded, size: 16, color: Brand.brownDark),
+                  label: const Text(
+                    'Remove',
+                    style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 2),
-                  Text(facts, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            if (widget.enabled) _action(Icons.image_outlined, 'Cover', _coverBusy ? null : _pickCover),
-            if (widget.enabled) _action(Icons.delete_outline_rounded, 'Remove', _coverBusy ? null : _remove, danger: true),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _action(IconData icon, String label, VoidCallback? onTap, {bool danger = false}) {
-    final c = danger ? const Color(0xFFB54A2A) : Brand.gold;
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: Material(
-          color: danger ? const Color(0xFFFBEDE8) : Brand.sand,
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 17, color: c),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c),
-                  ),
-                ],
-              ),
-            ),
+                ),
+            ],
           ),
         ),
-      ),
+      ],
     );
   }
 }
