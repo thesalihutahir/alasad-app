@@ -26,7 +26,6 @@ enum Pillar {
       'At Al-Asad Foundation, we view education not just as a means to a career, but as a divine trust. Our primary objective is to bridge the gap between traditional Islamic scholarship and modern academic requirements.',
       'We aim to produce Huffaz who are also leaders in professional fields: individuals who carry the light of the Quran in their hearts while serving humanity with competence.',
     ],
-    [('500+', 'Students Enrolled'), ('30+', 'Huffaz Graduated'), ('100%', 'Commitment to Excellence')],
     ('Sponsor Knowledge', '"He who follows a path in pursuit of knowledge, Allah will make the path to Paradise easy for him."', 'Support Education', '/get-involved/donate'),
     Icons.school_outlined,
     'assets/images/heroes/programs-educational-support-hero.webp',
@@ -41,7 +40,6 @@ enum Pillar {
       'At Al-Asad Foundation, we believe that spiritual growth and physical well-being are inseparable. Our community development initiatives are designed to be the "hands and feet" of our faith, translating the Quranic injunctions of charity (Sadaqah) and brotherhood (Ukhuwwah) into concrete actions.',
       'Our primary objective is to eradicate hunger, provide clean water, and offer social safety nets for widows and orphans. We strive to build a resilient community where no neighbor sleeps hungry.',
     ],
-    [('1000+', 'Meals Served'), ('50+', 'Widows Supported')],
     ('Be the Helping Hand', '"The best of people are those that bring most benefit to the rest of mankind."', 'Donate to Welfare', '/get-involved/donate'),
     Icons.volunteer_activism_outlined,
     'assets/images/heroes/programs-community-development-hero.webp',
@@ -56,20 +54,18 @@ enum Pillar {
       'In a rapidly evolving world, religious education must be paired with practical capability. Our Training & Innovation programs are designed to equip students and community members with the digital, vocational, and entrepreneurial skills needed to thrive in the modern economy.',
       'We aim to foster a culture of self-reliance and innovation, ensuring that our graduates are not only spiritually grounded but also economically empowered contributors to society.',
     ],
-    [('150+', 'Youths Trained'), ('10+', 'Workshops Held')],
     ('Partner for Impact', '"Do you have skills to share or resources to support our vocational training programs?"', 'Become a Partner', '/get-involved/partner-with-us'),
     Icons.lightbulb_outline_rounded,
     'assets/images/heroes/programs-training-innovation-hero.webp',
   );
 
-  const Pillar(this.title, this.slug, this.blurb, this.tagline, this.headline, this.intro, this.stats, this.cta, this.icon, this.image);
+  const Pillar(this.title, this.slug, this.blurb, this.tagline, this.headline, this.intro, this.cta, this.icon, this.image);
   final String title;
   final String slug;
   final String blurb;
   final String tagline;
   final String headline;
   final List<String> intro;
-  final List<(String, String)> stats;
   final (String, String, String, String) cta;
   final IconData icon;
   final String image;
@@ -372,33 +368,6 @@ class _PillarScreenState extends State<PillarScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Text(t, style: const TextStyle(fontSize: 14.5, height: 1.65, color: Color(0xFF4B5563))),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  for (final (n, l) in pl.stats)
-                    Expanded(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-                        child: Column(
-                          children: [
-                            Text(n, style: agencyStyle(30, color: Brand.gold)),
-                            const SizedBox(height: 4),
-                            Text(
-                              l.toUpperCase(),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 9.5, letterSpacing: 1, fontWeight: FontWeight.w800, color: Brand.brown),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                 ],
               ),

@@ -297,35 +297,51 @@ class GetInvolvedScreen extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 16),
-        const SectionTitle('Why Support Al-Asad?', size: 24),
-        const SizedBox(height: 14),
+        // No figures until the foundation confirms them (same as the website).
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              for (final (n, l) in const [('100%', 'Transparent & Accountable'), ('500+', 'Lives Impacted Annually'), ('Jariyah', 'Endless Reward')])
-                Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-                    child: Column(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Why support Al-Asad?', style: agencyStyle(23, color: Colors.white)),
+                const SizedBox(height: 14),
+                for (final (icon, title, text) in const [
+                  (Icons.verified_user_outlined, 'Trust and accountability', 'You choose the fund your gift supports, and we use it for that purpose.'),
+                  (Icons.public_rounded, 'Close to the community', 'Qur’an classes, Ramadan support, orphans, widows and skills training in Katsina.'),
+                  (Icons.star_outline_rounded, 'Sadaqah Jariyah', 'Knowledge that keeps benefiting people is a reward that does not stop.'),
+                ])
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(16)),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(n, maxLines: 1, style: agencyStyle(26, color: Brand.gold)),
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+                          child: Icon(icon, size: 20, color: Brand.gold),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          l,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11, height: 1.3, color: Brand.brown, fontWeight: FontWeight.w700),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 2),
+                              Text(text, style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 12.5, height: 1.45)),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
