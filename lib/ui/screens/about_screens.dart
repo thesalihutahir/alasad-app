@@ -38,11 +38,7 @@ class _AboutScreenState extends State<AboutScreen> {
 
   Future<void> _load({bool force = false}) {
     final c = AppScope.of(context).content;
-    return Future.wait([
-      c.load('leadership_members', force: force),
-      c.loadDoc('general_settings/about'),
-      c.loadDoc('general_settings/partners'),
-    ]);
+    return Future.wait([c.load('leadership_members', force: force), c.loadDoc('general_settings/about'), c.loadDoc('general_settings/partners')]);
   }
 
   @override
@@ -92,13 +88,13 @@ class _AboutScreenState extends State<AboutScreen> {
                           ),
                           if (_lang != 'en') ...[
                             const SizedBox(height: 2),
-                            Text(t.tagline, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.gold, fontFamily: rtl ? 'Tajawal' : null)),
+                            Text(
+                              t.tagline,
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.gold, fontFamily: rtl ? 'Tajawal' : null),
+                            ),
                           ],
                           const SizedBox(height: 12),
-                          for (final para in t.paragraphs) ...[
-                            JustifiedText(para, style: body, arabic: rtl),
-                            const SizedBox(height: 13),
-                          ],
+                          for (final para in t.paragraphs) ...[JustifiedText(para, style: body, arabic: rtl), const SizedBox(height: 13)],
                         ],
                       ),
                     ),
@@ -157,8 +153,15 @@ class _AboutScreenState extends State<AboutScreen> {
                               bottom: 0,
                               child: Container(
                                 padding: const EdgeInsets.fromLTRB(12, 18, 12, 10),
-                                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)])),
-                                child: Text(about.photos[i].caption, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.35)),
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)]),
+                                ),
+                                child: Text(
+                                  about.photos[i].caption,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.35),
+                                ),
                               ),
                             ),
                         ],
@@ -221,12 +224,7 @@ class _AboutScreenState extends State<AboutScreen> {
                 _PersonRow(name: l.s('name'), role: l.s('position'), bio: l.opt('bio') ?? 'Dedicated to serving the community through excellence and integrity.', image: l.opt('image')),
             const SizedBox(height: 28),
             const _QuranQuote(),
-            if (partners.isNotEmpty) ...[
-              const SizedBox(height: 30),
-              const SectionTitle('Our Partners', size: 26),
-              const SizedBox(height: 14),
-              _Partners(partners: partners),
-            ],
+            if (partners.isNotEmpty) ...[const SizedBox(height: 30), const SectionTitle('Our Partners', size: 26), const SizedBox(height: 14), _Partners(partners: partners)],
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
               child: Text(
@@ -304,7 +302,10 @@ class _MvCard extends StatelessWidget {
           child: Container(
             width: 140,
             height: 140,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Brand.gold.withValues(alpha: dark ? 0.15 : 0.1), width: 18)),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Brand.gold.withValues(alpha: dark ? 0.15 : 0.1), width: 18),
+            ),
           ),
         ),
         Padding(
@@ -315,7 +316,10 @@ class _MvCard extends StatelessWidget {
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(color: Brand.gold.withValues(alpha: dark ? 0.2 : 0.15), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: Brand.gold.withValues(alpha: dark ? 0.2 : 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Icon(icon, color: Brand.gold, size: 18),
               ),
               const SizedBox(height: 12),
@@ -361,12 +365,7 @@ class _LangTabs extends StatelessWidget {
                 decoration: BoxDecoration(color: value == id ? Brand.brownDark : Colors.transparent, borderRadius: BorderRadius.circular(40)),
                 child: Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    fontFamily: id == 'ar' ? 'Tajawal' : null,
-                    color: value == id ? Colors.white : Brand.brown,
-                  ),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, fontFamily: id == 'ar' ? 'Tajawal' : null, color: value == id ? Colors.white : Brand.brown),
                 ),
               ),
             ),
@@ -391,7 +390,10 @@ class _FactChip extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: Brand.gold),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+        ),
       ],
     ),
   );
@@ -427,7 +429,10 @@ class _PillarCard extends StatelessWidget {
                 style: rtl ? const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w800, color: Brand.brownDark) : agencyStyle(20),
               ),
               const SizedBox(height: 4),
-              Text(pillar.text, style: TextStyle(fontSize: rtl ? 14 : 13, height: rtl ? 1.75 : 1.5, color: Brand.gray, fontFamily: rtl ? 'Tajawal' : null)),
+              Text(
+                pillar.text,
+                style: TextStyle(fontSize: rtl ? 14 : 13, height: rtl ? 1.75 : 1.5, color: Brand.gray, fontFamily: rtl ? 'Tajawal' : null),
+              ),
             ],
           ),
         ),
@@ -466,10 +471,18 @@ class _Partners extends StatelessWidget {
                             height: 56,
                             child: p.logo != null
                                 ? Img(p.logo, fit: BoxFit.contain)
-                                : Center(child: Text(p.name.characters.first.toUpperCase(), style: agencyStyle(30, color: Brand.gold))),
+                                : Center(
+                                    child: Text(p.name.characters.first.toUpperCase(), style: agencyStyle(30, color: Brand.gold)),
+                                  ),
                           ),
                           const SizedBox(height: 10),
-                          Text(p.name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+                          Text(
+                            p.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                          ),
                         ],
                       ),
                     ),

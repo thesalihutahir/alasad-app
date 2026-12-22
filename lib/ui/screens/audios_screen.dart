@@ -253,20 +253,29 @@ class SeriesCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ClipRRect(borderRadius: BorderRadius.circular(16), child: AspectRatio(aspectRatio: 16 / 9, child: Img(image))),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: AspectRatio(aspectRatio: 16 / 9, child: Img(image)),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(meta.toUpperCase(), style: const TextStyle(fontSize: 9.5, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                      Text(
+                        meta.toUpperCase(),
+                        style: const TextStyle(fontSize: 9.5, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                      ),
                       const SizedBox(height: 3),
                       SmartText(title, maxLines: 2, style: agencyStyle(21)),
                       if (description.isNotEmpty) ...[const SizedBox(height: 4), SmartText(description, maxLines: 2, style: const TextStyle(fontSize: 13, color: Brand.gray, height: 1.45))],
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Text(action, style: const TextStyle(color: Brand.brownDark, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          Text(
+                            action,
+                            style: const TextStyle(color: Brand.brownDark, fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
                           const SizedBox(width: 4),
                           const Icon(Icons.arrow_forward_rounded, size: 15, color: Brand.gold),
                         ],
@@ -365,7 +374,12 @@ class CollectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (description.isNotEmpty)
-                  SmartText(description, maxLines: 4, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13.5, height: 1.55)),
+                  SmartText(
+                    description,
+                    maxLines: 4,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13.5, height: 1.55),
+                  ),
                 if (description.isNotEmpty && actions != null) const SizedBox(height: 16),
                 ?actions,
               ],

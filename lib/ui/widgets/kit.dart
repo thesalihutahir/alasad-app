@@ -86,11 +86,7 @@ class _PressableState extends State<Pressable> {
     onTapDown: widget.onTap == null ? null : (_) => _set(true),
     onTapUp: (_) => _set(false),
     onTapCancel: () => _set(false),
-    child: AnimatedScale(
-      scale: _down && !reduceMotion(context) ? 0.97 : 1,
-      duration: const Duration(milliseconds: 120),
-      child: widget.child,
-    ),
+    child: AnimatedScale(scale: _down && !reduceMotion(context) ? 0.97 : 1, duration: const Duration(milliseconds: 120), child: widget.child),
   );
 }
 
@@ -175,11 +171,7 @@ class DetailHeader extends StatelessWidget {
                 const Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x662B1D0D), Color(0xCC432E16), Brand.brownDark],
-                      ),
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x662B1D0D), Color(0xCC432E16), Brand.brownDark]),
                     ),
                   ),
                 ),
@@ -201,7 +193,10 @@ class DetailHeader extends StatelessWidget {
                                 children: [
                                   Icon(Icons.arrow_back_rounded, size: 14, color: Colors.white.withValues(alpha: 0.8)),
                                   const SizedBox(width: 6),
-                                  Text(backLabel, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w700)),
+                                  Text(
+                                    backLabel,
+                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w700),
+                                  ),
                                 ],
                               ),
                             ),
@@ -219,10 +214,7 @@ class DetailHeader extends StatelessWidget {
                             for (var i = 0; i < chipList.length; i++)
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: i == 0 ? Brand.gold : Colors.white.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(30),
-                                ),
+                                decoration: BoxDecoration(color: i == 0 ? Brand.gold : Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(30)),
                                 child: Text(
                                   chipList[i].toUpperCase(),
                                   style: TextStyle(color: i == 0 ? Colors.white : Colors.white.withValues(alpha: 0.85), fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1),
@@ -239,11 +231,19 @@ class DetailHeader extends StatelessWidget {
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty) ...[
                         const SizedBox(height: 6),
-                        SmartText(subtitle!, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+                        SmartText(
+                          subtitle!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+                        ),
                       ],
                       if (meta != null && meta!.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text(meta!, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11.5)),
+                        Text(
+                          meta!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11.5),
+                        ),
                       ],
                       if (child != null) ...[const SizedBox(height: 18), child!],
                     ],
@@ -316,14 +316,23 @@ class _ActionPill extends StatelessWidget {
       child: Container(
         height: 46,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(30), border: border == null ? null : Border.all(color: border!)),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(30),
+          border: border == null ? null : Border.all(color: border!),
+        ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 17, color: fg),
             const SizedBox(width: 7),
             Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -362,7 +371,14 @@ class InfoStrip extends StatelessWidget {
                         children: [
                           Icon(x.icon, size: 14, color: Brand.gold),
                           const SizedBox(width: 5),
-                          Flexible(child: Text(x.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.gray))),
+                          Flexible(
+                            child: Text(
+                              x.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.gray),
+                            ),
+                          ),
                         ],
                       ),
                   ],
@@ -473,10 +489,19 @@ class RelatedRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SmartText(title, maxLines: 2, style: TextStyle(fontSize: 13.5, height: 1.3, fontWeight: FontWeight.w700, color: active ? Brand.gold : Brand.brownDark)),
+                  SmartText(
+                    title,
+                    maxLines: 2,
+                    style: TextStyle(fontSize: 13.5, height: 1.3, fontWeight: FontWeight.w700, color: active ? Brand.gold : Brand.brownDark),
+                  ),
                   if (meta != null && meta!.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(meta!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Brand.lightGray)),
+                    Text(
+                      meta!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: Brand.lightGray),
+                    ),
                   ],
                 ],
               ),
@@ -532,7 +557,10 @@ class ShelfCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (countIcon != null) ...[Icon(countIcon, size: 11, color: Colors.white), const SizedBox(width: 3)],
-                              Text('$count', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                              Text(
+                                '$count',
+                                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                              ),
                             ],
                           ),
                         ),
@@ -546,7 +574,11 @@ class ShelfCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (kind != null) Text(kind!.toUpperCase(), style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: Brand.gold)),
+                  if (kind != null)
+                    Text(
+                      kind!.toUpperCase(),
+                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: Brand.gold),
+                    ),
                   const SizedBox(height: 2),
                   SmartText(
                     title,

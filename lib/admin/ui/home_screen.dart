@@ -4,6 +4,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../data.dart';
 import 'activity_sheet.dart';
+import 'alerts_screen.dart';
 import 'kit.dart';
 import 'more_screen.dart';
 import 'notify_screen.dart';
@@ -37,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load({bool force = false}) async {
     final data = AdminScope.read(context);
+    data.alerts.load();
     try {
       final s = _Summary();
       final now = DateTime.now();
@@ -137,7 +139,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       actions: [
-        RoundButton(icon: Icons.notifications_none_rounded, tooltip: 'App notifications', onTap: () => push(context, const NotifyScreen())),
+        // The admin's own notifications (messages, applications, other admins' changes).
+        ListenableBuilder(
+          listenable: data.alerts,
+          builder: (context, _) => RoundButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: data.alerts.unseen, onTap: () => showAlerts(context)),
+        ),
         // The logo is Arabic, so it always sits on the right (same round mark as the public app).
         Container(
           width: 46,
@@ -201,7 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
               (Icons.mic_none_rounded, 'Audio', () => shell?.openContent('audios', create: true)),
               (Icons.smart_display_outlined, 'Video', () => shell?.openContent('videos', create: true)),
               (Icons.article_outlined, 'Article', () => shell?.openContent('articles', create: true)),
-              (Icons.send_outlined, 'Notify', () => push(context, const NotifyScreen())),
+              (Icons.send_outlined, 'Notify', () => pushFull(context, AdminScope(data: data, child: const NotifyScreen()))),
             ]) ...[
               Expanded(
                 child: FadeSlideIn(

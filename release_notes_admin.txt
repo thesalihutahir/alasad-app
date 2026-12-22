@@ -1,1 +1,1 @@
-Profile photos now show, the home greeting matches the public app, and the activity log, inbox items, donations and partners open in a details window like the website.
+Admin notifications behind the bell, the Send button is no longer hidden, every update must be installed, a new app icon, and details windows for the activity log, inbox, donations and partners.

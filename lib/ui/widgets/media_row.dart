@@ -52,8 +52,14 @@ class MediaRow extends StatelessWidget {
                       if (tag != null && tag!.isNotEmpty) ...[
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: Brand.gold.withValues(alpha: 0.4))),
-                          child: Text(tag!.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: Brand.gold)),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Brand.gold.withValues(alpha: 0.4)),
+                          ),
+                          child: Text(
+                            tag!.toUpperCase(),
+                            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: Brand.gold),
+                          ),
                         ),
                         const SizedBox(height: 5),
                       ],
@@ -62,14 +68,8 @@ class MediaRow extends StatelessWidget {
                         maxLines: 2,
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: highlight ? Brand.gold : Brand.brownDark, height: 1.28),
                       ),
-                      if (subtitle != null && subtitle!.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
-                      ],
-                      if (facts.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
-                      ],
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta)],
+                      if (facts.isNotEmpty) ...[const SizedBox(height: 2), Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta)],
                     ],
                   ),
                 ),

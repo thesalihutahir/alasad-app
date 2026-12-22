@@ -254,7 +254,11 @@ class _PhotoViewerState extends State<PhotoViewer> {
       final res = await http.get(Uri.parse(_url));
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final type = res.headers['content-type'] ?? 'image/jpeg';
-      final ext = type.contains('png') ? 'png' : type.contains('webp') ? 'webp' : 'jpg';
+      final ext = type.contains('png')
+          ? 'png'
+          : type.contains('webp')
+          ? 'webp'
+          : 'jpg';
       final dir = await getTemporaryDirectory();
       final name = 'alasad_${_photo.id}_${DateTime.now().millisecondsSinceEpoch}.$ext';
       final f = File('${dir.path}/$name');
@@ -324,7 +328,11 @@ class _PhotoViewerState extends State<PhotoViewer> {
                 children: [
                   round(Icons.close_rounded, 'Close', () => Navigator.of(context).maybePop()),
                   Expanded(
-                    child: Text('${_i + 1} / $n', textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      '${_i + 1} / $n',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
                   ),
                   round(Icons.share_outlined, 'Share', _url.isEmpty ? null : () => SharePlus.instance.share(ShareParams(text: _url))),
                 ],
@@ -356,9 +364,14 @@ class _PhotoViewerState extends State<PhotoViewer> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if ((widget.album ?? '').isNotEmpty) Text(widget.album!, maxLines: 1, overflow: TextOverflow.ellipsis, style: agencyStyle(20, color: Colors.white)),
-                          if (shortDate(_photo.d('createdAt')).isNotEmpty)
-                            Text(shortDate(_photo.d('createdAt')), style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+                          if ((widget.album ?? '').isNotEmpty)
+                            Text(
+                              widget.album!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: agencyStyle(20, color: Colors.white),
+                            ),
+                          if (shortDate(_photo.d('createdAt')).isNotEmpty) Text(shortDate(_photo.d('createdAt')), style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
                           if (caption.isNotEmpty) ...[
                             const SizedBox(height: 6),
                             SmartText(caption, maxLines: 3, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13.5, height: 1.45)),
@@ -371,9 +384,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder(), minimumSize: const Size.fromHeight(44)),
                         onPressed: _url.isEmpty || _saving ? null : _save,
-                        icon: _saving
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.download_rounded, size: 19),
+                        icon: _saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.download_rounded, size: 19),
                         label: Text(_saving ? 'Saving…' : 'Download', style: const TextStyle(fontWeight: FontWeight.w700)),
                       ),
                     ),

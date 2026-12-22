@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config.dart';
 import '../data/firestore_rest.dart';
+import 'alerts.dart';
 import 'api.dart';
 import 'auth.dart';
 import 'uploads.dart';
@@ -41,6 +42,9 @@ class AdminData extends ChangeNotifier {
   late final FirestoreRest store;
 
   AdminProfile? profile;
+
+  /// The bell on Home: what needs an admin and what other admins did.
+  late final AdminAlerts alerts = AdminAlerts(this);
   final Map<String, List<Map<String, dynamic>>> _lists = {};
   final Map<String, Future<List<Map<String, dynamic>>>> _loading = {};
   Map<String, dynamic>? stats;
@@ -129,7 +133,7 @@ class AdminData extends ChangeNotifier {
     await Future.wait([
       count('contact_messages', 'messages', (d) => '${d['status'] ?? 'New'}' == 'New'),
       count('volunteers', 'volunteers', (d) => '${d['status'] ?? 'Pending'}' == 'Pending', orderBy: 'submittedAt'),
-      count('partners', 'partners', (d) => '${d['status'] ?? 'Pending'}' == 'Pending', orderBy: 'submittedAt'),
+      count('partners', 'partners', (d) => '${d['status'] ?? 'New'}' == 'New', orderBy: 'submittedAt'),
       if (can('finance.read')) count('donations', 'donations', (d) => '${d['status'] ?? ''}' == 'Pending'),
     ]);
     counts = out;

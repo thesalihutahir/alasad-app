@@ -322,9 +322,7 @@ class EbookScreen extends StatelessWidget {
                     PrimaryAction(
                       label: local != null ? 'Read offline' : 'Read online',
                       icon: Icons.chrome_reader_mode_outlined,
-                      onTap: (local == null && url.isEmpty)
-                          ? null
-                          : () => pushFull(context, ReaderScreen(title: book.s('title'), path: local, url: url, bookId: id, author: book.s('author'))),
+                      onTap: (local == null && url.isEmpty) ? null : () => pushFull(context, ReaderScreen(title: book.s('title'), path: local, url: url, bookId: id, author: book.s('author'))),
                     ),
                     url.isEmpty && local == null
                         ? null
@@ -351,12 +349,7 @@ class EbookScreen extends StatelessWidget {
               ],
               trailing: LikeShareRow(collection: 'ebooks', id: id, likes: book.n('likes'), title: book.s('title'), webPath: '/media/ebooks/read/$id', compact: true),
             ),
-            if (book.s('description').isNotEmpty)
-              Panel(
-                title: arabic ? 'حول الكتاب' : 'About this book',
-                icon: Icons.menu_book_outlined,
-                child: Prose(book.s('description')),
-              ),
+            if (book.s('description').isNotEmpty) Panel(title: arabic ? 'حول الكتاب' : 'About this book', icon: Icons.menu_book_outlined, child: Prose(book.s('description'))),
             CommentsSection(parentPath: 'ebooks/$id'),
             if (related.isNotEmpty)
               Panel(

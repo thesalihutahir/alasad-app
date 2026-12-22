@@ -288,59 +288,59 @@ class DarkHero extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
       child: Reveal(
         child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: height),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(child: _SlowZoom(child: Img(image))),
-              Positioned.fill(child: Container(color: const Color(0xFF432E16).withValues(alpha: 0.82))),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (badge != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: Brand.gold.withValues(alpha: 0.12),
-                          border: Border.all(color: Brand.gold.withValues(alpha: 0.35)),
-                          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(28),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(child: _SlowZoom(child: Img(image))),
+                Positioned.fill(child: Container(color: const Color(0xFF432E16).withValues(alpha: 0.82))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (badge != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: Brand.gold.withValues(alpha: 0.12),
+                            border: Border.all(color: Brand.gold.withValues(alpha: 0.35)),
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (badgeIcon != null) ...[Icon(badgeIcon, size: 12, color: Brand.gold), const SizedBox(width: 6)],
+                              Text(
+                                badge!.toUpperCase(),
+                                style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (badgeIcon != null) ...[Icon(badgeIcon, size: 12, color: Brand.gold), const SizedBox(width: 6)],
-                            Text(
-                              badge!.toUpperCase(),
-                              style: const TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.6),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: agencyStyle(38, color: Colors.white, height: 1.0),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 10),
                       Text(
-                        subtitle!,
+                        title,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13.5, height: 1.45),
+                        style: agencyStyle(38, color: Colors.white, height: 1.0),
                       ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          subtitle!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13.5, height: 1.45),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -361,7 +361,6 @@ class _SlowZoom extends StatelessWidget {
           builder: (context, v, child) => Transform.scale(scale: v, child: child),
         );
 }
-
 
 /// Former light hero: every page now uses the one hero card (as on the website), so this forwards to DarkHero.
 class LightHero extends StatelessWidget {

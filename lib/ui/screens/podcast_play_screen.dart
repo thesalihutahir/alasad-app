@@ -84,7 +84,10 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
               onBack: () => Navigator.of(context).maybePop(),
               top: video.isEmpty
                   ? null
-                  : ClipRRect(borderRadius: BorderRadius.circular(16), child: YoutubeBox(videoId: video, thumbnail: youtubeThumb(ep))),
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: YoutubeBox(videoId: video, thumbnail: youtubeThumb(ep)),
+                    ),
               chips: ['Podcast', ep.s('category')],
               subtitle: ep.s('show'),
               meta: longDate(ep.d('date') ?? ep.d('createdAt')),

@@ -46,7 +46,10 @@ class _NewsletterCardState extends State<NewsletterCard> {
 
   @override
   Widget build(BuildContext context) {
-    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(40), borderSide: const BorderSide(color: Color(0xFFEDE6DC)));
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(40),
+      borderSide: const BorderSide(color: Color(0xFFEDE6DC)),
+    );
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
@@ -66,10 +69,7 @@ class _NewsletterCardState extends State<NewsletterCard> {
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Get updates on lectures, community programs and ways to get involved.',
-            style: TextStyle(fontSize: 12.5, height: 1.5, color: Brand.gray),
-          ),
+          const Text('Get updates on lectures, community programs and ways to get involved.', style: TextStyle(fontSize: 12.5, height: 1.5, color: Brand.gray)),
           const SizedBox(height: 14),
           Row(
             children: [

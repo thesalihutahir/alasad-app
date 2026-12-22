@@ -21,7 +21,7 @@ class AdminShell extends StatefulWidget {
   State<AdminShell> createState() => AdminShellState();
 }
 
-class AdminShellState extends State<AdminShell> {
+class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
   int index = 0;
   final _keys = List.generate(4, (_) => GlobalKey<NavigatorState>());
   final _content = GlobalKey<ContentScreenState>();
@@ -33,10 +33,22 @@ class AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => AdminScope.read(context).attention().catchError((_) => <String, int>{}));
-    // Offer a newer Admin app when one is published (quiet when there is none).
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted) checkForUpdate(context, app: 'admin');
+    // Every release is required: check on launch and whenever the app comes back.
+    WidgetsBinding.instance.addObserver(this);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) checkForUpdate(context, app: 'admin', force: true);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) checkForUpdate(context, app: 'admin');
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   void select(int i) {

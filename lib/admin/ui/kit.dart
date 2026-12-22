@@ -130,8 +130,11 @@ class AdminPage extends StatelessWidget {
 }
 
 class RoundButton extends StatelessWidget {
-  const RoundButton({super.key, required this.icon, required this.onTap, this.tooltip = '', this.color = Brand.brownDark});
+  const RoundButton({super.key, required this.icon, required this.onTap, this.tooltip = '', this.color = Brand.brownDark, this.badge = 0});
   final IconData icon;
+
+  /// Unread count shown as a gold dot with the number (0 hides it).
+  final int badge;
   final VoidCallback onTap;
   final String tooltip;
   final Color color;
@@ -155,7 +158,34 @@ class RoundButton extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, 2))],
             ),
-            child: Icon(icon, size: 21, color: color),
+            child: badge <= 0
+                ? Icon(icon, size: 21, color: color)
+                : Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(icon, size: 21, color: color),
+                      Positioned(
+                        top: 6,
+                        right: 4,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 17),
+                          height: 17,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Brand.gold,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                          child: Text(
+                            badge > 9 ? '9+' : '$badge',
+                            style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
