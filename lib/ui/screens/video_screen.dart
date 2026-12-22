@@ -8,8 +8,8 @@ import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
+import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
-import '../widgets/smart_text.dart';
 import '../widgets/youtube_box.dart';
 import 'podcasts_screen.dart';
 import 'videos_screen.dart';
@@ -53,61 +53,51 @@ class _VideoScreenState extends State<VideoScreen> {
         final related = byDate(c.list('videos').where((x) => x.id != v.id && (pl != null ? inPlaylist(x, pl) : x.s('category') == v.s('category'))).toList(), newestFirst: true);
         return SitePage(
           children: [
-            Stack(
-              children: [
-                PlayBand(back: 'Back to Videos', label: 'Now Watching', onBack: () => Navigator.of(context).maybePop()),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 76, 20, 0),
-                  child: v.s('videoId').isEmpty ? AspectRatio(aspectRatio: 16 / 9, child: Img(youtubeThumb(v))) : YoutubeBox(videoId: v.s('videoId'), thumbnail: youtubeThumb(v)),
-                ),
+            DetailHeader(
+              title: v.s('title'),
+              shape: CoverShape.none,
+              backdrop: youtubeThumb(v),
+              backLabel: 'Videos',
+              onBack: () => Navigator.of(context).maybePop(),
+              top: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: v.s('videoId').isEmpty ? AspectRatio(aspectRatio: 16 / 9, child: Img(youtubeThumb(v))) : YoutubeBox(videoId: v.s('videoId'), thumbnail: youtubeThumb(v)),
+              ),
+              chips: ['Now watching', v.s('category')],
+              subtitle: v.s('playlist'),
+              meta: [longDate(v.d('date') ?? v.d('createdAt')), if (c.offline) 'Videos play from YouTube and need internet'].where((x) => x.isNotEmpty).join('  ·  '),
+            ),
+            InfoStrip(
+              facts: [
+                if (v.s('duration').isNotEmpty) (icon: Icons.schedule_rounded, label: v.s('duration')),
+                if (v.n('views') > 0) (icon: Icons.visibility_outlined, label: '${v.n('views')} views'),
               ],
+              trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true),
             ),
-            if (c.offline)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 12, 24, 0),
-                child: Text('Videos play from YouTube and need internet.', style: TextStyle(fontSize: 12.5, color: Brand.gray)),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (v.s('category').isNotEmpty) Tag(v.s('category')),
-                      Text(longDate(v.d('date') ?? v.d('createdAt')), style: const TextStyle(fontSize: 12, color: Brand.lightGray)),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SmartText(v.s('title'), style: agencyStyle(28)),
-                  if (v.s('playlist').isNotEmpty) ...[const SizedBox(height: 4), Text(v.s('playlist'), style: const TextStyle(color: Brand.gray, fontSize: 13.5))],
-                ],
-              ),
-            ),
-            LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}'),
-            if (v.s('description').isNotEmpty) ...[
-              const SizedBox(height: 32),
-              const SectionTitle('About this video', divider: false),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                child: SmartText(v.s('description'), style: const TextStyle(fontSize: 15, height: 1.7, color: Brand.brown)),
-              ),
-            ],
-            const SizedBox(height: 32),
+            if (v.s('description').isNotEmpty) Panel(title: 'About this video', icon: Icons.info_outline_rounded, child: Prose(v.s('description'))),
             CommentsSection(parentPath: 'videos/${v.id}'),
-            if (related.isNotEmpty) ...[
-              const SizedBox(height: 40),
-              SectionTitle(
-                pl != null ? 'More in Series' : 'Related Videos',
-                action: pl != null ? 'View All' : null,
-                onAction: pl == null ? null : () => push(context, VideoPlaylistScreen(id: pl.id)),
-                divider: false,
+            if (related.isNotEmpty)
+              Panel(
+                title: pl != null ? 'More in this series' : 'Related videos',
+                action: pl == null
+                    ? null
+                    : GestureDetector(
+                        onTap: () => push(context, VideoPlaylistScreen(id: pl.id)),
+                        child: const Text('See all', style: TextStyle(fontSize: 12.5, color: Brand.gray)),
+                      ),
+                child: Column(
+                  children: [
+                    for (final x in related.take(6))
+                      RelatedRow(
+                        title: x.s('title'),
+                        image: youtubeThumb(x),
+                        shape: CoverShape.wide,
+                        meta: shortDate(x.d('date') ?? x.d('createdAt')),
+                        onTap: () => pushReplace(context, VideoScreen(id: x.id)),
+                      ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              for (final x in related.take(6)) VideoRow(v: x),
-            ],
             const SizedBox(height: 24),
             DashedButton('Browse Videos', onTap: () => go(context, '/media/videos')),
             const SizedBox(height: 24),

@@ -45,21 +45,12 @@ class _EventsScreenState extends State<EventsScreen> {
           onRefresh: () => c.load('events', force: true),
           children: [
             const OfflineNote(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'CALENDAR',
-                    style: TextStyle(color: Brand.gold, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2),
-                  ),
-                  const SizedBox(height: 4),
-                  Text('Events & Gatherings', style: agencyStyle(36)),
-                  const SizedBox(height: 6),
-                  const Text('Lectures, competitions and community programmes. Join us.', style: TextStyle(color: Brand.gray, fontSize: 13.5, height: 1.5)),
-                ],
-              ),
+            const DarkHero(
+              image: 'assets/images/heroes/programs-overview-hero.webp',
+              badge: 'Calendar',
+              title: 'Events & Gatherings',
+              subtitle: 'Lectures, competitions and community programmes. Join us.',
+              height: 190,
             ),
             const SizedBox(height: 20),
             Padding(

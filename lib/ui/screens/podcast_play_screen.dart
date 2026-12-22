@@ -9,9 +9,11 @@ import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
+import '../widgets/download_button.dart';
+import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
-import '../widgets/smart_text.dart';
 import '../widgets/youtube_box.dart';
+import 'audio_play_screen.dart';
 import 'podcasts_screen.dart';
 
 /// The website's /media/podcasts/play/[id] page: YouTube video when there is
@@ -69,103 +71,66 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
         final more = byDate(c.list('podcasts').where((e) => e.id != ep.id && show != null && inShow(e, show)).toList(), newestFirst: true);
         final queue = [for (final e in byDate(c.list('podcasts').where((e) => show != null && inShow(e, show)).toList(), newestFirst: true)) ?episodeAudio(e)];
         final video = ep.s('videoId');
+        final fullQueue = queue.isEmpty && audio != null ? [audio] : queue;
+        void listen() => pushFull(context, AudioPlayScreen(id: audio!.id, item: audio, queue: fullQueue));
         return SitePage(
           children: [
-            Stack(
-              children: [
-                PlayBand(back: 'Back to Podcasts', label: video.isNotEmpty ? 'Now Watching' : 'Now Playing', onBack: () => Navigator.of(context).maybePop()),
-                Padding(
-                  padding: const EdgeInsets.only(top: 76),
-                  child: video.isNotEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: YoutubeBox(videoId: video, thumbnail: youtubeThumb(ep)),
-                        )
-                      : (audio != null ? NowPlayingCard(audio: audio, queue: queue.isEmpty ? [audio] : queue) : const SizedBox.shrink()),
-                ),
-              ],
-            ),
-            if (video.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (ep.s('category').isNotEmpty) Tag(ep.s('category')),
-                        Text(longDate(ep.d('date') ?? ep.d('createdAt')), style: const TextStyle(fontSize: 12, color: Brand.lightGray)),
-                      ],
+            DetailHeader(
+              title: ep.s('title'),
+              cover: video.isNotEmpty ? null : (ep.opt('thumbnail') ?? show?.opt('cover')),
+              backdrop: video.isNotEmpty ? youtubeThumb(ep) : null,
+              shape: video.isNotEmpty ? CoverShape.none : CoverShape.square,
+              backLabel: 'Podcasts',
+              onBack: () => Navigator.of(context).maybePop(),
+              top: video.isEmpty
+                  ? null
+                  : ClipRRect(borderRadius: BorderRadius.circular(16), child: YoutubeBox(videoId: video, thumbnail: youtubeThumb(ep))),
+              chips: ['Podcast', ep.s('category')],
+              subtitle: ep.s('show'),
+              meta: longDate(ep.d('date') ?? ep.d('createdAt')),
+              child: audio == null || audio.audioUrl.isEmpty
+                  ? null
+                  : ActionPair(
+                      PrimaryAction(label: video.isNotEmpty ? 'Listen only' : 'Play episode', icon: Icons.play_arrow_rounded, onTap: listen),
+                      DownloadAction(saveKey: audio.saveKey, onStart: () => AppScope.of(context).downloads.download(audio), label: 'Download'),
                     ),
-                    const SizedBox(height: 10),
-                    SmartText(ep.s('title'), style: agencyStyle(28)),
-                    if (ep.s('show').isNotEmpty) ...[const SizedBox(height: 4), Text(ep.s('show'), style: const TextStyle(color: Brand.gray, fontSize: 13.5))],
+            ),
+            InfoStrip(
+              facts: [
+                if (ep.s('duration').isNotEmpty) (icon: Icons.schedule_rounded, label: ep.s('duration')),
+                if (ep.s('episodeNumber').isNotEmpty) (icon: Icons.tag_rounded, label: 'Episode ${ep.s('episodeNumber')}'),
+              ],
+              trailing: LikeShareRow(collection: 'podcasts', id: ep.id, likes: ep.n('likes'), title: ep.s('title'), webPath: '/media/podcasts/play/${ep.id}', compact: true),
+            ),
+            if (ep.s('description').isNotEmpty) Panel(title: 'About this episode', icon: Icons.info_outline_rounded, child: Prose(ep.s('description'))),
+            if (show != null)
+              Panel(
+                title: 'From the show',
+                child: RelatedRow(
+                  title: show.s('title'),
+                  image: show.opt('cover'),
+                  meta: show.s('host'),
+                  onTap: () => push(context, PodcastShowScreen(id: show.id)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: Brand.brown),
+                ),
+              ),
+            CommentsSection(parentPath: 'podcasts/${ep.id}'),
+            if (more.isNotEmpty)
+              Panel(
+                title: 'More episodes',
+                child: Column(
+                  children: [
+                    for (final e in more.take(6))
+                      RelatedRow(
+                        title: e.s('title'),
+                        image: e.s('videoId').isNotEmpty ? youtubeThumb(e) : (e.opt('thumbnail') ?? show?.opt('cover')),
+                        shape: e.s('videoId').isNotEmpty ? CoverShape.wide : CoverShape.square,
+                        meta: shortDate(e.d('date') ?? e.d('createdAt')),
+                        onTap: () => pushReplace(context, PodcastPlayScreen(id: e.id)),
+                      ),
                   ],
                 ),
               ),
-              if (audio != null) ...[
-                const SizedBox(height: 24),
-                const SectionTitle('Listen to the audio', subtitle: 'Save it to listen offline.', divider: false, size: 22),
-                const SizedBox(height: 12),
-                NowPlayingCard(audio: audio, queue: queue.isEmpty ? [audio] : queue),
-              ],
-            ],
-            LikeShareRow(collection: 'podcasts', id: ep.id, likes: ep.n('likes'), title: ep.s('title'), webPath: '/media/podcasts/play/${ep.id}'),
-            if (show != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: Material(
-                  color: Brand.sand,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => push(context, PodcastShowScreen(id: show.id)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: SizedBox(width: 48, height: 48, child: Img(show.opt('cover'))),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'FROM THE SHOW',
-                                  style: TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.4),
-                                ),
-                                const SizedBox(height: 2),
-                                SmartText(
-                                  show.s('title'),
-                                  maxLines: 1,
-                                  style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded, color: Brand.brown),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (ep.s('description').isNotEmpty) ...[
-              const SizedBox(height: 32),
-              const SectionTitle('About this episode', divider: false),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                child: SmartText(ep.s('description'), style: const TextStyle(fontSize: 15, height: 1.7, color: Brand.brown)),
-              ),
-            ],
-            const SizedBox(height: 32),
-            CommentsSection(parentPath: 'podcasts/${ep.id}'),
-            if (more.isNotEmpty) ...[const SizedBox(height: 40), const SectionTitle('More Episodes', divider: false), const SizedBox(height: 12), for (final e in more.take(6)) EpisodeRow(ep: e)],
             const SizedBox(height: 24),
             DashedButton('Browse Podcasts', onTap: () => go(context, '/media/podcasts')),
             const SizedBox(height: 24),

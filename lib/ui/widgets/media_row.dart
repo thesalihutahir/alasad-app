@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../site.dart';
 import '../theme.dart';
+import 'kit.dart';
 import 'smart_text.dart';
 
 /// The website's list row for audios, episodes and videos:
@@ -22,72 +23,53 @@ class MediaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const meta = TextStyle(fontSize: 10.5, color: Brand.lightGray);
+    const meta = TextStyle(fontSize: 11, color: Brand.lightGray);
+    final facts = [if (size != null && size!.isNotEmpty) size!, if (date != null && date!.isNotEmpty) date!].join('  ·  ');
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: highlight ? Brand.gold.withValues(alpha: 0.4) : const Color(0xFFF3F4F6)),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+      child: Reveal(
+        offset: 10,
+        child: Pressable(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: highlight ? const Color(0xFFFFF8EF) : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: highlight ? Border.all(color: Brand.gold.withValues(alpha: 0.4)) : null,
+            ),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(width: wideThumb ? 112 : 64, height: 64, child: Img(image)),
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(width: wideThumb ? 104 : 64, height: wideThumb ? 58.5 : 64, child: Img(image)),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (tag != null && tag!.isNotEmpty) Tag(tag!),
-                          if (size != null && size!.isNotEmpty)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.description_outlined, size: 11, color: Brand.lightGray),
-                                const SizedBox(width: 3),
-                                Text(size!, style: meta),
-                              ],
-                            ),
-                          if (date != null && date!.isNotEmpty)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.calendar_today_outlined, size: 10, color: Brand.lightGray),
-                                const SizedBox(width: 3),
-                                Text(date!, style: meta),
-                              ],
-                            ),
-                        ],
-                      ),
-                      if (subtitle != null && subtitle!.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11, color: Brand.lightGray),
+                      if (tag != null && tag!.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: Brand.gold.withValues(alpha: 0.4))),
+                          child: Text(tag!.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: Brand.gold)),
                         ),
+                        const SizedBox(height: 5),
                       ],
-                      const SizedBox(height: 5),
                       SmartText(
                         title,
                         maxLines: 2,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: highlight ? Brand.gold : Brand.brownDark, height: 1.25),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: highlight ? Brand.gold : Brand.brownDark, height: 1.28),
                       ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
+                      ],
+                      if (facts.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
+                      ],
                     ],
                   ),
                 ),

@@ -681,21 +681,12 @@ class _FaqScreenState extends State<FaqScreen> {
     return SitePage(
       title: 'FAQ',
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'HELP CENTRE',
-                style: TextStyle(color: Brand.gold, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2),
-              ),
-              const SizedBox(height: 4),
-              Text('Frequently Asked Questions', style: agencyStyle(34, height: 1.0)),
-              const SizedBox(height: 8),
-              const Text('Everything you need to know about our mission, programs, and how you can be part of the change.', style: TextStyle(color: Brand.gray, fontSize: 13.5, height: 1.5)),
-            ],
-          ),
+        const DarkHero(
+          image: 'assets/images/heroes/faq-hero.webp',
+          badge: 'Help centre',
+          title: 'Questions & Answers',
+          subtitle: 'Everything you need to know about our mission, programs, and how you can be part of the change.',
+          height: 200,
         ),
         const SizedBox(height: 20),
         SearchBox(hint: 'Search for answers...', onChanged: (v) => setState(() => _q = v)),
@@ -831,17 +822,8 @@ class TermsScreen extends StatelessWidget {
     return SitePage(
       title: 'Terms & policies',
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Terms & Policies', style: agencyStyle(36)),
-              const SizedBox(height: 4),
-              const Text('Last updated: December 2025', style: TextStyle(color: Brand.gray, fontSize: 12.5)),
-            ],
-          ),
-        ),
+        const DarkHero(image: 'assets/images/heroes/terms-policies-hero.webp', badge: 'Legal', title: 'Terms & Policies', subtitle: 'Last updated: December 2025', height: 180),
+        const SizedBox(height: 20),
         for (var i = 0; i < _sections.length; i++)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),

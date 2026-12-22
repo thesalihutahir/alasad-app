@@ -9,6 +9,7 @@ import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/download_button.dart';
+import '../widgets/kit.dart';
 import '../widgets/media_row.dart';
 import '../widgets/smart_text.dart';
 import 'audio_play_screen.dart';
@@ -242,47 +243,39 @@ class SeriesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-      child: Material(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFF3F4F6)),
-        ),
-        child: InkWell(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      child: Reveal(
+        child: Pressable(
           onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(aspectRatio: 16 / 9, child: Img(image)),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      meta.toUpperCase(),
-                      style: const TextStyle(fontSize: 10.5, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.4),
-                    ),
-                    const SizedBox(height: 6),
-                    SmartText(title, maxLines: 2, style: agencyStyle(24)),
-                    if (description.isNotEmpty) ...[const SizedBox(height: 8), SmartText(description, maxLines: 2, style: const TextStyle(fontSize: 13.5, color: Brand.gray, height: 1.5))],
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Text(
-                          action.toUpperCase(),
-                          style: const TextStyle(color: Brand.brownDark, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.6),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.arrow_forward_rounded, size: 14, color: Brand.brownDark),
-                      ],
-                    ),
-                  ],
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ClipRRect(borderRadius: BorderRadius.circular(16), child: AspectRatio(aspectRatio: 16 / 9, child: Img(image))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(meta.toUpperCase(), style: const TextStyle(fontSize: 9.5, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                      const SizedBox(height: 3),
+                      SmartText(title, maxLines: 2, style: agencyStyle(21)),
+                      if (description.isNotEmpty) ...[const SizedBox(height: 4), SmartText(description, maxLines: 2, style: const TextStyle(fontSize: 13, color: Brand.gray, height: 1.45))],
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Text(action, style: const TextStyle(color: Brand.brownDark, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.arrow_forward_rounded, size: 15, color: Brand.gold),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -330,9 +323,9 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
               title: s.s('title'),
               description: s.s('description'),
               meta: '${tracks.length} tracks${s.s('category').isEmpty ? '' : '  ·  ${s.s('category')}'}',
+              actions: PlayAllBar(items: tracks),
             ),
-            PlayAllBar(items: tracks),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             SearchBox(hint: 'Search this series...', onChanged: (v) => setState(() => _q = v), label: false),
             const SizedBox(height: 28),
             ListHeader(title: 'Tracks', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
@@ -346,66 +339,42 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
   }
 }
 
-/// Brown header for a series, playlist, show or collection.
+/// Dark header card for a series, playlist, show, collection or album (website: DetailHeader).
 class CollectionHeader extends StatelessWidget {
-  const CollectionHeader({super.key, required this.image, required this.eyebrow, required this.title, required this.description, required this.meta});
+  const CollectionHeader({super.key, required this.image, required this.eyebrow, required this.title, required this.description, required this.meta, this.actions});
   final String? image;
   final String eyebrow;
   final String title;
   final String description;
   final String meta;
 
+  /// Buttons inside the card, under the text (e.g. Play all | Download all).
+  final Widget? actions;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: Brand.brownDark,
-      child: Stack(
-        children: [
-          Positioned.fill(child: Opacity(opacity: 0.18, child: Img(image))),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return DetailHeader(
+      title: title,
+      cover: image,
+      chips: [eyebrow],
+      meta: meta,
+      onBack: Navigator.of(context).canPop() ? () => Navigator.of(context).maybePop() : null,
+      child: (description.isEmpty && actions == null)
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: SizedBox(width: 112, height: 112, child: Img(image)),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            eyebrow.toUpperCase(),
-                            style: const TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2),
-                          ),
-                          const SizedBox(height: 6),
-                          SmartText(title, maxLines: 3, style: agencyStyle(28, color: Colors.white, height: 1.05)),
-                          const SizedBox(height: 8),
-                          Text(meta, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12.5)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (description.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  SmartText(description, maxLines: 5, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14, height: 1.55)),
-                ],
+                if (description.isNotEmpty)
+                  SmartText(description, maxLines: 4, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13.5, height: 1.55)),
+                if (description.isNotEmpty && actions != null) const SizedBox(height: 16),
+                ?actions,
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }
 
-/// "Play all" and "Download all" for a series.
+/// "Play all" and "Download all" for a series, made for the dark header.
 class PlayAllBar extends StatelessWidget {
   const PlayAllBar({super.key, required this.items});
   final List<AudioItem> items;
@@ -415,46 +384,30 @@ class PlayAllBar extends StatelessWidget {
     final scope = AppScope.of(context);
     final playable = items.where((a) => a.audioUrl.isNotEmpty).toList();
     if (playable.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder(), minimumSize: const Size.fromHeight(48)),
-              onPressed: () async {
-                await scope.player.playQueue(playable, 0);
-                if (context.mounted && scope.player.error != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(scope.player.error!)));
-                }
-              },
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Play all', style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
+    return ListenableBuilder(
+      listenable: scope.downloads,
+      builder: (context, _) {
+        final saved = playable.where((a) => scope.downloads.localPath(a.saveKey) != null).length;
+        final all = saved == playable.length;
+        return ActionPair(
+          PrimaryAction(
+            label: 'Play all',
+            icon: Icons.play_arrow_rounded,
+            onTap: () async {
+              await scope.player.playQueue(playable, 0);
+              if (context.mounted && scope.player.error != null) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(scope.player.error!)));
+              }
+            },
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: scope.downloads,
-              builder: (context, _) {
-                final saved = playable.where((a) => scope.downloads.localPath(a.saveKey) != null).length;
-                final all = saved == playable.length;
-                return OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Brand.brownDark,
-                    side: BorderSide(color: all ? Brand.gold : const Color(0xFFE5E7EB)),
-                    shape: const StadiumBorder(),
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  onPressed: all ? null : () => scope.downloads.downloadAll(playable),
-                  icon: Icon(all ? Icons.download_done_rounded : Icons.download_rounded, color: all ? Brand.gold : Brand.brownDark),
-                  label: Text(all ? 'All saved' : (saved == 0 ? 'Download all' : 'Download $saved/${playable.length}'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                );
-              },
-            ),
+          SecondaryAction(
+            label: all ? 'All saved' : (saved == 0 ? 'Download all' : 'Saved $saved/${playable.length}'),
+            icon: all ? Icons.download_done_rounded : Icons.download_rounded,
+            active: all,
+            onTap: all ? null : () => scope.downloads.downloadAll(playable),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

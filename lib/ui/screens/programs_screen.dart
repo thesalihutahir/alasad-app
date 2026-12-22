@@ -9,6 +9,7 @@ import '../format.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/kit.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/smart_text.dart';
 import 'blogs_screen.dart' show PostBody;
@@ -498,161 +499,79 @@ class _ProgramScreenState extends State<ProgramScreen> {
         final related = _programs(c).where((x) => x.id != p.id && x.s('category') == p.s('category')).take(3).toList();
         return SitePage(
           title: 'Program',
-          actions: [
-            RoundIconButton(
-              icon: Icons.ios_share_rounded,
-              tooltip: 'Share',
-              onTap: () => SharePlus.instance.share(ShareParams(text: '${p.s('title')}\n${AppConfig.siteUrl}/programs/${p.id}')),
-            ),
-          ],
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: Stack(
-                    fit: StackFit.expand,
+            DetailHeader(
+              title: p.s('title'),
+              cover: p.opt('coverImage') ?? 'assets/images/fallback.webp',
+              shape: CoverShape.wide,
+              chips: [p.s('category'), status],
+              backLabel: 'Programs',
+              onBack: () => Navigator.of(context).maybePop(),
+              child: ActionPair(
+                status == 'Active'
+                    ? PrimaryAction(label: 'Donate', icon: Icons.favorite_rounded, onTap: () => go(context, '/get-involved/donate'))
+                    : PrimaryAction(label: 'Volunteer', icon: Icons.back_hand_outlined, onTap: () => go(context, '/get-involved/volunteer')),
+                status == 'Active' ? SecondaryAction(label: 'Volunteer', icon: Icons.back_hand_outlined, onTap: () => go(context, '/get-involved/volunteer')) : null,
+              ),
+            ),
+            InfoStrip(
+              facts: [
+                (icon: Icons.place_outlined, label: p.s('location')),
+                (icon: Icons.groups_outlined, label: p.s('beneficiaries')),
+                (icon: Icons.calendar_today_outlined, label: shortDate(p.d('createdAt'))),
+              ],
+              trailing: Pressable(
+                onTap: () => SharePlus.instance.share(ShareParams(text: '${p.s('title')}\n${AppConfig.siteUrl}/programs/${p.id}')),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                  decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(30)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Img(p.opt('coverImage')),
-                      Positioned(
-                        left: 14,
-                        bottom: 14,
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(color: Brand.gold, borderRadius: BorderRadius.circular(20)),
-                              child: Text(
-                                p.s('category').toUpperCase(),
-                                style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 1),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            if (status.isNotEmpty)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(color: statusColor(status), borderRadius: BorderRadius.circular(20)),
-                                child: Text(
-                                  status.toUpperCase(),
-                                  style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 1),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+                      Icon(Icons.share_outlined, size: 15, color: Colors.white),
+                      SizedBox(width: 6),
+                      Text('Share', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ),
               ),
             ),
-            Directionality(
-              textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+            if (p.s('excerpt').isNotEmpty || p.s('content').isNotEmpty)
+              Panel(
+                title: 'About this program',
+                child: Directionality(
+                  textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (p.s('excerpt').isNotEmpty)
+                        Text(p.s('excerpt'), style: const TextStyle(fontSize: 14.5, height: 1.6, color: Brand.brownDark, fontWeight: FontWeight.w600)),
+                      if (p.s('excerpt').isNotEmpty && p.s('content').isNotEmpty) const SizedBox(height: 12),
+                      if (p.s('content').isNotEmpty) PostBody(markdown: p.s('content'), arabic: arabic),
+                    ],
+                  ),
+                ),
+              ),
+            if (related.isNotEmpty)
+              Panel(
+                title: 'Similar programs',
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SmartText(p.s('title'), style: agencyStyle(32, height: 1.05)),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (p.s('location').isNotEmpty) _Fact(Icons.place_outlined, p.s('location')),
-                        if (p.s('beneficiaries').isNotEmpty) _Fact(Icons.groups_outlined, p.s('beneficiaries')),
-                        if (p.d('createdAt') != null) _Fact(Icons.calendar_today_outlined, 'Published ${shortDate(p.d('createdAt'))}'),
-                      ],
-                    ),
-                    if (p.s('excerpt').isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: const BorderDirectional(start: BorderSide(color: Brand.gold, width: 4)),
-                        ),
-                        child: Text(
-                          p.s('excerpt'),
-                          style: const TextStyle(fontSize: 14, height: 1.6, color: Color(0xFF4B5563), fontStyle: FontStyle.italic),
-                        ),
+                    for (final r in related)
+                      RelatedRow(
+                        title: r.s('title'),
+                        image: r.opt('coverImage'),
+                        shape: CoverShape.wide,
+                        meta: [r.s('category'), r.s('status')].where((x) => x.isNotEmpty).join(' · '),
+                        onTap: () => pushReplace(context, ProgramScreen(id: r.id)),
                       ),
-                    ],
-                    const SizedBox(height: 18),
-                    if (p.s('content').isNotEmpty) PostBody(markdown: p.s('content'), arabic: arabic),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  if (status == 'Active') ...[
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Brand.gold,
-                          minimumSize: const Size.fromHeight(52),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        ),
-                        onPressed: () => go(context, '/get-involved/donate'),
-                        icon: const Icon(Icons.favorite_rounded, size: 18),
-                        label: const Text('Donate', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Brand.brownDark,
-                        minimumSize: const Size.fromHeight(52),
-                        side: const BorderSide(color: Color(0xFFE5E7EB)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      onPressed: () => go(context, '/get-involved/volunteer'),
-                      icon: const Icon(Icons.back_hand_outlined, size: 18),
-                      label: const Text('Volunteer', style: TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (related.isNotEmpty) ...[
-              const SizedBox(height: 32),
-              const SectionTitle('Similar Initiatives', size: 24),
-              const SizedBox(height: 12),
-              for (final r in related) ProgramCard(program: r, compact: true),
-            ],
+            const SizedBox(height: 32),
           ],
         );
       },
     );
   }
-}
-
-class _Fact extends StatelessWidget {
-  const _Fact(this.icon, this.text);
-  final IconData icon;
-  final String text;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: Brand.gold),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(text, style: const TextStyle(fontSize: 12, color: Brand.brown)),
-        ),
-      ],
-    ),
-  );
 }
