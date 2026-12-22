@@ -255,7 +255,21 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _pick(FieldDef f) async {
     try {
       final batch = def.batchImage && creating && f.type == F.image;
-      final files = await Uploads.pick(f.pickKind, multiple: batch);
+      final files = await Uploads.pick(
+        f.pickKind,
+        multiple: batch,
+        onPrepare: (label, p) {
+          if (!mounted) return;
+          setState(() {
+            if (label.isEmpty) {
+              _progress = null;
+            } else {
+              _progressLabel = label;
+              _progress = p ?? 0;
+            }
+          });
+        },
+      );
       if (files.isEmpty) return;
       setState(() {
         if (batch) {
@@ -271,6 +285,8 @@ class _EditorScreenState extends State<EditorScreen> {
       if (mounted) toast(context, e.message);
     } catch (e) {
       if (mounted) toast(context, 'Could not open the file: $e');
+    } finally {
+      if (mounted && _progress != null && !_saving) setState(() => _progress = null);
     }
   }
 

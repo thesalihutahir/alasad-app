@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException, MissingPluginException;
 import 'package:image/image.dart' as img;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -42,7 +43,17 @@ class Uploads {
   final AdminAuth auth;
 
   // Photos may be large when picked: they are shrunk to a light JPG before upload.
-  static const _maxMb = {PickKind.image: 40, PickKind.audio: 50, PickKind.pdf: 60};
+  // Photos and audio may be large when picked: they are made lighter before upload.
+  static const _maxMb = {PickKind.image: 40, PickKind.audio: 300, PickKind.pdf: 60};
+
+  /// Largest file the Storage rules accept after conversion.
+  static const _uploadMaxMb = {PickKind.image: 10, PickKind.audio: 50, PickKind.pdf: 60};
+
+  /// Same audio rule as the website's Admin: mono AAC (.m4a), 44.1 kHz, 64 kbps.
+  /// Files already at 72 kbps or less are uploaded as they are.
+  static const audioBitrate = 64000;
+  static const audioSkipAtOrBelow = 72000;
+  static const _audio = MethodChannel('alasad/audio');
 
   /// Same photo rule as the website's Admin: longest side at most this, never enlarged...
   static const photoMaxSide = 2048;
@@ -69,7 +80,8 @@ class Uploads {
 
   /// Opens the phone's file picker. Returns an empty list when cancelled.
   /// Throws [UploadException] with a readable message for a wrong type or size.
-  static Future<List<PickedFile>> pick(PickKind kind, {bool multiple = false}) async {
+  /// [onPrepare] reports progress (0..1) while a file is made lighter, with a label; null when done.
+  static Future<List<PickedFile>> pick(PickKind kind, {bool multiple = false, void Function(String label, double? progress)? onPrepare}) async {
     final List<PlatformFile> files;
     switch (kind) {
       case PickKind.image:
@@ -98,11 +110,19 @@ class Uploads {
       final sink = copy.openWrite();
       await sink.addStream(f.readAsByteStream());
       await sink.close();
+      PickedFile picked;
       if (kind == PickKind.image) {
-        out.add(await _toJpeg(copy, f.name));
+        onPrepare?.call('Preparing "${f.name}"', null);
+        picked = await _toJpeg(copy, f.name);
+      } else if (kind == PickKind.audio) {
+        picked = await _slimAudio(PickedFile(name: f.name, file: copy, size: size, mime: mime), onPrepare);
       } else {
-        out.add(PickedFile(name: f.name, file: copy, size: size, mime: mime));
+        picked = PickedFile(name: f.name, file: copy, size: size, mime: mime);
       }
+      onPrepare?.call('', null);
+      final max = _uploadMaxMb[kind]!;
+      if (picked.size > max * 1024 * 1024) throw UploadException('"${f.name}" is ${(picked.size / 1048576).toStringAsFixed(1)} MB after making it lighter. The limit is $max MB.');
+      out.add(picked);
     }
     return out;
   }
@@ -119,8 +139,46 @@ class Uploads {
     try {
       await source.delete();
     } catch (_) {}
-    if (bytes.length > 10 * 1024 * 1024) throw UploadException('"$name" is still over 10 MB after shrinking. Please choose a smaller photo.');
     return PickedFile(name: jpgName, file: out, size: bytes.length, mime: 'image/jpeg');
+  }
+
+  /// Re-encodes speech to mono 64 kbps AAC with the phone's own encoder. Keeps the
+  /// original when it is already light, when the result is not at least 10% smaller,
+  /// or when anything fails.
+  static Future<PickedFile> _slimAudio(PickedFile f, void Function(String, double?)? onPrepare) async {
+    try {
+      final probe = await _audio.invokeMapMethod<String, dynamic>('probe', {'path': f.file.path});
+      final ms = (probe?['durationMs'] as num?)?.toInt() ?? 0;
+      if (ms <= 0) return f;
+      final kbps = f.size * 8 / (ms / 1000);
+      if (kbps <= audioSkipAtOrBelow) return f;
+      final base = f.name.contains('.') ? f.name.substring(0, f.name.lastIndexOf('.')) : f.name;
+      final name = '$base.m4a';
+      final out = File('${f.file.parent.path}/up_${DateTime.now().microsecondsSinceEpoch}_${safeFileName(name)}');
+      final label = 'Making "${f.name}" lighter';
+      onPrepare?.call(label, 0);
+      _audio.setMethodCallHandler((call) async {
+        if (call.method == 'progress') onPrepare?.call(label, (call.arguments as num).toDouble());
+      });
+      await _audio.invokeMethod('toAac', {'path': f.file.path, 'out': out.path, 'bitrate': audioBitrate, 'rate': 44100});
+      final newSize = await out.length();
+      if (newSize <= 0 || newSize > f.size * 0.9) {
+        try {
+          await out.delete();
+        } catch (_) {}
+        return f;
+      }
+      try {
+        await f.file.delete();
+      } catch (_) {}
+      return PickedFile(name: name, file: out, size: newSize, mime: 'audio/mp4');
+    } on MissingPluginException {
+      return f;
+    } on PlatformException {
+      return f;
+    } finally {
+      _audio.setMethodCallHandler(null);
+    }
   }
 
   /// Same rule as the website: ASCII letters and digits only, keeps the extension.

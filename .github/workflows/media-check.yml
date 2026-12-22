@@ -48,6 +48,8 @@ jobs:
       - name: Build the media test app
         run: |
           flutter build apk --release --flavor public --target integration_test/media_notification_test.dart --target-platform android-x64
+          # Admin app: the audio slimmer (phone's AAC encoder) on the same emulator.
+          flutter build apk --release --flavor admin --target integration_test/audio_slim_check.dart --target-platform android-x64
           # Free the memory Gradle holds before the emulator starts.
           pkill -f GradleDaemon || true
           pkill -f KotlinCompileDaemon || true
@@ -62,7 +64,7 @@ jobs:
           disable-animations: true
           disk-size: 4096M
           ram-size: 2048M
-          script: bash tool/ci_media_check.sh
+          script: bash tool/ci_media_check.sh && bash tool/ci_audio_slim_check.sh
 
       - name: Publish evidence to the "ci-checks" pre-release
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
