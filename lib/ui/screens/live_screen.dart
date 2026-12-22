@@ -126,7 +126,7 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text(live.title.isEmpty ? 'We are live' : live.title, style: agencyStyle(22, color: Colors.white, height: 1.2)),
+              child: Text(live.title.isEmpty ? 'We are live' : live.title, style: agencyStyle(16, color: Colors.white, height: 1.35)),
             ),
             if (live.videoUrl.isEmpty && pageEmbed.isNotEmpty)
               SizedBox(height: 560, child: ColoredBox(color: Colors.white, child: frame))
