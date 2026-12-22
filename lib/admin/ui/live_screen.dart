@@ -510,7 +510,7 @@ class _LiveScreenState extends State<LiveScreen> {
                     const SizedBox(height: 14),
                     FormSection(
                       title: 'Title',
-                      note: 'Shown on our website, in the notification and on the recording. Facebook uses the Page\'s own post text.',
+                      note: 'Shown in our app, in the notification and on the recording. Facebook uses the Page\'s own post text.',
                       children: [_input(_title, 'For example: Tafsir Surah Al-Kahf · Session 13')],
                     ),
                     _lowerThirdCard(s),
@@ -527,7 +527,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        _switch('Show live on our website and app', _showOnSite, (v) => setState(() => _showOnSite = v)),
+                        _switch('Show the live in our app', _showOnSite, (v) => setState(() => _showOnSite = v)),
                         _switch('Notify app users when we go live', _notify, (v) => setState(() => _notify = v)),
                         _switch('Save a copy on this phone', _record, (v) async {
                           setState(() => _record = v);
@@ -1358,7 +1358,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
               ),
               TextField(
                 controller: _title,
-                decoration: const InputDecoration(labelText: 'Title (website and recording)'),
+                decoration: const InputDecoration(labelText: 'Title (app and recording)'),
               ),
               const SizedBox(height: 14),
               GoldButton(
