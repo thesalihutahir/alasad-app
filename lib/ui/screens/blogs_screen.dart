@@ -1,4 +1,5 @@
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
@@ -9,6 +10,7 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 import '../widgets/comments.dart';
+import '../widgets/justified_text.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/skeleton.dart';
@@ -547,6 +549,7 @@ class PostBody extends StatelessWidget {
       onTapLink: (_, href, _) {
         if (href != null) openExternal(href);
       },
+      builders: arabic ? {'p': _KashidaParagraph(base)} : const {},
       styleSheet: MarkdownStyleSheet(
         p: base,
         textAlign: WrapAlignment.spaceBetween,
@@ -577,5 +580,22 @@ class PostBody extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Plain Arabic paragraphs get kashida justification; paragraphs with links or
+/// bold text keep the default rendering.
+class _KashidaParagraph extends MarkdownElementBuilder {
+  _KashidaParagraph(this.style);
+  final TextStyle style;
+
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
+    final kids = element.children ?? const [];
+    if (kids.isEmpty || kids.any((k) => k is! md.Text)) return null;
+    return JustifiedText(element.textContent, style: style, arabic: true);
   }
 }

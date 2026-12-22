@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/justified_text.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/smart_text.dart';
 
@@ -95,7 +96,7 @@ class _AboutScreenState extends State<AboutScreen> {
                           ],
                           const SizedBox(height: 12),
                           for (final para in t.paragraphs) ...[
-                            Text(para, style: body, textAlign: TextAlign.justify),
+                            JustifiedText(para, style: body, arabic: rtl),
                             const SizedBox(height: 10),
                           ],
                         ],
@@ -325,9 +326,9 @@ class _MvCard extends StatelessWidget {
                     : agencyStyle(22, color: dark ? Colors.white : Brand.brownDark),
               ),
               const SizedBox(height: 6),
-              Text(
+              JustifiedText(
                 text,
-                textAlign: TextAlign.justify,
+                arabic: rtl,
                 style: TextStyle(fontSize: rtl ? 15 : 13.5, height: rtl ? 1.8 : 1.6, fontFamily: rtl ? 'Tajawal' : null, color: dark ? Colors.white.withValues(alpha: 0.82) : Brand.brown),
               ),
             ],

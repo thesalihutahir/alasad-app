@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../site.dart';
 import '../theme.dart';
+import 'justified_text.dart';
 import 'smart_text.dart';
 
 bool reduceMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -429,7 +430,14 @@ class Prose extends StatelessWidget {
   const Prose(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => SmartText(text, textAlign: TextAlign.justify, style: const TextStyle(fontSize: 14.5, height: 1.62, color: Color(0xFF4B5563)));
+  Widget build(BuildContext context) {
+    final ar = isArabic(text);
+    return JustifiedText(
+      text,
+      arabic: ar,
+      style: ar ? const TextStyle(fontFamily: 'Tajawal', fontSize: 15, height: 1.8, color: Color(0xFF4B5563)) : const TextStyle(fontSize: 14.5, height: 1.62, color: Color(0xFF4B5563)),
+    );
+  }
 }
 
 /// Compact row used for "more like this" lists inside a Panel.
