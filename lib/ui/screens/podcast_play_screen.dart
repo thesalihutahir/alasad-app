@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../config.dart';
 import '../../data/content.dart';
 import '../../data/video_file.dart';
 import '../../services/downloads.dart';
@@ -13,7 +14,7 @@ import '../widgets/comments.dart';
 import '../widgets/download_button.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
-import '../widgets/video_file_box.dart';
+import '../widgets/aef_video_player.dart';
 import '../widgets/youtube_box.dart';
 import 'audio_play_screen.dart';
 import 'podcasts_screen.dart';
@@ -21,8 +22,11 @@ import 'podcasts_screen.dart';
 /// The website's /media/podcasts/play/[id] page: YouTube video when there is
 /// one, plus the audio version that can be saved for offline listening.
 class PodcastPlayScreen extends StatefulWidget {
-  const PodcastPlayScreen({super.key, required this.id});
+  const PodcastPlayScreen({super.key, required this.id, this.start = 0});
   final String id;
+
+  /// Seconds to start the video from (a shared ?t= link).
+  final int start;
 
   @override
   State<PodcastPlayScreen> createState() => _PodcastPlayScreenState();
@@ -73,6 +77,9 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
         final more = byDate(c.list('podcasts').where((e) => e.id != ep.id && show != null && inShow(e, show)).toList(), newestFirst: true);
         final queue = [for (final e in byDate(c.list('podcasts').where((e) => show != null && inShow(e, show)).toList(), newestFirst: true)) ?episodeAudio(e)];
         final file = videoFileOf(ep);
+        final inShowOrder = show == null ? <Doc>[] : byDate(c.list('podcasts').where((e) => inShow(e, show)).toList(), newestFirst: false);
+        final epAt = inShowOrder.indexWhere((e) => e.id == ep.id);
+        final nextEp = epAt >= 0 && epAt < inShowOrder.length - 1 ? inShowOrder[epAt + 1] : null;
         final video = ep.s('videoId');
         final watch = file != null || video.isNotEmpty;
         final fullQueue = queue.isEmpty && audio != null ? [audio] : queue;
@@ -87,11 +94,17 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
               backLabel: 'Podcasts',
               onBack: () => Navigator.of(context).maybePop(),
               top: file != null
-                  ? VideoFileBox(
+                  ? AefVideoPlayer(
+                      key: ValueKey(ep.id),
                       url: videoFileUrl('podcasts', ep.id),
+                      mediaKey: '/api/video/podcasts/${ep.id}',
+                      title: ep.s('title'),
                       localPath: AppScope.of(context).downloads.localPath(Downloads.key(SavedKind.video, ep.id)),
                       poster: youtubeThumb(ep) ?? show?.opt('cover'),
+                      shareUrl: '${AppConfig.siteUrl}/media/podcasts/play/${ep.id}',
+                      start: widget.start,
                       aspectRatio: file.aspectRatio,
+                      next: nextEp == null ? null : VideoNext(title: nextEp.s('title'), image: youtubeThumb(nextEp) ?? show?.opt('cover'), onPlay: () => pushReplace(context, PodcastPlayScreen(id: nextEp.id))),
                     )
                   : video.isEmpty
                   ? null

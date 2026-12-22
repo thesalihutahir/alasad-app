@@ -47,7 +47,7 @@ void go(BuildContext context, String path) {
     final Widget? detail = switch ((seg[1], seg[2])) {
       ('audios', 'play') => AudioPlayScreen(id: id),
       ('audios', 'series') => AudioSeriesScreen(id: id),
-      ('podcasts', 'play') => PodcastPlayScreen(id: id),
+      ('podcasts', 'play') => PodcastPlayScreen(id: id, start: int.tryParse(uri.queryParameters['t'] ?? '') ?? 0),
       ('podcasts', 'shows') => PodcastShowScreen(id: id),
       ('videos', 'playlists') => VideoPlaylistScreen(id: id),
       ('ebooks', 'read') => EbookScreen(id: id),
@@ -57,7 +57,7 @@ void go(BuildContext context, String path) {
     };
     if (detail != null && seg.length == 4) return detail is AudioPlayScreen ? pushFull(context, detail) : push(context, detail);
   }
-  if (seg.length == 3 && seg[0] == 'media' && seg[1] == 'videos' && seg[2] != 'playlists') return push(context, VideoScreen(id: seg[2]));
+  if (seg.length == 3 && seg[0] == 'media' && seg[1] == 'videos' && seg[2] != 'playlists') return push(context, VideoScreen(id: seg[2], start: int.tryParse(uri.queryParameters['t'] ?? '') ?? 0));
   if (seg.length == 3 && seg[0] == 'get-involved' && seg[1] == 'donate') {
     openOnWebsite(path);
     return;

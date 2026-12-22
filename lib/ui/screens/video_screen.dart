@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../config.dart';
 import '../../data/content.dart';
 import '../../data/video_file.dart';
 import '../../services/downloads.dart';
@@ -12,7 +13,7 @@ import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
-import '../widgets/video_file_box.dart';
+import '../widgets/aef_video_player.dart';
 import '../widgets/download_button.dart';
 import '../widgets/youtube_box.dart';
 import 'podcasts_screen.dart';
@@ -21,8 +22,11 @@ import 'videos_screen.dart';
 /// The website's /media/videos/[id] page. Uploaded videos can be saved for
 /// offline; YouTube videos need internet. Everything else works offline.
 class VideoScreen extends StatefulWidget {
-  const VideoScreen({super.key, required this.id});
+  const VideoScreen({super.key, required this.id, this.start = 0});
   final String id;
+
+  /// Seconds to start from (a shared ?t= link).
+  final int start;
   @override
   State<VideoScreen> createState() => _VideoScreenState();
 }
@@ -56,6 +60,9 @@ class _VideoScreenState extends State<VideoScreen> {
         }
         final file = videoFileOf(v);
         final pl = c.list('video_playlists').where((p) => inPlaylist(v, p)).firstOrNull;
+        final inOrder = pl == null ? <Doc>[] : byDate(c.list('videos').where((x) => inPlaylist(x, pl)).toList(), newestFirst: false);
+        final at = inOrder.indexWhere((x) => x.id == v.id);
+        final nextVideo = at >= 0 && at < inOrder.length - 1 ? inOrder[at + 1] : null;
         final related = byDate(c.list('videos').where((x) => x.id != v.id && (pl != null ? inPlaylist(x, pl) : x.s('category') == v.s('category'))).toList(), newestFirst: true);
         return SitePage(
           children: [
@@ -68,7 +75,18 @@ class _VideoScreenState extends State<VideoScreen> {
               top: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: file != null
-                    ? VideoFileBox(url: videoFileUrl('videos', v.id), localPath: scope.downloads.localPath(Downloads.key(SavedKind.video, v.id)), poster: youtubeThumb(v), aspectRatio: file.aspectRatio)
+                    ? AefVideoPlayer(
+                        key: ValueKey(v.id),
+                        url: videoFileUrl('videos', v.id),
+                        mediaKey: '/api/video/videos/${v.id}',
+                        title: v.s('title'),
+                        localPath: scope.downloads.localPath(Downloads.key(SavedKind.video, v.id)),
+                        poster: youtubeThumb(v),
+                        shareUrl: '${AppConfig.siteUrl}/media/videos/${v.id}',
+                        start: widget.start,
+                        aspectRatio: file.aspectRatio,
+                        next: nextVideo == null ? null : VideoNext(title: nextVideo.s('title'), image: youtubeThumb(nextVideo), onPlay: () => pushReplace(context, VideoScreen(id: nextVideo.id))),
+                      )
                     : v.s('videoId').isEmpty
                     ? AspectRatio(aspectRatio: 16 / 9, child: Img(youtubeThumb(v)))
                     : YoutubeBox(videoId: v.s('videoId'), thumbnail: youtubeThumb(v)),
