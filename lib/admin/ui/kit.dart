@@ -286,23 +286,25 @@ class TagPill extends StatelessWidget {
 }
 
 /// Opens a bottom-sheet modal in the app's style (sand, rounded top, drag handle).
-Future<T?> showAdminSheet<T>(BuildContext context, Widget Function(BuildContext) builder) => showModalBottomSheet<T>(
+Future<T?> showAdminSheet<T>(BuildContext context, Widget Function(BuildContext) builder, {bool handle = true}) => showModalBottomSheet<T>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   backgroundColor: Brand.sand,
   shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+  clipBehavior: Clip.antiAlias,
   sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 220)),
   builder: (c) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        margin: const EdgeInsets.only(top: 10, bottom: 4),
-        width: 40,
-        height: 4,
-        decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
-      ),
+      if (handle)
+        Container(
+          margin: const EdgeInsets.only(top: 10, bottom: 4),
+          width: 40,
+          height: 4,
+          decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
+        ),
       Flexible(child: builder(c)),
     ],
   ),

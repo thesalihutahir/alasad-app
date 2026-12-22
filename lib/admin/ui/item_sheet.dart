@@ -1,4 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
+
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -25,6 +28,7 @@ Future<bool> showItemSheet(BuildContext context, CollectionDef def, Map<String, 
       data: data,
       child: _ItemSheet(def: def, item: item),
     ),
+    handle: false,
   );
   return r == true;
 }
@@ -80,147 +84,198 @@ class _ItemSheet extends StatelessWidget {
     final created = asDate(item['createdAt']);
     final updated = asDate(item['updatedAt']);
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 6, 20, 20 + MediaQuery.of(context).padding.bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (image.startsWith('http'))
-            FadeSlideIn(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: CachedNetworkImage(
-                    imageUrl: image,
-                    fit: BoxFit.cover,
-                    placeholder: (_, _) => const ColoredBox(color: Color(0xFFEFE6D8)),
-                    errorWidget: (_, _, _) => const ColoredBox(color: Color(0xFFEFE6D8)),
+    final isAr = RegExp(r'[\u0600-\u06FF]').hasMatch(titleOf(def, item));
+    final allFacts = [...facts, if (created != null) ('Added', '${_date(created)} · ${ago(created)}'), if (updated != null) ('Last changed', '${_date(updated)} · ${ago(updated)}')];
+    final actions = <Widget>[
+      if (web != null) _Act(Icons.open_in_new_rounded, 'View on site', () => launchUrl(Uri.parse('${AppConfig.siteUrl}$web'), mode: LaunchMode.externalApplication)),
+      if (web != null) _Act(Icons.share_outlined, 'Share', () => SharePlus.instance.share(ShareParams(text: '${titleOf(def, item)}\n${AppConfig.siteUrl}$web'))),
+      if (canNotify)
+        _Act(Icons.send_outlined, 'Notify', () {
+          Navigator.pop(context);
+          pushFull(context, NotifyScreen(preset: preset, item: item));
+        }),
+      if (canWrite && !def.settings) _Act(Icons.delete_outline_rounded, 'Trash', () => _delete(context, data), tone: _Tone.danger),
+      _Act(canWrite ? Icons.edit_outlined : Icons.visibility_outlined, canWrite ? 'Edit' : 'Open', () async {
+        final changed = await pushFull<bool>(context, EditorScreen(def: def, id: _id));
+        if (context.mounted && changed == true) Navigator.pop(context, true);
+      }, tone: _Tone.primary),
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // ---- dark header with the cover, like the website's info sheet ----
+        Container(
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: const BoxDecoration(color: Brand.brownDark),
+          child: Stack(
+            children: [
+              if (image.startsWith('http'))
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: CachedNetworkImage(imageUrl: image, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox()),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              TagPill(def.label),
-              const SizedBox(width: 8),
-              if (status.isNotEmpty) StatusPill(status, publishAt: asDate(item['publishAt'])),
-              const Spacer(),
-              if (!canWrite) const Icon(Icons.lock_outline_rounded, size: 16, color: Brand.lightGray),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            titleOf(def, item),
-            style: const TextStyle(fontFamily: 'Agency', fontSize: 27, height: 1.05, color: Brand.brownDark, fontFamilyFallback: ['Tajawal']),
-          ),
-          if (def.subtitle != null && def.subtitle!(item).isNotEmpty) ...[const SizedBox(height: 4), Text(def.subtitle!(item), style: const TextStyle(fontSize: 12.5, color: Brand.muted))],
-          const SizedBox(height: 16),
-
-          // ---- actions, one row ----
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 46,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: canWrite ? Brand.gold : Brand.brownDark, shape: const StadiumBorder()),
-                    onPressed: () async {
-                      final changed = await pushFull<bool>(context, EditorScreen(def: def, id: _id));
-                      if (context.mounted && changed == true) Navigator.pop(context, true);
-                    },
-                    icon: Icon(canWrite ? Icons.edit_outlined : Icons.visibility_outlined, size: 18),
-                    label: Text(canWrite ? 'Edit' : 'Open', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ),
-              if (web != null) ...[
-                const SizedBox(width: 8),
-                _Act(Icons.share_outlined, 'Share', () => SharePlus.instance.share(ShareParams(text: '${titleOf(def, item)}\n${AppConfig.siteUrl}$web'))),
-                const SizedBox(width: 8),
-                _Act(Icons.open_in_new_rounded, 'View on website', () => launchUrl(Uri.parse('${AppConfig.siteUrl}$web'), mode: LaunchMode.externalApplication)),
-              ],
-              if (canNotify) ...[
-                const SizedBox(width: 8),
-                _Act(Icons.send_outlined, 'Notify app users', () {
-                  Navigator.pop(context);
-                  pushFull(context, NotifyScreen(preset: preset, item: item));
-                }),
-              ],
-              if (canWrite && !def.settings) ...[const SizedBox(width: 8), _Act(Icons.delete_outline_rounded, 'Move to Trash', () => _delete(context, data), danger: true)],
-            ],
-          ),
-          const SizedBox(height: 18),
-
-          if (longText != null) ...[
-            const Text(
-              'DESCRIPTION',
-              style: TextStyle(fontSize: 10.5, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: Brand.gold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              longText.replaceAll(RegExp(r'[#*_>`]'), '').trim(),
-              maxLines: 6,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13.5, height: 1.55, color: Brand.brown),
-            ),
-            const SizedBox(height: 18),
-          ],
-
-          // ---- details ----
-          Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Column(
-              children: [
-                for (final f in [...facts, if (created != null) ('Added', '${_date(created)} · ${ago(created)}'), if (updated != null) ('Last changed', '${_date(updated)} · ${ago(updated)}')])
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Row(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 10, 18),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: 112,
-                          child: Text(f.$1, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
-                        ),
+                        if (image.startsWith('http')) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: SizedBox(
+                              width: def.id == 'videos' ? 112 : 78,
+                              height: 78,
+                              child: CachedNetworkImage(
+                                imageUrl: image,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, _, _) => const ColoredBox(color: Color(0x22FFFFFF)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                        ],
                         Expanded(
-                          child: Text(
-                            f.$2,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  def.label.toUpperCase(),
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.8, color: Color(0xFFF0A64A)),
+                                ),
+                                const SizedBox(height: 3),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Text(
+                                    titleOf(def, item),
+                                    textAlign: isAr ? TextAlign.right : TextAlign.left,
+                                    textDirection: isAr ? TextDirection.rtl : null,
+                                    style: TextStyle(fontFamily: isAr ? 'Tajawal' : 'Agency', fontWeight: isAr ? FontWeight.w700 : null, fontSize: isAr ? 18 : 22, height: 1.15, color: Colors.white),
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                Wrap(
+                                  spacing: 5,
+                                  runSpacing: 5,
+                                  children: [
+                                    for (final c in [if (status.isNotEmpty) status, if ('${item['language'] ?? ''}'.isNotEmpty) '${item['language']}', if (!canWrite) 'View only'])
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+                                        child: Text(
+                                          c,
+                                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close',
+                          onPressed: () => Navigator.pop(context),
+                          style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.1)),
+                          icon: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ---- facts and description ----
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LayoutBuilder(
+                  builder: (_, c) {
+                    final half = (c.maxWidth - 8) / 2;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (var i = 0; i < allFacts.length; i++)
+                          FadeSlideIn(
+                            index: i,
+                            child: _FactTile(label: allFacts[i].$1, value: allFacts[i].$2, width: allFacts[i].$2.length > 22 ? c.maxWidth : half),
+                          ),
+                        FadeSlideIn(
+                          index: allFacts.length,
+                          child: GestureDetector(
+                            onTap: () {
+                              Clipboard.setData(ClipboardData(text: _id));
+                              toast(context, 'ID copied.');
+                            },
+                            child: _FactTile(label: 'ID · tap to copy', value: _id, width: c.maxWidth),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: _id));
-                    toast(context, 'ID copied.');
+                    );
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Row(
+                ),
+                if (longText != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(
-                          width: 112,
-                          child: Text('ID', style: TextStyle(fontSize: 12.5, color: Brand.muted)),
+                        const Text(
+                          'DESCRIPTION',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1, color: Brand.lightGray),
                         ),
-                        Expanded(
-                          child: Text(_id, style: const TextStyle(fontSize: 12, color: Brand.brownDark)),
+                        const SizedBox(height: 4),
+                        Text(
+                          longText.replaceAll(RegExp(r'[#*_>`]'), '').trim(),
+                          maxLines: 8,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, height: 1.55, color: Brand.gray),
                         ),
-                        const Icon(Icons.copy_rounded, size: 15, color: Brand.lightGray),
                       ],
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-        ],
-      ),
+        ),
+
+        // ---- every action on one row ----
+        Container(
+          color: Colors.white,
+          padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).padding.bottom),
+          child: Row(
+            children: [
+              for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: actions[i])],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -253,30 +308,78 @@ String _date(DateTime d) {
 }
 
 /// Round outlined action button with a tooltip (one row of these fits any phone).
+enum _Tone { sand, primary, danger }
+
+/// Labelled action tile, like the website's sheet actions.
 class _Act extends StatelessWidget {
-  const _Act(this.icon, this.label, this.onTap, {this.danger = false});
+  const _Act(this.icon, this.label, this.onTap, {this.tone = _Tone.sand});
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool danger;
+  final _Tone tone;
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
-    child: Material(
-      color: Colors.white,
-      shape: const CircleBorder(side: BorderSide(color: Brand.line)),
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (tone) {
+      _Tone.primary => (Brand.gold, Colors.white),
+      _Tone.danger => (const Color(0xFFFBE9E4), const Color(0xFFB54A2A)),
+      _Tone.sand => (Brand.sand, Brand.brownDark),
+    };
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        borderRadius: BorderRadius.circular(16),
         onTap: () {
           HapticFeedback.selectionClick();
           onTap();
         },
         child: SizedBox(
-          width: 46,
-          height: 46,
-          child: Icon(icon, size: 20, semanticLabel: label, color: danger ? const Color(0xFFB54A2A) : Brand.brownDark),
+          height: 58,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 19, color: fg),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: fg),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _FactTile extends StatelessWidget {
+  const _FactTile({required this.label, required this.value, required this.width});
+  final String label;
+  final String value;
+  final double width;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Brand.lightGray),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(value) ? TextDirection.rtl : null,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.brownDark),
+        ),
+      ],
     ),
   );
 }
