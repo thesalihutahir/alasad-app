@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
+import '../../data/video_file.dart';
 import '../../services/downloads.dart';
 import '../app_scope.dart';
 import '../format.dart';
@@ -12,6 +13,7 @@ import '../widgets/comments.dart';
 import '../widgets/download_button.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
+import '../widgets/video_file_box.dart';
 import '../widgets/youtube_box.dart';
 import 'audio_play_screen.dart';
 import 'podcasts_screen.dart';
@@ -70,34 +72,51 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
         final show = c.list('podcast_shows').where((s) => inShow(ep, s)).firstOrNull;
         final more = byDate(c.list('podcasts').where((e) => e.id != ep.id && show != null && inShow(e, show)).toList(), newestFirst: true);
         final queue = [for (final e in byDate(c.list('podcasts').where((e) => show != null && inShow(e, show)).toList(), newestFirst: true)) ?episodeAudio(e)];
+        final file = videoFileOf(ep);
         final video = ep.s('videoId');
+        final watch = file != null || video.isNotEmpty;
         final fullQueue = queue.isEmpty && audio != null ? [audio] : queue;
         void listen() => pushFull(context, AudioPlayScreen(id: audio!.id, item: audio, queue: fullQueue));
         return SitePage(
           children: [
             DetailHeader(
               title: ep.s('title'),
-              cover: video.isNotEmpty ? null : (ep.opt('thumbnail') ?? show?.opt('cover')),
-              backdrop: video.isNotEmpty ? youtubeThumb(ep) : null,
-              shape: video.isNotEmpty ? CoverShape.none : CoverShape.square,
+              cover: watch ? null : (ep.opt('thumbnail') ?? show?.opt('cover')),
+              backdrop: watch ? youtubeThumb(ep) : null,
+              shape: watch ? CoverShape.none : CoverShape.square,
               backLabel: 'Podcasts',
               onBack: () => Navigator.of(context).maybePop(),
-              top: video.isEmpty
+              top: file != null
+                  ? VideoFileBox(
+                      url: videoFileUrl('podcasts', ep.id),
+                      localPath: AppScope.of(context).downloads.localPath(Downloads.key(SavedKind.video, ep.id)),
+                      poster: youtubeThumb(ep) ?? show?.opt('cover'),
+                      aspectRatio: file.aspectRatio,
+                    )
+                  : video.isEmpty
                   ? null
                   : ClipRRect(borderRadius: BorderRadius.circular(16), child: YoutubeBox(videoId: video, thumbnail: youtubeThumb(ep))),
               chips: ['Podcast', ep.s('category')],
               subtitle: ep.s('show'),
               meta: longDate(ep.d('date') ?? ep.d('createdAt')),
               child: audio == null || audio.audioUrl.isEmpty
-                  ? null
-                  : ActionPair(
-                      PrimaryAction(label: video.isNotEmpty ? 'Listen only' : 'Play episode', icon: Icons.play_arrow_rounded, onTap: listen),
-                      DownloadAction(saveKey: audio.saveKey, onStart: () => AppScope.of(context).downloads.download(audio), label: 'Download'),
+                  ? (file == null ? null : VideoDownloadAction(collection: 'podcasts', item: ep, file: file, thumbnail: youtubeThumb(ep) ?? show?.opt('cover')))
+                  : Column(
+                      children: [
+                        ActionPair(
+                          PrimaryAction(label: watch ? 'Listen only' : 'Play episode', icon: Icons.play_arrow_rounded, onTap: listen),
+                          DownloadAction(saveKey: audio.saveKey, onStart: () => AppScope.of(context).downloads.download(audio), label: file != null ? 'Audio' : 'Download'),
+                        ),
+                        if (file != null) ...[
+                          const SizedBox(height: 10),
+                          VideoDownloadAction(collection: 'podcasts', item: ep, file: file, thumbnail: youtubeThumb(ep) ?? show?.opt('cover')),
+                        ],
+                      ],
                     ),
             ),
             InfoStrip(
               facts: [
-                if (ep.s('duration').isNotEmpty) (icon: Icons.schedule_rounded, label: ep.s('duration')),
+                if (ep.s('duration').isNotEmpty || (file?.duration ?? 0) > 0) (icon: Icons.schedule_rounded, label: ep.s('duration').isNotEmpty ? ep.s('duration') : formatDuration(Duration(seconds: file!.duration.round()))),
                 if (ep.s('episodeNumber').isNotEmpty) (icon: Icons.tag_rounded, label: 'Episode ${ep.s('episodeNumber')}'),
               ],
               trailing: LikeShareRow(collection: 'podcasts', id: ep.id, likes: ep.n('likes'), title: ep.s('title'), webPath: '/media/podcasts/play/${ep.id}', compact: true),
@@ -123,8 +142,8 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
                     for (final e in more.take(6))
                       RelatedRow(
                         title: e.s('title'),
-                        image: e.s('videoId').isNotEmpty ? youtubeThumb(e) : (e.opt('thumbnail') ?? show?.opt('cover')),
-                        shape: e.s('videoId').isNotEmpty ? CoverShape.wide : CoverShape.square,
+                        image: hasVideo(e) ? youtubeThumb(e) ?? show?.opt('cover') : (e.opt('thumbnail') ?? show?.opt('cover')),
+                        shape: hasVideo(e) ? CoverShape.wide : CoverShape.square,
                         meta: shortDate(e.d('date') ?? e.d('createdAt')),
                         onTap: () => pushReplace(context, PodcastPlayScreen(id: e.id)),
                       ),

@@ -4,16 +4,18 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/firestore_rest.dart';
 import '../data/models.dart';
+import '../data/video_file.dart';
 
 enum DownloadState { none, queued, running, done, failed }
 
 /// What kind of file a download is. Audio and podcast audio play in the
 /// player; eBooks open in the reader.
-enum SavedKind { audio, podcast, ebook }
+enum SavedKind { audio, podcast, ebook, video }
 
 class SavedItem {
   SavedItem({required this.kind, required this.id, required this.title, required this.data, required this.fileName, required this.bytes, required this.savedAt});
@@ -26,7 +28,7 @@ class SavedItem {
   final int bytes;
   final DateTime savedAt;
 
-  bool get isAudio => kind != SavedKind.ebook;
+  bool get isAudio => kind == SavedKind.audio || kind == SavedKind.podcast;
   AudioItem get audio => AudioItem.fromMap(data);
 
   Map<String, dynamic> toJson() => {'kind': kind.name, 'id': id, 'title': title, 'data': data, 'fileName': fileName, 'bytes': bytes, 'savedAt': savedAt.toIso8601String()};
@@ -149,6 +151,23 @@ class Downloads extends ChangeNotifier {
     },
   );
 
+  /// Saves an uploaded video (videos or podcasts) for offline watching.
+  Future<void> downloadVideo(String collection, Map<String, dynamic> item, {String? thumbnail}) => _start(
+    kind: SavedKind.video,
+    id: '${item['id']}',
+    title: '${item['title'] ?? 'Video'}',
+    url: videoFileUrl(collection, '${item['id']}', download: true),
+    ext: 'mp4',
+    data: {
+      'id': '${item['id']}',
+      'title': '${item['title'] ?? ''}',
+      'collection': collection,
+      'thumbnail': thumbnail ?? '',
+      'category': '${item['category'] ?? ''}',
+      'series': '${item[collection == 'podcasts' ? 'show' : 'playlist'] ?? ''}',
+    },
+  );
+
   Future<void> _start({required SavedKind kind, required String id, required String title, required String url, required String ext, required Map<String, dynamic> data}) async {
     final k = key(kind, id);
     if (url.isEmpty || _saved.containsKey(k) || _progress.containsKey(k)) return;
@@ -249,8 +268,9 @@ class Downloads extends ChangeNotifier {
         SavedKind.audio => 'audios',
         SavedKind.podcast => 'podcasts',
         SavedKind.ebook => 'ebooks',
+        SavedKind.video => '${data['collection'] ?? 'videos'}',
       };
-      if (kind != SavedKind.podcast) _api.increment(col, '${data['id']}', 'downloads');
+      if (kind == SavedKind.audio || kind == SavedKind.ebook) _api.increment(col, '${data['id']}', 'downloads');
     } catch (_) {
       _failed.add(k);
     }

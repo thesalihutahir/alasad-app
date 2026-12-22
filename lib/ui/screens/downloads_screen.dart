@@ -11,6 +11,8 @@ import '../theme.dart';
 import '../widgets/smart_text.dart';
 import 'audio_play_screen.dart';
 import 'ebooks_screen.dart';
+import 'podcast_play_screen.dart';
+import 'video_screen.dart';
 
 /// Downloads tab: everything saved on the phone, grouped by type or as one
 /// filtered list. Works with no internet.
@@ -27,14 +29,19 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   SavedKind? _filter;
   _Sort _sort = _Sort.newest;
 
-  static const _kindLabel = {SavedKind.audio: 'Audios', SavedKind.podcast: 'Podcasts', SavedKind.ebook: 'eBooks'};
-  static const _kindIcon = {SavedKind.audio: Icons.headphones_outlined, SavedKind.podcast: Icons.mic_none_rounded, SavedKind.ebook: Icons.menu_book_outlined};
-  static const _kindColor = {SavedKind.audio: Brand.gold, SavedKind.podcast: Color(0xFFE0A24F), SavedKind.ebook: Brand.beige};
+  static const _kindLabel = {SavedKind.audio: 'Audios', SavedKind.podcast: 'Podcasts', SavedKind.ebook: 'eBooks', SavedKind.video: 'Videos'};
+  static const _kindIcon = {SavedKind.audio: Icons.headphones_outlined, SavedKind.podcast: Icons.mic_none_rounded, SavedKind.ebook: Icons.menu_book_outlined, SavedKind.video: Icons.smart_display_outlined};
+  static const _kindColor = {SavedKind.audio: Brand.gold, SavedKind.podcast: Color(0xFFE0A24F), SavedKind.ebook: Brand.beige, SavedKind.video: Brand.brown};
 
   void _open(SavedItem s, List<SavedItem> all) {
     final downloads = AppScope.of(context).downloads;
     if (s.kind == SavedKind.ebook) {
       pushFull(context, ReaderScreen(title: s.title, path: downloads.localPath(Downloads.key(s.kind, s.id)), url: '${s.data['fileUrl'] ?? ''}', bookId: s.id));
+      return;
+    }
+    if (s.kind == SavedKind.video) {
+      final col = '${s.data['collection'] ?? 'videos'}';
+      push(context, col == 'podcasts' ? PodcastPlayScreen(id: s.id) : VideoScreen(id: s.id));
       return;
     }
     final queue = [
@@ -408,15 +415,18 @@ class _SavedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppScope.of(context).player;
     final isBook = item.kind == SavedKind.ebook;
-    final AudioItem? audio = isBook ? null : item.audio;
+    final isVideo = item.kind == SavedKind.video;
+    final AudioItem? audio = item.isAudio ? item.audio : null;
     final kind = switch (item.kind) {
       SavedKind.audio => 'AUDIO',
       SavedKind.podcast => 'PODCAST',
       SavedKind.ebook => 'EBOOK · PDF',
+      SavedKind.video => 'VIDEO',
     };
     final sub = [
       if (!showKind && audio != null && audio.series.isNotEmpty) audio.series,
       if (isBook && '${item.data['author'] ?? ''}'.isNotEmpty) '${item.data['author']}',
+      if (isVideo && !showKind && '${item.data['series'] ?? ''}'.isNotEmpty) '${item.data['series']}',
       formatBytes(item.bytes),
       if (showKind) shortDate(item.savedAt),
     ].join(' · ');
@@ -429,7 +439,12 @@ class _SavedRow extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: SizedBox(width: isBook ? 36 : 48, height: 48, child: Img(isBook ? '${item.data['coverUrl'] ?? ''}' : audio!.coverUrl)),
+              child: Stack(
+                children: [
+                  SizedBox(width: isBook ? 36 : (isVideo ? 72 : 48), height: 48, child: Img(isBook ? '${item.data['coverUrl'] ?? ''}' : isVideo ? '${item.data['thumbnail'] ?? ''}' : audio!.coverUrl)),
+                  if (isVideo) const Positioned.fill(child: Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 22))),
+                ],
+              ),
             ),
             SizedBox(width: isBook ? 24 : 12),
             Expanded(
