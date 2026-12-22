@@ -36,6 +36,13 @@ done
 adb logcat -d > media-check/video-slim-logcat.txt 2>&1
 echo "$vline foregroundService=$service"
 echo "$vline foregroundService=$service" > media-check/video-slim-result.txt
+# Admin alerts: report whether the Admin app gets a push token (informational).
+for i in $(seq 1 18); do
+  pline=$(adb logcat -d 2>/dev/null | grep -m1 "ADMIN_PUSH_RESULT" || true)
+  [ -n "$pline" ] && break
+  sleep 5
+done
+echo "${pline:-ADMIN_PUSH_RESULT none}" | tee media-check/admin-push-result.txt
 case "$vline" in
   *"ok=true"*) [ "$service" = "yes" ] && echo "video slimmer works" || { echo "::error::Video slimmer ran but its foreground service was not seen"; exit 1; } ;;
   *) echo "::error::Admin video slimmer check failed: ${vline:-no result}"; grep -iE "VideoSlimmer|Transformer|ExportException|MediaCodec|flutter|exception" media-check/video-slim-logcat.txt | tail -60; exit 1 ;;

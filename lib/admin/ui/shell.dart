@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/shell.dart' show NavBar, NavTab;
 import '../../ui/theme.dart';
 import '../../update/update_check.dart';
+import '../admin_push.dart';
 import 'content_screen.dart';
 import 'home_screen.dart';
 import 'inbox_screen.dart';
+import 'kit.dart' show pushFull;
 import 'more_screen.dart';
 import 'scope.dart';
 
@@ -35,6 +37,7 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => AdminScope.read(context).attention().catchError((_) => <String, int>{}));
     // Every release is required: check on launch and whenever the app comes back.
     WidgetsBinding.instance.addObserver(this);
+    AdminPush.instance.attach(_openAlert);
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) checkForUpdate(context, app: 'admin', force: true);
     });
@@ -61,6 +64,32 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     _keys[1].currentState?.popUntil((r) => r.isFirst);
     setState(() => index = 1);
     WidgetsBinding.instance.addPostFrameCallback((_) => _content.currentState?.show(collection, create: create));
+  }
+
+  /// A tapped phone alert: open what it is about.
+  Future<void> _openAlert(String kind, String id) async {
+    if (!mounted) return;
+    final data = AdminScope.read(context);
+    if (kind == 'donation') {
+      await pushFull(context, AdminScope(data: data, child: const DonationsScreen()));
+      return;
+    }
+    final collection = switch (kind) {
+      'message' => 'contact_messages',
+      'partner' => 'partners',
+      'volunteer' => 'volunteers',
+      'comment' => 'comments',
+      _ => '',
+    };
+    final tab = inboxKinds.indexWhere((k) => k.collection == collection);
+    if (tab < 0) return;
+    openInbox(tab);
+    if (collection == 'comments' || id.isEmpty) return;
+    try {
+      final doc = await data.doc('$collection/$id');
+      if (doc == null || !mounted) return;
+      await showInboxItem(context, inboxKinds[tab], {...doc, 'id': id});
+    } catch (_) {}
   }
 
   void openInbox(int tab) {

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config.dart';
 import '../data/firestore_rest.dart';
+import 'admin_push.dart';
 import 'alerts.dart';
 import 'api.dart';
 import 'auth.dart';
@@ -63,6 +64,7 @@ class AdminData extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await AdminPush.instance.unregister();
     try {
       await api.session('logout');
     } catch (_) {}

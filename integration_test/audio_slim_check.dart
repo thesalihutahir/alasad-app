@@ -8,6 +8,10 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:alasad_app/admin/admin_push.dart';
+import 'package:alasad_app/config.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
@@ -64,6 +68,7 @@ Future<void> main() async {
     print('AUDIO_SLIM_RESULT ok=false error=$e');
   }
   await _videoCheck();
+  await _pushCheck();
 }
 
 Future<void> _videoCheck() async {
@@ -120,5 +125,28 @@ Future<void> _videoCheck() async {
   } catch (e) {
     // ignore: avoid_print
     print('VIDEO_SLIM_RESULT ok=false error=$e');
+  }
+}
+
+/// Admin alerts: can this app (package org.alasadfoundation.app.admin) get a
+/// Firebase Cloud Messaging token with the app id it is built with?
+Future<void> _pushCheck() async {
+  const adminId = String.fromEnvironment('FIREBASE_ADMIN_ANDROID_APP_ID');
+  if (!AdminPush.configured) {
+    // ignore: avoid_print
+    print('ADMIN_PUSH_RESULT ok=skipped reason=not_configured');
+    return;
+  }
+  try {
+    await Firebase.initializeApp(
+      options: FirebaseOptions(apiKey: AppConfig.androidApiKey, appId: adminId.isNotEmpty ? adminId : AppConfig.androidAppId, messagingSenderId: AppConfig.senderId, projectId: AppConfig.projectId),
+    );
+    // ignore: deprecated_member_use
+    final token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 60));
+    // ignore: avoid_print
+    print('ADMIN_PUSH_RESULT ok=${(token ?? '').length > 20} ownAppId=${adminId.isNotEmpty} tokenLength=${token?.length ?? 0}');
+  } catch (e) {
+    // ignore: avoid_print
+    print('ADMIN_PUSH_RESULT ok=false ownAppId=${adminId.isNotEmpty} error=$e');
   }
 }

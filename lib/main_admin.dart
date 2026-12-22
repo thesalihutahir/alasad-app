@@ -1,6 +1,7 @@
 import 'package:background_downloader/background_downloader.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'admin/admin_push.dart';
 import 'admin/auth.dart';
 import 'admin/data.dart';
 import 'admin/ui/kit.dart';
@@ -117,6 +118,8 @@ class _RootState extends State<_Root> {
       await data.startSession(fresh: fresh);
       if (!mounted) return;
       setState(() => _stage = _Stage.ready);
+      // Phone alerts for new messages, comments... (never blocks the app).
+      AdminPush.instance.register(data.api);
       if (fresh) _offerBiometric();
     } catch (e) {
       if (!mounted) return;
