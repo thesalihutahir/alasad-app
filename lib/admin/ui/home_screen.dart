@@ -102,18 +102,6 @@ class _HomeScreenState extends State<HomeScreen> {
       leading: Expanded(
         child: Row(
           children: [
-            Container(
-              width: 46,
-              height: 46,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.06), blurRadius: 10)],
-              ),
-              child: Image.asset('assets/images/mark.png'),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -145,7 +133,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      actions: [RoundButton(icon: Icons.notifications_none_rounded, tooltip: 'App notifications', onTap: () => push(context, const NotifyScreen()))],
+      actions: [
+        RoundButton(icon: Icons.notifications_none_rounded, tooltip: 'App notifications', onTap: () => push(context, const NotifyScreen())),
+        const SizedBox(width: 10),
+        // The logo is Arabic, so it always sits on the right.
+        Image.asset('assets/images/logo.png', height: 32, semanticLabel: 'Al-Asad Education Foundation'),
+      ],
       children: [
         // ---- this month ----
         Container(
