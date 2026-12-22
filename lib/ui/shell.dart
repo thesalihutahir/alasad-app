@@ -9,6 +9,7 @@ import 'screens/media_screen.dart';
 import 'screens/more_screen.dart';
 import 'theme.dart';
 import 'widgets/mini_player.dart';
+import '../update/update_check.dart';
 
 /// Space the floating nav bar (and mini player) take at the bottom of a page.
 const double navInset = 176;
@@ -50,6 +51,10 @@ class AppShellState extends State<AppShell> {
     Push.instance.attach((path) {
       final ctx = _keys[index].currentContext;
       if (ctx != null) go(ctx, path);
+    });
+    // Offer a newer version, once the Home screen has settled.
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted) checkForUpdate(context, app: 'public');
     });
   }
 

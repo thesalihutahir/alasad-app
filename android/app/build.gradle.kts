@@ -31,11 +31,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // One fixed release key, so every new build can install over the last one
+    // (needed for in-app updates). CI writes it from repo secrets; without them
+    // the build falls back to the debug key, which changes on every CI run.
+    val keystoreFile = rootProject.file("release.jks")
+    val hasReleaseKey = keystoreFile.exists() && System.getenv("ANDROID_KEYSTORE_PASSWORD") != null
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }
