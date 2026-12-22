@@ -40,6 +40,7 @@ class _LiveScreenState extends State<LiveScreen> {
   final _title = TextEditingController();
   final _name = TextEditingController();
   final _topic = TextEditingController();
+  final _videoUrl = TextEditingController();
   String _lang = 'en';
   bool _showLower = true;
   bool _showLogo = true;
@@ -95,7 +96,7 @@ class _LiveScreenState extends State<LiveScreen> {
     _engine.keepScreenOn(false);
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    for (final c in [_title, _name, _topic]) {
+    for (final c in [_title, _name, _topic, _videoUrl]) {
       c.dispose();
     }
     super.dispose();
@@ -297,6 +298,12 @@ class _LiveScreenState extends State<LiveScreen> {
       try {
         final st = await _svc.state();
         if (st == null || !mounted) return;
+        if (st['state'] == 'idle' && _phase == _Phase.onAir && _conn != 'connecting') {
+          // Another admin ended the live (web admin or another phone): stop sending, keep the recording.
+          await _finish(remote: true);
+          if (mounted) toast(context, 'The live was ended by ${st['updatedByName'] ?? 'another admin'}.');
+          return;
+        }
         final rev = (st['rev'] as num?)?.toInt() ?? 0;
         if (rev == _rev) return;
         _rev = rev;
@@ -341,10 +348,16 @@ class _LiveScreenState extends State<LiveScreen> {
       danger: true,
     );
     if (!ok) return;
+    await _finish();
+  }
+
+  /// Ends the live. [remote]: another admin ended it (web admin or another phone).
+  Future<void> _finish({bool remote = false}) async {
+    if (_phase != _Phase.onAir) return;
     _poll?.cancel();
     _clock?.cancel();
     final r = await _engine.stop();
-    _svc.status('ended', title: _title.text.trim()).catchError((Object _) => false);
+    if (!remote) _svc.status('ended', title: _title.text.trim()).catchError((Object _) => false);
     await _engine.keepScreenOn(false);
     await _engine.close();
     await SystemChrome.setPreferredOrientations(const []);
@@ -795,6 +808,27 @@ class _LiveScreenState extends State<LiveScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _lowerThirdCard(s),
+                if (_serverOk)
+                  FormSection(
+                    title: 'Facebook link (optional)',
+                    note: 'Paste the live\'s Facebook link so people can watch it inside our app.',
+                    children: [
+                      _input(_videoUrl, 'https://www.facebook.com/…/videos/…'),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () async {
+                            final ok = await _svc
+                                .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, portrait: _portrait, videoUrl: _videoUrl.text.trim())
+                                .catchError((Object _) => false);
+                            if (c.mounted) toast(c, ok ? 'Link saved. The app can play the live now.' : 'The link could not be saved.');
+                          },
+                          child: const Text('Save link'),
+                        ),
+                      ),
+                    ],
+                  ),
                 GoldButton(
                   'Show on the live',
                   onTap: () {
