@@ -454,9 +454,9 @@ class _PartnerFormState extends State<_PartnerForm> {
             ],
           ),
           const SizedBox(height: 12),
-          _Input(label: 'Name *', value: '${_p['name'] ?? ''}', onChanged: (v) => _p['name'] = v),
+          _Input(label: 'Name *', max: 100, value: '${_p['name'] ?? ''}', onChanged: (v) => _p['name'] = v),
           _Input(label: 'Website link', value: '${_p['url'] ?? ''}', onChanged: (v) => _p['url'] = v.trim()),
-          _Input(label: 'Short description', value: '${_p['description'] ?? ''}', lines: 2, onChanged: (v) => _p['description'] = v),
+          _Input(label: 'Short description', max: 240, value: '${_p['description'] ?? ''}', lines: 2, onChanged: (v) => _p['description'] = v),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _p['visible'] != false,
@@ -492,6 +492,8 @@ class _PartnerFormState extends State<_PartnerForm> {
                       ? null
                       : () {
                           if ('${_p['name'] ?? ''}'.trim().isEmpty) return toast(context, 'Please enter the partner\'s name.');
+                          final url = '${_p['url'] ?? ''}'.trim();
+                          if (url.isNotEmpty && !RegExp(r'^https?://\S+$', caseSensitive: false).hasMatch(url)) return toast(context, 'The website link must start with https://');
                           Navigator.pop(context, _p);
                         },
                 ),
