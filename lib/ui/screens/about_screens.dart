@@ -86,9 +86,13 @@ class _AboutScreenState extends State<AboutScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            t.tagline,
-                            style: rtl ? const TextStyle(fontFamily: 'Tajawal', fontSize: 26, fontWeight: FontWeight.w800, color: Brand.brownDark) : agencyStyle(30, height: 1.05),
+                            rtl ? 'قصتنا' : (_lang == 'ha' ? 'Labarinmu' : 'Our story'),
+                            style: rtl ? const TextStyle(fontFamily: 'Tajawal', fontSize: 24, fontWeight: FontWeight.w800, color: Brand.brownDark) : agencyStyle(28, height: 1.05),
                           ),
+                          if (_lang != 'en') ...[
+                            const SizedBox(height: 2),
+                            Text(t.tagline, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.gold, fontFamily: rtl ? 'Tajawal' : null)),
+                          ],
                           const SizedBox(height: 12),
                           for (final para in t.paragraphs) ...[
                             Text(para, style: body),
