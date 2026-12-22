@@ -43,6 +43,15 @@ jobs:
 
       - run: flutter pub get
 
+      # A 1080p, 60 fps H.264 clip with stereo sound for the Admin video slimmer check.
+      - name: Make a test video
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p media-check-src
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=60 -f lavfi -i "sine=frequency=440:sample_rate=48000" \
+            -t 20 -ac 2 -c:v libx264 -preset veryfast -b:v 8M -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart media-check-src/src.mp4
+          ls -la media-check-src
+
       # Build first, so the small runner isn't building and emulating at once.
       # Release mode, like the APK people install (code shrinking included).
       - name: Build the media test app

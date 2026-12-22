@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'uploads.dart';
 
 /// Kinds of form fields the editor can show.
-enum F { text, multiline, markdown, select, date, time, toggle, number, image, audio, pdf, youtube, relation, tags, multiSelect }
+enum F { text, multiline, markdown, select, date, time, toggle, number, image, audio, pdf, youtube, video, relation, tags, multiSelect }
 
 class FieldDef {
   const FieldDef(
@@ -115,13 +115,22 @@ String? youTubeId(String url) {
   return id.length == 11 ? id : null;
 }
 
-void _youtube(Map<String, dynamic> data, {bool required = true}) {
+/// Videos and podcast episodes: an uploaded file (videoFile) or a YouTube link, or both.
+/// The uploaded file is what visitors watch; YouTube stays for older items.
+void _videoSource(Map<String, dynamic> data) {
   final url = '${data['url'] ?? ''}'.trim();
-  if (url.isEmpty && !required) return;
+  final file = data['videoFile'];
+  final thumb = '${data['thumbnail'] ?? ''}';
+  if (url.isEmpty) {
+    if (file is! Map) throw 'Upload a video or paste a YouTube link.';
+    data['url'] = '';
+    data['videoId'] = null;
+    return;
+  }
   final id = youTubeId(url);
-  if (id == null) throw 'Paste a valid YouTube link (for example https://youtu.be/...).';
+  if (id == null) throw 'Paste a valid YouTube link (for example https://youtu.be/...), or clear it to use the uploaded video.';
   data['videoId'] = id;
-  data['thumbnail'] = 'https://img.youtube.com/vi/$id/hqdefault.jpg';
+  if (file is! Map || thumb.isEmpty) data['thumbnail'] = 'https://img.youtube.com/vi/$id/hqdefault.jpg';
 }
 
 String slugify(String text) => text.toLowerCase().trim().replaceAll(RegExp(r'\s+'), '-').replaceAll(RegExp(r'[^\w\-]+'), '').replaceAll(RegExp(r'-{2,}'), '-');
@@ -188,9 +197,10 @@ final Map<String, CollectionDef> collections = {
     imageField: 'thumbnail',
     subtitle: (d) => [d['playlist'], _dateOf(d)].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
     onCreate: const {'views': 0},
-    beforeSave: (d, _) => _youtube(d),
+    beforeSave: (d, _) => _videoSource(d),
     fields: const [
-      FieldDef('url', 'YouTube link', type: F.youtube, required: true, hint: 'https://youtu.be/...'),
+      FieldDef('videoFile', 'Video file', type: F.video),
+      FieldDef('url', 'YouTube link (optional with an uploaded video)', type: F.youtube, hint: 'https://youtu.be/...'),
       FieldDef('title', 'Title', required: true),
       FieldDef('category', 'Language', type: F.select, options: languages, initial: 'English', half: true),
       FieldDef('date', 'Date', type: F.date, half: true),
@@ -224,9 +234,10 @@ final Map<String, CollectionDef> collections = {
     imageField: 'thumbnail',
     subtitle: (d) => [d['show'], if ('${d['episodeNumber'] ?? ''}'.isNotEmpty) 'Ep ${d['episodeNumber']}'].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
     onCreate: const {'plays': 0},
-    beforeSave: (d, _) => _youtube(d),
+    beforeSave: (d, _) => _videoSource(d),
     fields: const [
-      FieldDef('url', 'YouTube link', type: F.youtube, required: true, hint: 'https://youtu.be/...'),
+      FieldDef('videoFile', 'Video file', type: F.video),
+      FieldDef('url', 'YouTube link (optional with an uploaded video)', type: F.youtube, hint: 'https://youtu.be/...'),
       FieldDef('title', 'Title', required: true),
       FieldDef('show', 'Show', type: F.relation, relation: 'podcast_shows', hint: 'None'),
       FieldDef('episodeNumber', 'Episode', half: true),

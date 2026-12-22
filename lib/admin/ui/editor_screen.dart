@@ -8,10 +8,12 @@ import '../api.dart';
 import '../data.dart';
 import '../schema.dart';
 import '../uploads.dart';
+import '../video_upload.dart' show VideoUploader;
 import 'content_screen.dart' show titleOf;
 import 'kit.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
+import 'video_field.dart';
 
 /// One form for every content type: the fields come from [CollectionDef].
 /// Files are uploaded first, then the item is saved through the website's
@@ -42,6 +44,9 @@ class _EditorScreenState extends State<EditorScreen> {
   String _status = 'Published';
   DateTime? _publishAt;
   bool _notify = false;
+  bool _videoBusy = false;
+
+  bool get _hasVideo => def.fields.any((f) => f.type == F.video);
 
   static const _textTypes = {F.text, F.multiline, F.markdown, F.number, F.youtube, F.tags};
 
@@ -76,6 +81,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (value is DateTime && f.type == F.date) value = _ymd(value);
         if (f.type == F.tags && value is List) value = value.join(', ');
         if (f.type == F.multiSelect) value = value is List ? value.map((e) => '$e').toList() : <String>[];
+        if (f.type == F.video) value = value is Map ? value.cast<String, dynamic>() : null;
         _v[f.key] = value;
         if (_textTypes.contains(f.type)) _text[f.key] = TextEditingController(text: value == null ? '' : '$value');
         if (f.relationTitleKey.isNotEmpty) _v[f.relationTitleKey] = doc[f.relationTitleKey];
@@ -84,6 +90,7 @@ class _EditorScreenState extends State<EditorScreen> {
       for (final k in ['fileName', 'fileSize', 'fileFormat']) {
         if (doc.containsKey(k)) _v[k] = doc[k];
       }
+      if (_hasVideo) _v['thumbnail'] = '${doc['thumbnail'] ?? ''}';
       if (def.publish) {
         _status = creating ? 'Published' : '${doc['status'] ?? 'Published'}';
         if (!['Published', 'Draft', 'Scheduled'].contains(_status)) _status = 'Published';
@@ -134,6 +141,7 @@ class _EditorScreenState extends State<EditorScreen> {
   String _str(String key) => _text[key]?.text.trim() ?? '${_v[key] ?? ''}';
 
   bool _has(FieldDef f) {
+    if (f.type == F.video) return _v[f.key] is Map;
     if (f.isUpload) return _files.containsKey(f.key) || (_batch[f.key]?.isNotEmpty ?? false) || '${_v[f.key] ?? ''}'.isNotEmpty;
     return _str(f.key).isNotEmpty;
   }
@@ -141,6 +149,10 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _save({bool draft = false}) async {
     final data = AdminScope.read(context);
     FocusScope.of(context).unfocus();
+    if (_videoBusy) {
+      toast(context, 'Please wait until the video has finished uploading.');
+      return;
+    }
     for (final f in def.fields) {
       if (f.required && !_has(f)) {
         toast(context, '${f.label} is required.');
@@ -167,6 +179,10 @@ class _EditorScreenState extends State<EditorScreen> {
       final payload = <String, dynamic>{};
       for (final f in def.fields) {
         if (f.isUpload) continue;
+        if (f.type == F.video) {
+          payload[f.key] = _v[f.key] is Map ? _v[f.key] : null;
+          continue;
+        }
         if (_text.containsKey(f.key)) {
           payload[f.key] = _text[f.key]!.text.trim();
         } else {
@@ -177,6 +193,7 @@ class _EditorScreenState extends State<EditorScreen> {
       for (final k in ['fileName', 'fileSize', 'fileFormat']) {
         if (_v.containsKey(k)) payload[k] = _v[k];
       }
+      if (_hasVideo) payload['thumbnail'] = _v['thumbnail'] ?? '';
       if (def.publish) {
         payload['status'] = status;
         payload['publishAt'] = status == 'Scheduled' ? ts(_publishAt!) : null;
@@ -222,6 +239,7 @@ class _EditorScreenState extends State<EditorScreen> {
         }
       }
       data.invalidate(def.id);
+      if (_hasVideo) await VideoUploader.clearRecord();
       if (!mounted) return;
       toast(context, status == 'Draft' ? 'Draft saved.' : (status == 'Scheduled' ? 'Scheduled.' : (creating ? 'Published.' : 'Changes saved.')));
       Navigator.pop(context, true);
@@ -317,56 +335,67 @@ class _EditorScreenState extends State<EditorScreen> {
     final data = AdminScope.of(context);
     final canWrite = data.can(def.writeCap);
     final title = def.settings ? def.label : (creating ? 'New ${def.label.toLowerCase()}' : 'Edit ${def.label.toLowerCase()}');
-    return Scaffold(
-      backgroundColor: Brand.sand,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-              child: Row(
-                children: [
-                  RoundButton(icon: Icons.close_rounded, tooltip: 'Close', onTap: () => Navigator.pop(context)),
-                  Expanded(
-                    child: Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Brand.brownDark),
-                    ),
-                  ),
-                  if (!creating && !def.settings && canWrite && !_loading && _error == null)
-                    PopupMenuButton<String>(
-                      color: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      icon: const Icon(Icons.more_horiz_rounded, color: Brand.brownDark),
-                      onSelected: (v) {
-                        if (v == 'delete') _delete();
-                        if (v == 'history') pushFull(context, _HistoryScreen(def: def, id: widget.id!)).then((r) => r == true ? _reload() : null);
-                      },
-                      itemBuilder: (_) => [
-                        if (def.publish) const PopupMenuItem(value: 'history', child: Text('Version history')),
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Delete', style: TextStyle(color: Color(0xFFB54A2A))),
-                        ),
-                      ],
-                    )
-                  else if (creating && def.publish && canWrite)
-                    TextButton(
-                      onPressed: _saving ? null : () => _save(draft: true),
-                      child: const Text(
-                        'Save draft',
-                        style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
+    return PopScope(
+      canPop: !_videoBusy,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final leave = await confirm(context, title: 'Stop the video upload?', message: 'The video is still being prepared or uploaded. Leaving stops it.', action: 'Leave', danger: true);
+        if (leave && context.mounted) {
+          setState(() => _videoBusy = false);
+          Navigator.pop(context);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Brand.sand,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: Row(
+                  children: [
+                    RoundButton(icon: Icons.close_rounded, tooltip: 'Close', onTap: () => Navigator.maybePop(context)),
+                    Expanded(
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Brand.brownDark),
                       ),
-                    )
-                  else
-                    const SizedBox(width: 44),
-                ],
+                    ),
+                    if (!creating && !def.settings && canWrite && !_loading && _error == null)
+                      PopupMenuButton<String>(
+                        color: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        icon: const Icon(Icons.more_horiz_rounded, color: Brand.brownDark),
+                        onSelected: (v) {
+                          if (v == 'delete') _delete();
+                          if (v == 'history') pushFull(context, _HistoryScreen(def: def, id: widget.id!)).then((r) => r == true ? _reload() : null);
+                        },
+                        itemBuilder: (_) => [
+                          if (def.publish) const PopupMenuItem(value: 'history', child: Text('Version history')),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Text('Delete', style: TextStyle(color: Color(0xFFB54A2A))),
+                          ),
+                        ],
+                      )
+                    else if (creating && def.publish && canWrite)
+                      TextButton(
+                        onPressed: _saving ? null : () => _save(draft: true),
+                        child: const Text(
+                          'Save draft',
+                          style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 44),
+                  ],
+                ),
               ),
-            ),
-            Expanded(child: _body(canWrite)),
-            if (!_loading && _error == null && canWrite) _bottomBar(),
-          ],
+              Expanded(child: _body(canWrite)),
+              if (!_loading && _error == null && canWrite) _bottomBar(),
+            ],
+          ),
         ),
       ),
     );
@@ -655,6 +684,22 @@ class _EditorScreenState extends State<EditorScreen> {
       case F.audio:
       case F.pdf:
         return _fileField(f, enabled);
+      case F.video:
+        return VideoFileField(
+          value: _v[f.key] is Map ? (_v[f.key] as Map).cast<String, dynamic>() : null,
+          thumbnail: '${_v['thumbnail'] ?? ''}',
+          enabled: enabled && !_saving,
+          onChange: (v) => setState(() => _v[f.key] = v),
+          // A cover chosen by hand always wins; the one taken from the video only fills an empty
+          // or YouTube cover (same rule as the website's Admin).
+          onCover: (url, automatic) => setState(() {
+            final cur = '${_v['thumbnail'] ?? ''}';
+            if (!automatic || cur.isEmpty || RegExp(r'ytimg\.com|img\.youtube\.com').hasMatch(cur)) _v['thumbnail'] = url;
+          }),
+          onBusy: (b) {
+            if (mounted && b != _videoBusy) setState(() => _videoBusy = b);
+          },
+        );
     }
   }
 

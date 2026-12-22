@@ -17,7 +17,9 @@ public class AdminActivity extends AudioServiceFragmentActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         // Register the audio slimmer on the shared engine before Dart can call it.
-        AudioSlimmer.register(AudioServicePlugin.getFlutterEngine(this).getDartExecutor().getBinaryMessenger());
+        final io.flutter.plugin.common.BinaryMessenger messenger = AudioServicePlugin.getFlutterEngine(this).getDartExecutor().getBinaryMessenger();
+        AudioSlimmer.register(messenger);
+        VideoSlimmer.register(messenger, this);
         super.onCreate(savedInstanceState);
     }
 }

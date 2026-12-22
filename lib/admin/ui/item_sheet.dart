@@ -11,6 +11,7 @@ import '../../config.dart';
 import '../../ui/theme.dart';
 import '../data.dart';
 import '../schema.dart';
+import '../video_upload.dart' show fmtDuration, fmtSize;
 import 'content_screen.dart' show titleOf;
 import 'editor_screen.dart';
 import 'kit.dart';
@@ -74,6 +75,20 @@ class _ItemSheet extends StatelessWidget {
           facts.add((f.label, v is List ? v.join(', ') : '$v'));
         case F.youtube:
           facts.add((f.label, 'YouTube · ${item['videoId'] ?? v}'));
+        case F.video:
+          if (v is Map) {
+            final w = (v['width'] as num?)?.toInt() ?? 0;
+            final h = (v['height'] as num?)?.toInt() ?? 0;
+            facts.add((
+              f.label,
+              [
+                'Uploaded',
+                if ((v['duration'] as num? ?? 0) > 0) fmtDuration(v['duration'] as num),
+                if ((v['size'] as num? ?? 0) > 0) fmtSize(v['size'] as num),
+                if (w > 0 && h > 0) '${w < h ? w : h}p',
+              ].join(' · '),
+            ));
+          }
         default:
           facts.add((f.label, '$v'));
       }

@@ -81,4 +81,12 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Admin app: fingerprint prompt needs an AppCompat theme on older Android versions.
     add("adminImplementation", "androidx.appcompat:appcompat:1.7.1")
+    // Admin app: makes videos smaller on the phone before upload (hardware H.264 encoder).
+    add("adminImplementation", "androidx.media3:media3-transformer:1.11.2")
+    add("adminImplementation", "androidx.media3:media3-effect:1.11.2")
+    add("adminImplementation", "androidx.media3:media3-common:1.11.2")
+    // Keep every Media3 part on one version (just_audio brings an older ExoPlayer; the Admin app never plays audio).
+    for (m in listOf("exoplayer", "exoplayer-dash", "exoplayer-hls", "exoplayer-smoothstreaming")) {
+        add("adminImplementation", "androidx.media3:media3-$m:1.11.2")
+    }
 }

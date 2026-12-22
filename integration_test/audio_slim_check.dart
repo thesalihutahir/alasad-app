@@ -1,6 +1,9 @@
 // Runs the Admin app's audio slimmer (alasad/audio, Android MediaCodec) on an
 // emulator: a 30 s stereo 48 kHz tone must come out as mono AAC .m4a of the same
 // length at about 64 kbps. CI reads the AUDIO_SLIM_RESULT line from logcat.
+// Then the video slimmer (alasad/video, Media3 Transformer): CI pushes a 1080p
+// 60 fps H.264 clip with stereo sound; it must come out as 480p H.264 with mono
+// AAC, about 664 kbps, with a cover picture (VIDEO_SLIM_RESULT line).
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -59,5 +62,63 @@ Future<void> main() async {
   } catch (e) {
     // ignore: avoid_print
     print('AUDIO_SLIM_RESULT ok=false error=$e');
+  }
+  await _videoCheck();
+}
+
+Future<void> _videoCheck() async {
+  const ch = MethodChannel('alasad/video');
+  try {
+    final ext = await getExternalStorageDirectory();
+    final src = File('${ext!.path}/src.mp4');
+    for (var i = 0; i < 60 && !src.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (!src.existsSync()) throw 'no source video at ${src.path}';
+    final dir = await getTemporaryDirectory();
+    final out = File('${dir.path}/slim.mp4');
+    final before = await ch.invokeMapMethod<String, dynamic>('probe', {'path': src.path});
+    await ch.invokeMethod('keepAlive', {'title': 'Making the video smaller', 'text': 'check', 'progress': 0});
+    var last = 0.0;
+    ch.setMethodCallHandler((call) async {
+      if (call.method == 'progress') last = (call.arguments as num).toDouble();
+    });
+    final sw = Stopwatch()..start();
+    await ch.invokeMethod('slim', {'path': src.path, 'out': out.path, 'side': 480, 'bitrate': 600000, 'audioBitrate': 64000});
+    final took = sw.elapsedMilliseconds;
+    // ignore: avoid_print
+    print('VIDEO_SERVICE_WINDOW_DONE');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await ch.invokeMethod('release');
+    final p = await ch.invokeMapMethod<String, dynamic>('probe', {'path': out.path});
+    final cover = File('${dir.path}/cover.jpg');
+    final pic = await ch.invokeMapMethod<String, dynamic>('frame', {'path': out.path, 'out': cover.path, 'atMs': 2000, 'maxSide': 1280});
+    final free = await ch.invokeMethod<num>('freeSpace', {'path': dir.path});
+    final bytes = await out.length();
+    final ms = (p?['durationMs'] as num?)?.toInt() ?? 0;
+    final srcMs = (before?['durationMs'] as num?)?.toInt() ?? 0;
+    final w = (p?['width'] as num?)?.toInt() ?? 0;
+    final h = (p?['height'] as num?)?.toInt() ?? 0;
+    final kbps = ms > 0 ? (bytes * 8 / ms).round() : 0;
+    final ok =
+        (ms - srcMs).abs() < 1000 &&
+        (w < h ? w : h) == 480 &&
+        p?['videoMime'] == 'video/avc' &&
+        p?['audioMime'] == 'audio/mp4a-latm' &&
+        p?['audioChannels'] == 1 &&
+        kbps > 300 &&
+        kbps < 1100 &&
+        cover.existsSync() &&
+        cover.lengthSync() > 1000 &&
+        (free ?? 0) > 0;
+    // ignore: avoid_print
+    print(
+      'VIDEO_SLIM_RESULT ok=$ok src=${before?['width']}x${before?['height']}@${before?['frameRate']} ${src.lengthSync()}B '
+      'out=${w}x$h ${p?['videoMime']} ${p?['audioMime']} ch=${p?['audioChannels']} rate=${p?['audioRate']} fps=${p?['frameRate']} '
+      'durationMs=$ms/$srcMs bytes=$bytes kbps=$kbps cover=${pic?['width']}x${pic?['height']} ${cover.existsSync() ? cover.lengthSync() : 0}B lastProgress=$last took=${took}ms',
+    );
+  } catch (e) {
+    // ignore: avoid_print
+    print('VIDEO_SLIM_RESULT ok=false error=$e');
   }
 }
