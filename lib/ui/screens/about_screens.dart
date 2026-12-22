@@ -106,15 +106,31 @@ class _AboutScreenState extends State<AboutScreen> {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          _FactChip(Icons.location_on_outlined, about.location),
-                          _FactChip(Icons.history_rounded, 'Since the ${about.established}'),
-                          _FactChip(Icons.verified_outlined, about.registration),
-                        ],
-                      ),
+                      child: Builder(builder: (context) {
+                        final f = about.factsFor(_lang, c.doc('general_settings/about'));
+                        return SizedBox(width: double.infinity, child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                          children: switch (_lang) {
+                            'ar' => [
+                              _FactChip(Icons.history_rounded, f.established, label: 'التأسيس', rtl: true),
+                              _FactChip(Icons.location_on_outlined, f.location, label: 'المقر', rtl: true),
+                              _FactChip(Icons.verified_outlined, about.registration, label: 'التسجيل', rtl: true, ltrValue: true),
+                            ],
+                            'ha' => [
+                              _FactChip(Icons.history_rounded, f.established, label: 'An kafa'),
+                              _FactChip(Icons.location_on_outlined, f.location, label: 'Muna'),
+                              _FactChip(Icons.verified_outlined, about.registration, label: 'Rajista'),
+                            ],
+                            _ => [
+                              _FactChip(Icons.location_on_outlined, f.location),
+                              _FactChip(Icons.history_rounded, 'Since the ${f.established}'),
+                              _FactChip(Icons.verified_outlined, about.registration),
+                            ],
+                          },
+                        ));
+                      }),
                     ),
                     const SizedBox(height: 22),
                     Padding(
@@ -379,24 +395,39 @@ class _LangTabs extends StatelessWidget {
 }
 
 class _FactChip extends StatelessWidget {
-  const _FactChip(this.icon, this.label);
+  const _FactChip(this.icon, this.value, {this.label, this.rtl = false, this.ltrValue = false});
   final IconData icon;
-  final String label;
+  final String value;
+  final String? label;
+  final bool rtl;
+  final bool ltrValue;
   @override
-  Widget build(BuildContext context) => Container(
-    height: 32,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      textDirection: TextDirection.ltr,
-      children: [
-        Icon(icon, size: 14, color: Brand.gold),
-        const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final font = rtl ? 'Tajawal' : null;
+    final size = rtl ? 13.0 : 11.5;
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+        children: [
+          Icon(icon, size: 14, color: Brand.gold),
+          const SizedBox(width: 6),
+          if (label != null) ...[
+            Text(label!, style: TextStyle(fontSize: size, fontFamily: font, color: Brand.muted)),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            value,
+            textDirection: ltrValue || !rtl ? TextDirection.ltr : TextDirection.rtl,
+            style: TextStyle(fontSize: ltrValue ? 11.5 : size, fontWeight: FontWeight.w700, fontFamily: ltrValue ? null : font, color: Brand.brownDark),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _PillarCard extends StatelessWidget {
