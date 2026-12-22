@@ -128,11 +128,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _engine.stop();
       _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     }
-    _engine.foreground(false);
-    _engine.close();
-    _engine.keepScreenOn(false);
-    _engine.orientation('free');
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // After the live everything was already let go (see _finish); doing it again here would
+    // close the camera of a new live opened with "Go live again".
+    if (_phase != _Phase.ended) {
+      _engine.foreground(false);
+      _engine.close();
+      _engine.keepScreenOn(false);
+      _engine.orientation('free');
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     for (final c in [_title, _name, _topic, _videoUrl]) {
       c.dispose();
     }
@@ -553,6 +557,26 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Back to the camera for another live. A recording still here goes to the Gallery first, so nothing is lost.
+  Future<void> _again() async {
+    final path = _path;
+    if (path != null && File(path).existsSync()) {
+      setState(() => _moving = true);
+      try {
+        final where = await _engine.toGallery(path, _title.text.trim().isEmpty ? 'Al-Asad Live' : _title.text.trim());
+        if (mounted) toast(context, 'The recording is saved in $where');
+      } catch (e) {
+        if (mounted) {
+          setState(() => _moving = false);
+          toast(context, 'Could not move the recording to the Gallery: $e');
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LiveScreen()));
+  }
+
   Future<void> _deleteRecording() async {
     final ok = await confirm(context, title: 'Delete the recording from this phone?', message: 'Do this only if it is saved on the website.', action: 'Delete', danger: true);
     if (!ok || _path == null) return;
@@ -745,9 +769,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// The camera screen, before and during the live.
+  /// The camera screen, before and during the live. The picture keeps the live's shape (16:9 or 9:16);
+  /// the controls sit in the space the picture leaves free, so they cover as little of it as possible.
   Widget _stage() {
-    final s = _s;
     final onAir = _phase == _Phase.onAir || _phase == _Phase.ending;
     return Scaffold(
       backgroundColor: Colors.black,
@@ -756,63 +780,510 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         builder: (context, o) {
           _orientationChanged(o);
           final land = o == Orientation.landscape;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // The picture fills the screen, as viewers will see it.
-              if (_texture != null)
-                Center(
-                  child: AspectRatio(
-                    aspectRatio: _portrait ? 9 / 16 : 16 / 9,
-                    child: Texture(textureId: _texture!),
-                  ),
-                )
-              else
-                const Center(child: CircularProgressIndicator(color: Brand.gold)),
-              // Top and bottom shading so the controls read on any picture.
-              const Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: 110,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x99000000), Color(0x00000000)]),
-                  ),
-                ),
-              ),
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 150,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0x99000000), Color(0x00000000)]),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                  child: Stack(
-                    children: [
-                      Align(alignment: Alignment.topCenter, child: onAir ? _liveTopBar() : _readyTopBar(s)),
-                      Align(
-                        alignment: land ? Alignment.centerRight : Alignment(1, 0.1),
-                        child: _rail(onAir, compact: land),
+          return LayoutBuilder(
+            builder: (context, box) {
+              final pad = MediaQuery.paddingOf(context);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_texture != null)
+                    Center(
+                      child: AspectRatio(
+                        aspectRatio: _portrait ? 9 / 16 : 16 / 9,
+                        child: Texture(textureId: _texture!),
                       ),
-                      Align(alignment: Alignment.bottomCenter, child: onAir ? _liveBottom(land) : _readyBottom(s, land)),
-                      if (_error != null || _needsPermission) Center(child: _problem()),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                    )
+                  else
+                    const Center(child: CircularProgressIndicator(color: Brand.gold)),
+                  if (land) ..._landscape(box, pad, onAir) else ..._portraitLayout(box, pad, onAir),
+                  if (_error != null || _needsPermission) Center(child: _problem()),
+                ],
+              );
+            },
           );
         },
       ),
     );
+  }
+
+  /// Landscape: a column of controls on each side of the picture. Go live (then End) sits in the middle of the right side.
+  List<Widget> _landscape(BoxConstraints box, EdgeInsets pad, bool onAir) {
+    final picW = box.maxHeight * 16 / 9;
+    final side = ((box.maxWidth - picW) / 2).clamp(0.0, double.infinity);
+    final leftW = (side > pad.left + 72 ? side : pad.left + 76).toDouble();
+    final rightW = (side > pad.right + 72 ? side : pad.right + 76).toDouble();
+    final overPicture = side < 72;
+    Widget col({required double width, required EdgeInsets inset, required List<Widget> children}) => Container(
+      width: width,
+      padding: inset,
+      decoration: overPicture ? const BoxDecoration(color: Color(0x73000000)) : null,
+      child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: children),
+    );
+    final s = _s;
+    return [
+      Positioned(
+        left: 0,
+        top: 0,
+        bottom: 0,
+        child: col(
+          width: leftW,
+          inset: EdgeInsets.fromLTRB(pad.left, 12, 0, 12),
+          children: [
+            if (onAir) _statsColumn() else _circle(Icons.close_rounded, () => Navigator.maybePop(context), tip: 'Close', color: _soft, size: 42),
+            Column(mainAxisSize: MainAxisSize.min, children: [_flipTool(), const SizedBox(height: 12), _micTool()]),
+            if (!onAir && s != null && s.canManage) _circle(Icons.settings_outlined, _openSettings, tip: 'Live settings', color: _soft, size: 42) else const SizedBox(height: 42),
+          ],
+        ),
+      ),
+      Positioned(
+        right: 0,
+        top: 0,
+        bottom: 0,
+        child: col(
+          width: rightW,
+          inset: EdgeInsets.fromLTRB(0, 12, pad.right, 12),
+          children: [
+            _tool(Icons.layers_outlined, 'Studio', _studio),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onAir) ...[_liveBadge(small: true), const SizedBox(height: 8)] else ...[_modeSwitch(vertical: true), const SizedBox(height: 10)],
+                _bigButton(onAir),
+              ],
+            ),
+            _lowerTool(),
+          ],
+        ),
+      ),
+      // Inside the picture: the state at the top, the title and any problem at the bottom.
+      Positioned(
+        left: leftW,
+        right: rightW,
+        top: 10,
+        child: Center(child: onAir ? _audienceLine() : _readyChip()),
+      ),
+      Positioned(
+        left: leftW + 8,
+        right: rightW + 8,
+        bottom: 10,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [..._banners(), _titlePill(onAir)]),
+      ),
+    ];
+  }
+
+  /// Portrait: the state at the top, one row of buttons at the bottom with Go live (then End) in the centre.
+  List<Widget> _portraitLayout(BoxConstraints box, EdgeInsets pad, bool onAir) {
+    final s = _s;
+    return [
+      const Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 300,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xB3000000), Color(0x00000000)]),
+          ),
+        ),
+      ),
+      const Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: 120,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x80000000), Color(0x00000000)]),
+          ),
+        ),
+      ),
+      Positioned(
+        left: 14,
+        right: 14,
+        top: pad.top + 10,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onAir)
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(alignment: Alignment.centerLeft, child: _statsRow()),
+                  ),
+                  _liveBadge(),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  _circle(Icons.close_rounded, () => Navigator.maybePop(context), tip: 'Close', size: 42),
+                  Expanded(child: Center(child: _readyChip())),
+                  if (s != null && s.canManage) _circle(Icons.settings_outlined, _openSettings, tip: 'Live settings', size: 42) else const SizedBox(width: 42),
+                ],
+              ),
+            if (onAir) ...[const SizedBox(height: 8), _audienceLine()],
+          ],
+        ),
+      ),
+      Positioned(
+        left: 12,
+        right: 12,
+        bottom: pad.bottom + 14,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ..._banners(),
+            _titlePill(onAir),
+            if (!onAir) ...[const SizedBox(height: 12), _modeSwitch()],
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [_flipTool(), _micTool(), _bigButton(onAir), _tool(Icons.layers_outlined, 'Studio', _studio), _lowerTool()],
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  static const _soft = Color(0x26FFFFFF);
+
+  Future<void> _openSettings() async {
+    final s = _s;
+    if (s == null) return;
+    await pushFull(context, LiveSettingsScreen(service: _svc, settings: s));
+    if (mounted) setState(() {});
+    _overlayChanged(now: true);
+  }
+
+  Widget _tool(IconData icon, String label, VoidCallback? onTap, {bool on = false, Color? color}) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _circle(icon, onTap, tip: label, color: color ?? (on ? Brand.gold : _scrim), size: 44),
+      const SizedBox(height: 4),
+      Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 4)]),
+      ),
+    ],
+  );
+
+  Widget _flipTool() => _tool(Icons.flip_camera_android_rounded, 'Flip', _texture == null ? null : _engine.flip);
+
+  Widget _micTool() => _tool(_muted ? Icons.mic_off_rounded : Icons.mic_none_rounded, _muted ? 'Mic off' : 'Mic', () {
+    setState(() => _muted = !_muted);
+    _engine.mute(_muted);
+  }, color: _muted ? _red : null);
+
+  Widget _lowerTool() => _tool(Icons.subtitles_outlined, 'Lower third', () {
+    setState(() => _showLower = !_showLower);
+    _localChange();
+  }, on: _showLower);
+
+  /// The one big button: Go live (red, or amber for a private test) before; End (a stop square) during the live.
+  Widget _bigButton(bool onAir) {
+    final s = _s;
+    final ready = s?.ready ?? false;
+    final canStart = ready && !_starting && _texture != null && _error == null;
+    final label = onAir ? (_phase == _Phase.ending ? 'Ending…' : 'End') : (!ready ? 'No stream key' : (_test ? 'Start test' : 'Go live'));
+    final Widget inner = onAir
+        ? Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(color: _red, borderRadius: BorderRadius.circular(6)),
+          )
+        : Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: (_test ? _amber : _red).withValues(alpha: canStart ? 1 : 0.45),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: _starting ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : null,
+          );
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onAir
+            ? (_phase == _Phase.onAir ? _end : null)
+            : (canStart ? _goLive : (!ready && s != null ? () => toast(context, s.canManage ? 'Add the stream key in Live settings first.' : 'A Super Admin must add the stream key first.') : null)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 70,
+              height: 70,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.92), width: 3),
+              ),
+              alignment: Alignment.center,
+              child: inner,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 4)]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Public or private test, chosen before the live. Fixed once live.
+  Widget _modeSwitch({bool vertical = false}) {
+    Widget seg(String label, IconData? icon, bool test) {
+      final on = _test == test;
+      return GestureDetector(
+        onTap: () async {
+          setState(() => _test = test);
+          (await SharedPreferences.getInstance()).setBool('live_test', test);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: vertical ? const EdgeInsets.symmetric(horizontal: 8, vertical: 5) : const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: on ? (test ? _amber : Colors.white) : Colors.transparent, borderRadius: BorderRadius.circular(30)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 15, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70), const SizedBox(width: 6)],
+              Text(
+                label,
+                style: TextStyle(fontSize: vertical ? 10.5 : 13, fontWeight: FontWeight.w800, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (vertical) {
+      return _glass(
+        padding: const EdgeInsets.all(3),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [seg('TEST', null, true), seg('PUBLIC', null, false)]),
+      );
+    }
+    return _glass(
+      padding: const EdgeInsets.all(4),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [seg('Public', Icons.public_rounded, false), seg('Private test', Icons.lock_outline_rounded, true)]),
+    );
+  }
+
+  /// Before the live: is Facebook ready, the picture size and the space left.
+  Widget _readyChip() {
+    final ready = _s?.ready ?? false;
+    final text = [
+      ready ? 'Facebook Page · ready' : 'Facebook · no stream key',
+      '${_portrait ? 'Portrait' : 'Landscape'} 720p',
+      if (_record) 'copy ${_recordHeight}p',
+      if (_free >= 0) '${fmtSize(_free)} free',
+    ].join(' · ');
+    return _glass(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: ready ? const Color(0xFF5BD08A) : _red, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// During the live: who can see it. For a private test, tapping it opens the Test check.
+  Widget _audienceLine() => GestureDetector(
+    onTap: _test ? _testCheck : null,
+    child: _glass(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
+          const SizedBox(width: 5),
+          Text(
+            _test
+                ? 'Private test · ${switch (_fbReceiving) {
+                    true => 'Facebook receiving',
+                    false => 'not reaching Facebook yet',
+                    null => 'hidden from everyone',
+                  }}'
+                : 'Public · everyone can see it',
+            style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+          ),
+          if (_test) ...[const SizedBox(width: 4), const Icon(Icons.info_outline_rounded, color: Colors.white70, size: 13)],
+        ],
+      ),
+    ),
+  );
+
+  /// LIVE (red) or TEST (amber) with the time on air.
+  Widget _liveBadge({bool small = false}) {
+    final live = _conn == 'live';
+    final label = switch (_conn) {
+      'live' => fmtClock(_elapsed),
+      'retrying' => 'Reconnecting…',
+      'failed' => 'Stopped',
+      _ => 'Connecting…',
+    };
+    final color = live ? (_test ? _amber : _red) : const Color(0xCC6B5B48);
+    const style = TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 0.4, fontFeatures: [FontFeature.tabularFigures()]);
+    if (small) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
+            child: Text(_test ? 'TEST' : 'LIVE', style: style.copyWith(fontSize: 11)),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: style.copyWith(fontSize: live ? 13 : 10.5),
+          ),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+      child: Text(live ? '${_test ? 'TEST' : 'LIVE'}  $label' : label, style: style.copyWith(fontSize: 13)),
+    );
+  }
+
+  bool get _uploadGood => _throughput.isEmpty || _throughput == 'unknown' || _throughput == 'good' || _throughput == 'excellent';
+  String get _mbps => _bps > 0 ? (_bps / 1000000).toStringAsFixed(1) : '…';
+
+  void _statusDetails() {
+    if (_test) return _testCheck();
+    setState(() => _statusOpen = !_statusOpen);
+  }
+
+  String get _detailText => [
+    _uploadGood ? 'Upload good' : 'Upload weak: the picture is lowered by itself',
+    if (_free >= 0) '${fmtSize((_free - _recordBytes).clamp(0, _free))} left on phone',
+    if (_lastEditor.isNotEmpty) 'Last change: $_lastEditor',
+  ].join('\n');
+
+  /// Landscape: upload speed and recording size, one under the other.
+  Widget _statsColumn() {
+    const t = TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2);
+    return GestureDetector(
+      onTap: _statusDetails,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.network_check_rounded, size: 18, color: _uploadGood ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
+          Text('$_mbps\nMbps', textAlign: TextAlign.center, style: t),
+          if (_path != null) ...[const SizedBox(height: 8), const Icon(Icons.fiber_manual_record, size: 12, color: _red), Text(fmtSize(_recordBytes), textAlign: TextAlign.center, style: t)],
+          if (_statusOpen && !_test) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: 70,
+              child: Text(
+                _detailText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 9.5),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Portrait: upload speed and recording size in one line; tap for details.
+  Widget _statsRow() => GestureDetector(
+    onTap: _statusDetails,
+    child: _glass(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.network_check_rounded, size: 15, color: _uploadGood ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
+              const SizedBox(width: 5),
+              Text(
+                '$_mbps Mbps',
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              if (_path != null) ...[
+                const SizedBox(width: 10),
+                const Icon(Icons.fiber_manual_record, size: 11, color: _red),
+                const SizedBox(width: 3),
+                Text(fmtSize(_recordBytes), style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ],
+            ],
+          ),
+          if (_statusOpen && !_test) ...[const SizedBox(height: 4), Text(_detailText, style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35))],
+        ],
+      ),
+    ),
+  );
+
+  Widget _titlePill(bool onAir) => GestureDetector(
+    onTap: _editTitle,
+    child: _glass(
+      padding: const EdgeInsets.fromLTRB(16, 9, 14, 9),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              _title.text.trim().isEmpty ? 'Add a title' : _title.text.trim(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Colors.white, fontSize: onAir ? 13 : 14.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (!onAir) ...[const SizedBox(width: 8), const Icon(Icons.edit_outlined, color: Colors.white70, size: 16)],
+        ],
+      ),
+    ),
+  );
+
+  /// Problems that need the person: the website refused "we are live", or the connection dropped.
+  List<Widget> _banners() {
+    Widget banner(IconData icon, Color color, String text, {VoidCallback? retry}) => Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      constraints: const BoxConstraints(maxWidth: 460),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: const TextStyle(fontSize: 12.5, color: Brand.brownDark)),
+          ),
+          if (retry != null) TextButton(onPressed: retry, child: const Text('Try again')),
+        ],
+      ),
+    );
+    return [
+      if (_statusProblem != null) banner(Icons.cloud_off_rounded, _red, _statusProblem!, retry: () => _reportLive()),
+      if (_conn == 'failed') banner(Icons.wifi_off_rounded, _red, 'The live stopped. $_reason The phone is still recording.', retry: _retry),
+      if (_conn == 'retrying') banner(Icons.sync_rounded, Brand.gold, 'Reconnecting to Facebook… The phone is still recording.'),
+    ];
   }
 
   Widget _problem() => Container(
@@ -870,172 +1341,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     ),
   );
 
-  Widget _readyTopBar(LiveSettings? s) {
-    final ready = s?.ready ?? false;
-    return Row(
-      children: [
-        _circle(Icons.close_rounded, () => Navigator.maybePop(context), tip: 'Close'),
-        const Spacer(),
-        _glass(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: ready ? const Color(0xFF5BD08A) : _red, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 7),
-              Text(
-                ready ? 'Facebook Page · ready' : 'Facebook · no stream key',
-                style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ),
-        const Spacer(),
-        if (s != null && s.canManage)
-          _circle(Icons.settings_outlined, () async {
-            await pushFull(context, LiveSettingsScreen(service: _svc, settings: s));
-            if (mounted) setState(() {});
-            _overlayChanged(now: true);
-          }, tip: 'Live settings')
-        else
-          const SizedBox(width: 46),
-      ],
-    );
-  }
-
-  /// The side buttons. Landscape leaves little height, so the buttons get smaller and lose their labels there.
-  Widget _rail(bool onAir, {bool compact = false}) {
-    Widget gap() => SizedBox(height: compact ? 8 : 10);
-    Widget labelled(IconData icon, String label, VoidCallback? onTap, {bool on = false, Color? color}) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _circle(icon, onTap, tip: label, color: color ?? (on ? Brand.gold : _scrim), size: compact ? 42 : 46),
-        if (!compact) ...[
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 4)]),
-          ),
-        ],
-      ],
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        labelled(Icons.flip_camera_android_rounded, 'Flip', _texture == null ? null : _engine.flip),
-        gap(),
-        labelled(_muted ? Icons.mic_off_rounded : Icons.mic_none_rounded, _muted ? 'Mic off' : 'Mic', () {
-          setState(() => _muted = !_muted);
-          _engine.mute(_muted);
-        }, color: _muted ? _red : null),
-        gap(),
-        labelled(Icons.subtitles_outlined, 'Lower third', () {
-          setState(() => _showLower = !_showLower);
-          _localChange();
-        }, on: _showLower),
-        gap(),
-        labelled(Icons.branding_watermark_outlined, 'Logo', () {
-          setState(() => _showLogo = !_showLogo);
-          _localChange();
-        }, on: _showLogo),
-        gap(),
-        labelled(Icons.tune_rounded, 'Studio', _studio),
-      ],
-    );
-  }
-
-  Widget _readyBottom(LiveSettings? s, bool land) {
-    final ready = s?.ready ?? false;
-    final hint = [_portrait ? 'Portrait 720p' : 'Landscape 720p', if (_record) 'copy ${_recordHeight}p on phone', if (_free >= 0) '${fmtSize(_free)} free'].join(' · ');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GestureDetector(
-          onTap: _editTitle,
-          child: _glass(
-            padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    _title.text.trim().isEmpty ? 'Add a title' : _title.text.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.edit_outlined, color: Colors.white70, size: 16),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _audience(),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: land ? 260 : double.infinity,
-          height: 56,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: _test ? _amber : _red, disabledBackgroundColor: _test ? const Color(0x66C8891C) : const Color(0x66D7372B), shape: const StadiumBorder()),
-            onPressed: ready && !_starting && _texture != null && _error == null ? _goLive : null,
-            icon: _starting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.circle, size: 13),
-            label: Text(
-              ready ? (_test ? 'Start private test' : 'Go live for everyone') : ((s?.canManage ?? false) ? 'Add the stream key in settings' : 'A Super Admin must add the stream key'),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          _test
-              ? 'Private test: hidden from everyone on Facebook. Watch it in Live control on another phone. No notification.\n$hint'
-              : 'Public: everyone can see it on Facebook${_showOnSite ? ' and in our app' : ''}.\n$hint · Turn the phone for landscape or portrait.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35, shadows: [Shadow(blurRadius: 4)]),
-        ),
-      ],
-    );
-  }
-
-  /// Public or private test, chosen before the live. Fixed once live.
-  Widget _audience() {
-    Widget seg(String label, IconData icon, bool test) {
-      final on = _test == test;
-      return GestureDetector(
-        onTap: () async {
-          setState(() => _test = test);
-          (await SharedPreferences.getInstance()).setBool('live_test', test);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(color: on ? (test ? _amber : Colors.white) : Colors.transparent, borderRadius: BorderRadius.circular(30)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return _glass(
-      padding: const EdgeInsets.all(4),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [seg('Public', Icons.public_rounded, false), seg('Private test', Icons.lock_outline_rounded, true)]),
-    );
-  }
-
   /// Private test: what this phone and Facebook each say, side by side, so a failed test shows where it stops.
   void _testCheck() {
     showModalBottomSheet<void>(
@@ -1049,177 +1354,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           child: LiveTestPreview(service: _svc, play: false, phone: _phoneState),
         ),
       ),
-    );
-  }
-
-  Widget _liveTopBar() {
-    final live = _conn == 'live';
-    final label = switch (_conn) {
-      'live' => fmtClock(_elapsed),
-      'retrying' => 'Reconnecting…',
-      'failed' => 'Stopped',
-      _ => 'Connecting…',
-    };
-    final net = _bps > 0 ? '${(_bps / 1000000).toStringAsFixed(1)} Mbps' : '…';
-    final good = _throughput.isEmpty || _throughput == 'unknown' || _throughput == 'good' || _throughput == 'excellent';
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: GestureDetector(
-              onTap: () => setState(() => _statusOpen = !_statusOpen),
-              child: _glass(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.network_check_rounded, size: 15, color: good ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
-                        const SizedBox(width: 5),
-                        Text(
-                          net,
-                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                        ),
-                        if (_path != null) ...[
-                          const SizedBox(width: 10),
-                          const Icon(Icons.fiber_manual_record, size: 11, color: _red),
-                          const SizedBox(width: 3),
-                          Text(fmtSize(_recordBytes), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                        ],
-                      ],
-                    ),
-                    if (_statusOpen) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          good ? 'Upload good' : 'Upload weak: the picture is lowered by itself',
-                          if (_free >= 0) '${fmtSize((_free - _recordBytes).clamp(0, _free))} left on phone',
-                          if (_lastEditor.isNotEmpty) 'Last change: $_lastEditor',
-                        ].join('\n'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: live ? (_test ? _amber : _red) : const Color(0xCC6B5B48), borderRadius: BorderRadius.circular(8)),
-              child: Text(
-                live ? '${_test ? 'TEST' : 'LIVE'}  $label' : label,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.4, fontFeatures: [FontFeature.tabularFigures()]),
-              ),
-            ),
-            const SizedBox(height: 6),
-            GestureDetector(
-              onTap: _test ? _testCheck : null,
-              child: _glass(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
-                    const SizedBox(width: 5),
-                    Text(
-                      _test
-                          ? 'Private test · ${switch (_fbReceiving) {
-                              true => 'Facebook receiving',
-                              false => 'not reaching Facebook yet',
-                              null => 'hidden from everyone',
-                            }}'
-                          : 'Public · everyone',
-                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
-                    ),
-                    if (_test) ...[const SizedBox(width: 4), const Icon(Icons.info_outline_rounded, color: Colors.white70, size: 13)],
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.topRight,
-            child: SizedBox(
-              height: 38,
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 18)),
-                onPressed: _phase == _Phase.onAir ? _end : null,
-                child: Text(
-                  _phase == _Phase.ending ? 'Ending…' : 'End',
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _liveBottom(bool land) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_statusProblem != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-            constraints: const BoxConstraints(maxWidth: 460),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              children: [
-                const Icon(Icons.cloud_off_rounded, color: _red, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(_statusProblem!, style: const TextStyle(fontSize: 12.5, color: Brand.brownDark)),
-                ),
-                TextButton(onPressed: () => _reportLive(), child: const Text('Try again')),
-              ],
-            ),
-          ),
-        if (_conn == 'failed' || _conn == 'retrying')
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-            constraints: const BoxConstraints(maxWidth: 420),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              children: [
-                Icon(_conn == 'failed' ? Icons.wifi_off_rounded : Icons.sync_rounded, color: _conn == 'failed' ? _red : Brand.gold, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _conn == 'failed' ? 'The live stopped. $_reason The phone is still recording.' : 'Reconnecting to Facebook… The phone is still recording.',
-                    style: const TextStyle(fontSize: 12.5, color: Brand.brownDark),
-                  ),
-                ),
-                if (_conn == 'failed') TextButton(onPressed: _retry, child: const Text('Try again')),
-              ],
-            ),
-          ),
-        GestureDetector(
-          onTap: _editTitle,
-          child: _glass(
-            child: Text(
-              _title.text.trim(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -1291,23 +1425,32 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _test ? 'LIVE ENDED · PRIVATE TEST' : 'LIVE ENDED',
+                        style: const TextStyle(color: Brand.gold, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.6),
+                      ),
+                    ),
+                    if (!has)
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, color: Brand.brownDark),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _title.text.trim(),
+                  style: const TextStyle(fontFamily: 'Agency', fontSize: 30, color: Brand.brownDark, height: 1.1),
+                ),
+                const SizedBox(height: 14),
                 Container(
-                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
                   child: Column(
                     children: [
-                      const Text(
-                        'Jazakumullahu khairan',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontFamily: 'Agency', fontSize: 34, color: Brand.brownDark, height: 1.05),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _title.text.trim(),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Brand.muted),
-                      ),
-                      const SizedBox(height: 14),
                       Row(children: [_stat(fmtClock(_length), 'Length'), if (has) _stat(fmtSize(_bytes), 'Saved on phone')]),
                       if (has) ...[
                         const SizedBox(height: 10),
@@ -1329,7 +1472,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   SizedBox(
                     height: 56,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
+                      style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder()),
                       onPressed: _moving ? null : _saveToWebsite,
                       child: Text(_opened ? 'Open the upload again' : 'Save to website', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     ),
@@ -1349,6 +1492,33 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     ),
                 ] else
                   GoldButton('Done', onTap: () => Navigator.pop(context)),
+                if (_test) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF6E5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE9C987)),
+                    ),
+                    child: const Text(
+                      'This was a private test: Facebook removes it and nobody else saw it. Choose Public on the next live to go out to everyone.',
+                      style: TextStyle(fontSize: 13, color: Brand.brownDark, height: 1.45),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder()),
+                    onPressed: _moving ? null : _again,
+                    child: const Text(
+                      'Go live again',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
