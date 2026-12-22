@@ -272,7 +272,7 @@ class _LiveScreenState extends State<LiveScreen> {
       _path = recordPath;
       // Tell the website (it shows the live and sends the notification).
       _svc
-          .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: _notify, overlay: _overlay)
+          .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: _notify, overlay: _overlay, portrait: _portrait)
           .then((ok) async {
             _serverOk = ok;
             if (ok) {
@@ -717,7 +717,7 @@ class _LiveScreenState extends State<LiveScreen> {
                               final url = await _svc.streamUrl(_s!);
                               setState(() => _conn = 'connecting');
                               await _engine.start(url, null);
-                              _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay).catchError((Object _) => false);
+                              _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait).catchError((Object _) => false);
                             } catch (e) {
                               if (mounted) toast(context, '$e');
                             }

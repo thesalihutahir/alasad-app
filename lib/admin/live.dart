@@ -181,7 +181,7 @@ class LiveService {
 
   /// Tells the website the live started or ended (it shows the live and sends the notification).
   /// Returns false when the website does not have this yet.
-  Future<bool> status(String state, {String title = '', bool showOnSite = true, bool notify = false, LiveOverlay? overlay, String? reason}) async {
+  Future<bool> status(String state, {String title = '', bool showOnSite = true, bool notify = false, LiveOverlay? overlay, String? reason, bool portrait = false}) async {
     try {
       await api.post('/api/admin/live/status', {
         'state': state,
@@ -189,6 +189,7 @@ class LiveService {
         'showOnSite': showOnSite,
         'notify': notify,
         if (state == 'live') 'startedAt': DateTime.now().toUtc().toIso8601String(),
+        if (state == 'live') 'orientation': portrait ? 'portrait' : 'landscape',
         if (overlay != null) ...overlay.toJson(),
         'reason': ?reason,
       });
