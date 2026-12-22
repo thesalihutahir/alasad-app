@@ -1,15 +1,23 @@
 package org.alasadfoundation.app;
 
-import androidx.annotation.NonNull;
+import android.os.Bundle;
 
-import io.flutter.embedding.android.FlutterFragmentActivity;
-import io.flutter.embedding.engine.FlutterEngine;
+import androidx.annotation.Nullable;
 
-/** The Admin app's screen. A fragment activity, which the fingerprint prompt needs. */
-public class AdminActivity extends FlutterFragmentActivity {
+import com.ryanheise.audioservice.AudioServiceFragmentActivity;
+import com.ryanheise.audioservice.AudioServicePlugin;
+
+/**
+ * The Admin app's screen. A fragment activity (the fingerprint prompt needs one) that
+ * shares audio_service's single Flutter engine, as audio_service requires: with a
+ * separate engine, its plugin looks for the media service and Android starts a second,
+ * hidden copy of the app.
+ */
+public class AdminActivity extends AudioServiceFragmentActivity {
     @Override
-    public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
-        super.configureFlutterEngine(flutterEngine);
-        AudioSlimmer.register(flutterEngine.getDartExecutor().getBinaryMessenger());
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        // Register the audio slimmer on the shared engine before Dart can call it.
+        AudioSlimmer.register(AudioServicePlugin.getFlutterEngine(this).getDartExecutor().getBinaryMessenger());
+        super.onCreate(savedInstanceState);
     }
 }

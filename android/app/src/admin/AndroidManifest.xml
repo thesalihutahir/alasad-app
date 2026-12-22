@@ -6,14 +6,6 @@
         <activity
             android:name="com.ryanheise.audioservice.AudioServiceActivity"
             tools:node="remove" />
-        <!-- Nor a media service: when Android binds it, it would start a second,
-             hidden copy of the app (a second Flutter engine). -->
-        <service
-            android:name="com.ryanheise.audioservice.AudioService"
-            tools:node="remove" />
-        <receiver
-            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
-            tools:node="remove" />
         <activity
             android:name=".AdminActivity"
             android:exported="true"
