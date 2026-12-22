@@ -48,31 +48,26 @@ class AefAudioHandler extends BaseAudioHandler with SeekHandler {
     // Older Android shows three buttons when the card is folded.
     final play = controls.indexWhere((c) => c.action == MediaAction.play || c.action == MediaAction.pause);
     final compact = player.hasPrevious || player.hasNext
-        ? [
-            for (var i = 0; i < controls.length; i++)
-              if (controls[i] != back10 && controls[i] != forward30) i,
-          ]
+        ? [for (var i = 0; i < controls.length; i++) if (controls[i] != back10 && controls[i] != forward30) i]
         : [controls.indexOf(back10), play, controls.indexOf(forward30)];
     compact.sort();
-    playbackState.add(
-      playbackState.value.copyWith(
-        controls: controls,
-        systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
-        androidCompactActionIndices: compact.take(3).toList(),
-        processingState: const {
-          ProcessingState.idle: AudioProcessingState.idle,
-          ProcessingState.loading: AudioProcessingState.loading,
-          ProcessingState.buffering: AudioProcessingState.buffering,
-          ProcessingState.ready: AudioProcessingState.ready,
-          ProcessingState.completed: AudioProcessingState.completed,
-        }[player.processingState]!,
-        playing: playing,
-        updatePosition: player.position,
-        bufferedPosition: player.bufferedPosition,
-        speed: player.speed,
-        queueIndex: player.currentIndex,
-      ),
-    );
+    playbackState.add(playbackState.value.copyWith(
+      controls: controls,
+      systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
+      androidCompactActionIndices: compact.take(3).toList(),
+      processingState: const {
+        ProcessingState.idle: AudioProcessingState.idle,
+        ProcessingState.loading: AudioProcessingState.loading,
+        ProcessingState.buffering: AudioProcessingState.buffering,
+        ProcessingState.ready: AudioProcessingState.ready,
+        ProcessingState.completed: AudioProcessingState.completed,
+      }[player.processingState]!,
+      playing: playing,
+      updatePosition: player.position,
+      bufferedPosition: player.bufferedPosition,
+      speed: player.speed,
+      queueIndex: player.currentIndex,
+    ));
   }
 
   @override

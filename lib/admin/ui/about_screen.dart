@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../config.dart';
 import '../../ui/theme.dart';
 import '../api.dart' show serverTime;
 import '../uploads.dart';
@@ -268,6 +269,241 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
                     ),
                   ),
                 ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// The chairman's message (About page and public app). Same document, limits and
+// defaults as the website (lib/chairmanContent.js): general_settings/chairman
+// { photo, name, role, signature, en|ha|ar: { quote, message } }.
+const _chairmanDefaults = <String, dynamic>{
+  'photo': '/images/chairman/sheikh2.webp',
+  'name': 'Sheikh Goni Dr. Muneer Ja‘afar Katsina',
+  'role': 'Chairman',
+  'signature': 'الشيخ منير جعفر',
+  'en': {
+    'quote': 'Islamic education is not merely the transfer of information, it is the cultivation of hearts, minds and conduct.',
+    'message': 'Al-Asad Education Foundation was established with the conviction that true reform begins with sound knowledge, sincere intention and consistent action. Our efforts have remained focused on teaching Islam with depth, balance and relevance, while addressing the real needs of people and communities.\n\nEducation should inspire responsibility, humility and service, not arrogance or division. Our work is a trust, and we remain committed to fulfilling it with integrity and excellence, seeking the pleasure of Allah above all.',
+  },
+  'ha': {'quote': '', 'message': ''},
+  'ar': {'quote': '', 'message': ''},
+};
+
+/// Super Admins edit the chairman's message, in three languages.
+class ChairmanEditorScreen extends StatefulWidget {
+  const ChairmanEditorScreen({super.key});
+  @override
+  State<ChairmanEditorScreen> createState() => _ChairmanEditorScreenState();
+}
+
+class _ChairmanEditorScreenState extends State<ChairmanEditorScreen> {
+  Map<String, dynamic>? _doc;
+  String? _error;
+  int _lang = 0;
+  int _reset = 0;
+  bool _saving = false;
+  bool _dirty = false;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final d = await AdminScope.read(context).doc('general_settings/chairman');
+      final out = _copy(_chairmanDefaults);
+      if (d != null) {
+        for (final k in ['photo', 'name', 'role']) {
+          if ('${d[k] ?? ''}'.trim().isNotEmpty) out[k] = '${d[k]}';
+        }
+        if (d['signature'] is String) out['signature'] = d['signature'];
+        for (final (l, _) in _langs) {
+          final v = d[l];
+          if (v is! Map) continue;
+          final lang = out[l] as Map<String, dynamic>;
+          for (final k in ['quote', 'message']) {
+            if ('${v[k] ?? ''}'.trim().isNotEmpty) lang[k] = '${v[k]}';
+          }
+        }
+      }
+      if (mounted) setState(() => _doc = out);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load the chairman\'s message. $e');
+    }
+  }
+
+  void _changed(VoidCallback f) => setState(() {
+    f();
+    _dirty = true;
+  });
+
+  Future<void> _save() async {
+    final doc = _doc!;
+    if ('${doc['name']}'.trim().isEmpty) return toast(context, 'Enter the chairman\'s name.');
+    if ('${doc['en']['message']}'.trim().isEmpty) return toast(context, 'Write the English message. Hausa and Arabic are optional.');
+    final data = AdminScope.read(context);
+    setState(() => _saving = true);
+    try {
+      await data.api.set('general_settings/chairman', {
+        'photo': doc['photo'],
+        'name': '${doc['name']}'.trim(),
+        'role': '${doc['role']}'.trim(),
+        'signature': '${doc['signature']}'.trim(),
+        for (final (l, _) in _langs) l: _copy(doc[l] as Map),
+        'updatedAt': serverTime,
+      }, merge: true);
+      if (mounted) {
+        setState(() => _dirty = false);
+        toast(context, 'Saved. The About page and the apps show it now.');
+      }
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _photo() async {
+    final data = AdminScope.read(context);
+    try {
+      final files = await Uploads.pick(PickKind.image);
+      if (files.isEmpty) return;
+      setState(() => _progress = 0);
+      final url = await data.uploads.upload(files.first, 'settings/chairman', onProgress: (p) => mounted ? setState(() => _progress = p) : null);
+      _changed(() => _doc!['photo'] = url);
+    } on UploadException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  Future<void> _restoreEnglish() async {
+    if (!await confirm(
+      context,
+      title: 'Restore the original message?',
+      message: 'This puts the original English quote and message back in the form. Nothing changes until you save.',
+      action: 'Restore',
+    )) {
+      return;
+    }
+    _changed(() {
+      _doc!['en'] = _copy(_chairmanDefaults['en'] as Map);
+      _reset++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = AdminScope.of(context);
+    final canWrite = data.can('settings.write');
+    final doc = _doc;
+    final code = _langs[_lang].$1;
+    final rtl = code == 'ar';
+    final lang = doc == null ? null : doc[code] as Map<String, dynamic>;
+    final photo = '${doc?['photo'] ?? ''}';
+    final photoUrl = photo.startsWith('/') ? '${AppConfig.siteUrl}$photo' : photo;
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (popped, _) async {
+        if (popped) return;
+        if (await confirm(context, title: 'Leave without saving?', message: 'Your changes to the chairman\'s message will be lost.', action: 'Leave', danger: true)) {
+          if (context.mounted) Navigator.pop(context);
+        }
+      },
+      child: AdminPage(
+        title: 'Chairman\'s message',
+        padBottom: 30,
+        bottom: canWrite && doc != null
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: GoldButton(_dirty ? 'Save changes' : 'Saved', icon: Icons.check_rounded, busy: _saving, onTap: _dirty ? _save : null),
+              )
+            : null,
+        children: [
+          if (_error != null)
+            ErrorPanel(_error!, onRetry: _load)
+          else if (doc == null)
+            const SkeletonCard(rows: 5)
+          else ...[
+            if (!canWrite) const _Note('Only Super Admins can change this. You can read it here.'),
+            const Eyebrow('Chairman'),
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      width: 84,
+                      height: 108,
+                      child: _progress != null
+                          ? Center(
+                              child: CircularProgressIndicator(value: _progress, color: Brand.gold),
+                            )
+                          : CachedNetworkImage(
+                              imageUrl: photoUrl,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => const ColoredBox(
+                                color: Brand.beige,
+                                child: Icon(Icons.person_outline_rounded, color: Brand.muted),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Portrait photo',
+                          style: TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('Uploaded as a light JPG.', style: TextStyle(fontSize: 12.5, color: Brand.muted)),
+                        if (canWrite) ...[const SizedBox(height: 8), LinkText('Change photo', onTap: () => _progress == null ? _photo() : null)],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _Input(label: 'Name', max: 90, value: '${doc['name'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['name'] = v)),
+            _Input(label: 'Title', max: 60, value: '${doc['role'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['role'] = v)),
+            _Input(label: 'Signature in Arabic (optional)', max: 60, rtl: true, value: '${doc['signature'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['signature'] = v)),
+
+            Eyebrow('Message', trailing: canWrite && code == 'en' ? LinkText('Original text', onTap: _restoreEnglish) : null),
+            SubTabs(labels: [for (final l in _langs) l.$2], selected: _lang, onSelect: (i) => setState(() => _lang = i)),
+            const SizedBox(height: 6),
+            if (code != 'en') const _Note('Optional. Leave both fields empty to show the English message in this language.'),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Column(
+                key: ValueKey('$code-$_reset'),
+                children: [
+                  _Input(label: 'Highlighted quote', max: 280, lines: 3, rtl: rtl, value: '${lang!['quote'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => lang['quote'] = v)),
+                  _Input(
+                    label: 'Message (blank line between paragraphs)',
+                    max: 3000,
+                    lines: 10,
+                    rtl: rtl,
+                    value: '${lang['message'] ?? ''}',
+                    enabled: canWrite,
+                    onChanged: (v) => _changed(() => lang['message'] = v),
+                  ),
+                ],
+              ),
+            ),
           ],
         ],
       ),

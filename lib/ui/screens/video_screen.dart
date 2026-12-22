@@ -68,7 +68,10 @@ class _VideoScreenState extends State<VideoScreen> {
               meta: [longDate(v.d('date') ?? v.d('createdAt')), if (c.offline) 'Videos play from YouTube and need internet'].where((x) => x.isNotEmpty).join('  ·  '),
             ),
             InfoStrip(
-              facts: [if (v.s('duration').isNotEmpty) (icon: Icons.schedule_rounded, label: v.s('duration')), if (v.n('views') > 0) (icon: Icons.visibility_outlined, label: '${v.n('views')} views')],
+              facts: [
+                if (v.s('duration').isNotEmpty) (icon: Icons.schedule_rounded, label: v.s('duration')),
+                if (v.n('views') > 0) (icon: Icons.visibility_outlined, label: '${v.n('views')} views'),
+              ],
               trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true),
             ),
             if (v.s('description').isNotEmpty) Panel(title: 'About this video', icon: Icons.info_outline_rounded, child: Prose(v.s('description'))),

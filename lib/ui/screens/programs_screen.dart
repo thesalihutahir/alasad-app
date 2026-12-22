@@ -530,10 +530,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
                     children: [
                       Icon(Icons.share_outlined, size: 15, color: Colors.white),
                       SizedBox(width: 6),
-                      Text(
-                        'Share',
-                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
+                      Text('Share', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ),
@@ -548,10 +545,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (p.s('excerpt').isNotEmpty)
-                        Text(
-                          p.s('excerpt'),
-                          style: const TextStyle(fontSize: 14.5, height: 1.6, color: Brand.brownDark, fontWeight: FontWeight.w600),
-                        ),
+                        Text(p.s('excerpt'), style: const TextStyle(fontSize: 14.5, height: 1.6, color: Brand.brownDark, fontWeight: FontWeight.w600)),
                       if (p.s('excerpt').isNotEmpty && p.s('content').isNotEmpty) const SizedBox(height: 12),
                       if (p.s('content').isNotEmpty) PostBody(markdown: p.s('content'), arabic: arabic),
                     ],

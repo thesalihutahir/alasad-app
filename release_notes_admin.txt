@@ -1,1 +1,1 @@
-Admin notifications behind the bell, the Send button is no longer hidden, every update must be installed, a new app icon, and details windows for the activity log, inbox, donations and partners.
+Admin notifications behind the bell, the Send button is no longer hidden, every update must be installed, a new app icon, the chairman's message editor, and details windows for the activity log, inbox, donations and partners.

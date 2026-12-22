@@ -113,7 +113,7 @@ class _Greeting extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Row(
       children: [
-        const Expanded(
+                const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -424,27 +424,16 @@ class _Featured extends StatelessWidget {
           image: pickAudio.opt('thumbnail') ?? covers[pickAudio.s('series')],
           onTap: () => pushFull(context, AudioPlayScreen(id: pickAudio.id)),
         ),
-      if (pickPost != null) _FeatureCard(kind: 'Featured read', icon: Icons.auto_stories_outlined, title: pickPost.title, image: pickPost.image, onTap: () => openPost(context, pickPost!)),
+      if (pickPost != null)
+        _FeatureCard(kind: 'Featured read', icon: Icons.auto_stories_outlined, title: pickPost.title, image: pickPost.image, onTap: () => openPost(context, pickPost!)),
       if (series != null)
         _FeatureCard(kind: 'Audio series', icon: Icons.graphic_eq_rounded, title: series.s('title'), image: series.opt('cover'), onTap: () => go(context, '/media/audios/series/${series.id}')),
       if (playlist != null)
-        _FeatureCard(
-          kind: 'Video series',
-          icon: Icons.play_circle_outline_rounded,
-          title: playlist.s('title'),
-          image: playlist.opt('cover'),
-          onTap: () => go(context, '/media/videos/playlists/${playlist.id}'),
-        ),
+        _FeatureCard(kind: 'Video series', icon: Icons.play_circle_outline_rounded, title: playlist.s('title'), image: playlist.opt('cover'), onTap: () => go(context, '/media/videos/playlists/${playlist.id}')),
       if (show != null)
         _FeatureCard(kind: 'Podcast show', icon: Icons.mic_none_rounded, title: show.s('title'), image: show.opt('cover'), onTap: () => go(context, '/media/podcasts/shows/${show.id}')),
       if (collection != null)
-        _FeatureCard(
-          kind: 'eBook collection',
-          icon: Icons.menu_book_rounded,
-          title: collection.s('title'),
-          image: collection.opt('cover'),
-          onTap: () => go(context, '/media/ebooks/collections/${collection.id}'),
-        ),
+        _FeatureCard(kind: 'eBook collection', icon: Icons.menu_book_rounded, title: collection.s('title'), image: collection.opt('cover'), onTap: () => go(context, '/media/ebooks/collections/${collection.id}')),
     ];
     if (cards.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -521,7 +510,10 @@ class _FeatureCard extends StatelessWidget {
                       style: const TextStyle(color: Brand.gold, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.2),
                     ),
                     const SizedBox(height: 3),
-                    SizedBox(height: 38, child: SmartText(title, maxLines: 2, style: agencyStyle(17.5, height: 1.08))),
+                    SizedBox(
+                      height: 38,
+                      child: SmartText(title, maxLines: 2, style: agencyStyle(17.5, height: 1.08)),
+                    ),
                   ],
                 ),
               ),
@@ -565,7 +557,8 @@ class _LatestUpdates extends StatelessWidget {
       if (audio != null)
         _Latest('Audio', Icons.headphones_rounded, audio.s('title'), audio.opt('thumbnail') ?? covers[audio.s('series')], when(audio), (ctx) => pushFull(ctx, AudioPlayScreen(id: audio.id))),
       if (video != null) _Latest('Video', Icons.play_arrow_rounded, video.s('title'), youtubeThumb(video), when(video), (ctx) => push(ctx, VideoScreen(id: video.id))),
-      if (podcast != null) _Latest('Podcast', Icons.mic_none_rounded, podcast.s('title'), youtubeThumb(podcast), when(podcast), (ctx) => push(ctx, PodcastPlayScreen(id: podcast.id))),
+      if (podcast != null)
+        _Latest('Podcast', Icons.mic_none_rounded, podcast.s('title'), youtubeThumb(podcast), when(podcast), (ctx) => push(ctx, PodcastPlayScreen(id: podcast.id))),
       if (ebook != null) _Latest('eBook', Icons.menu_book_rounded, ebook.s('title'), ebook.opt('coverUrl'), ebook.d('createdAt'), (ctx) => push(ctx, EbookScreen(id: ebook.id))),
       for (final k in BlogKind.values)
         if (postsOf(c, k).firstOrNull case final p?) _Latest(k.label, k.icon, p.title, p.image, p.date, (ctx) => openPost(ctx, p)),
@@ -585,11 +578,7 @@ class _LatestUpdates extends StatelessWidget {
             trailing: Container(
               width: 34,
               height: 34,
-              decoration: BoxDecoration(
-                color: Brand.sand,
-                shape: BoxShape.circle,
-                border: Border.all(color: Brand.line),
-              ),
+              decoration: BoxDecoration(color: Brand.sand, shape: BoxShape.circle, border: Border.all(color: Brand.line)),
               child: Icon(it.icon, size: 17, color: Brand.gold),
             ),
           ),
@@ -666,10 +655,7 @@ class _ProgramCard extends StatelessWidget {
                         children: [
                           Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
                           SizedBox(width: 5),
-                          Text(
-                            'ACTIVE',
-                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: Brand.brownDark),
-                          ),
+                          Text('ACTIVE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: Brand.brownDark)),
                         ],
                       ),
                     ),
@@ -697,10 +683,7 @@ class _ProgramCard extends StatelessWidget {
                     ),
                     const Row(
                       children: [
-                        Text(
-                          'View program',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
-                        ),
+                        Text('View program', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
                         SizedBox(width: 4),
                         Icon(Icons.arrow_forward_rounded, size: 15, color: Brand.gold),
                       ],
@@ -736,7 +719,10 @@ class _UpcomingEvents extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (var i = 0; i < events.length; i++) ...[if (i > 0) const Divider(height: 1, indent: 82, color: Brand.border), _EventRow(event: events[i])],
+                for (var i = 0; i < events.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 82, color: Brand.border),
+                  _EventRow(event: events[i]),
+                ],
               ],
             ),
           ),
@@ -768,10 +754,7 @@ class _EventRow extends StatelessWidget {
                 children: [
                   Text(dm.day, style: agencyStyle(24, color: Brand.gold, height: 1)),
                   const SizedBox(height: 2),
-                  Text(
-                    dm.month,
-                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: Brand.brownDark),
-                  ),
+                  Text(dm.month, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: Brand.brownDark)),
                 ],
               ),
             ),
@@ -785,18 +768,9 @@ class _EventRow extends StatelessWidget {
                       event.s('category').toUpperCase(),
                       style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: Brand.muted),
                     ),
-                  SmartText(
-                    event.s('title'),
-                    maxLines: 2,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.25),
-                  ),
+                  SmartText(event.s('title'), maxLines: 2, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.25)),
                   const SizedBox(height: 3),
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: Brand.lightGray),
-                  ),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.lightGray)),
                 ],
               ),
             ),
@@ -825,10 +799,7 @@ class _WhoWeAre extends StatelessWidget {
         children: [
           Icon(icon, size: 13, color: Brand.gold),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Brand.brownDark),
-          ),
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Brand.brownDark)),
         ],
       ),
     );
@@ -845,19 +816,11 @@ class _WhoWeAre extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'WHO WE ARE',
-                  style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2),
-                ),
+                const Text('WHO WE ARE', style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 2)),
                 const SizedBox(height: 4),
                 Text(en.tagline, style: agencyStyle(23, height: 1.1)),
                 const SizedBox(height: 8),
-                Text(
-                  en.summary,
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, height: 1.65, color: Brand.gray),
-                ),
+                Text(en.summary, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.65, color: Brand.gray)),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 8,
@@ -873,10 +836,7 @@ class _WhoWeAre extends StatelessWidget {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            'About us',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
-                          ),
+                          Text('About us', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
                           SizedBox(width: 4),
                           Icon(Icons.arrow_forward_rounded, size: 13, color: Colors.white),
                         ],
@@ -909,15 +869,13 @@ class _Head extends StatelessWidget {
         if (onSeeAll != null)
           GestureDetector(
             onTap: onSeeAll,
-            child: const Text(
-              'See all',
-              style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700),
-            ),
+            child: const Text('See all', style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w700)),
           ),
       ],
     ),
   );
 }
+
 
 /// Home page placeholder while the first data loads.
 class HomeSkeleton extends StatelessWidget {

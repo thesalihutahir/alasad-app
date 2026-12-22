@@ -80,10 +80,7 @@ class _CommentsSectionState extends State<CommentsSection> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: Brand.gold.withValues(alpha: 0.4)),
-      ),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Brand.gold.withValues(alpha: 0.4))),
     );
     return Panel(
       title: 'Discussion',
@@ -92,27 +89,27 @@ class _CommentsSectionState extends State<CommentsSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(controller: _name, decoration: deco('Your Name'), maxLength: 60, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null),
-              const SizedBox(height: 10),
-              TextField(controller: _text, decoration: deco('Join the conversation...'), minLines: 3, maxLines: 6),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12)),
-                  onPressed: _posting ? null : _post,
-                  icon: _posting ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded, size: 15),
-                  label: const Text('Post comment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(controller: _name, decoration: deco('Your Name'), maxLength: 60, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null),
+                const SizedBox(height: 10),
+                TextField(controller: _text, decoration: deco('Join the conversation...'), minLines: 3, maxLines: 6),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12)),
+                    onPressed: _posting ? null : _post,
+                    icon: _posting ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded, size: 15),
+                    label: const Text('Post comment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  ),
                 ),
-              ),
-              if (_msg != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(_msg!, style: const TextStyle(color: Colors.redAccent, fontSize: 12.5)),
-                ),
-            ],
+                if (_msg != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(_msg!, style: const TextStyle(color: Colors.redAccent, fontSize: 12.5)),
+                  ),
+              ],
           ),
           const SizedBox(height: 16),
           if (_comments == null && !_failed)

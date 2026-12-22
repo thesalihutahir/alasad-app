@@ -37,11 +37,7 @@ List<int> _slots(String word) {
 /// Adds kashidas to an Arabic paragraph so each full line comes close to [width].
 String kashidaJustify(String text, TextStyle style, double width, TextScaler scaler) {
   double measure(String s) {
-    final p = TextPainter(
-      text: TextSpan(text: s, style: style),
-      textDirection: TextDirection.rtl,
-      textScaler: scaler,
-    )..layout();
+    final p = TextPainter(text: TextSpan(text: s, style: style), textDirection: TextDirection.rtl, textScaler: scaler)..layout();
     final w = p.width;
     p.dispose();
     return w;
@@ -127,7 +123,12 @@ class JustifiedText extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final s = DefaultTextStyle.of(context).style.merge(style);
     return LayoutBuilder(
-      builder: (context, box) => Text(kashidaJustify(text, s, box.maxWidth, scaler), style: style, textAlign: TextAlign.justify, textDirection: TextDirection.rtl),
+      builder: (context, box) => Text(
+        kashidaJustify(text, s, box.maxWidth, scaler),
+        style: style,
+        textAlign: TextAlign.justify,
+        textDirection: TextDirection.rtl,
+      ),
     );
   }
 }

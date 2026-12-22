@@ -330,11 +330,7 @@ class PostRow extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 5),
-                      SmartText(
-                        p.title,
-                        maxLines: 2,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.28),
-                      ),
+                      SmartText(p.title, maxLines: 2, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.28)),
                       const SizedBox(height: 3),
                       Text(
                         [shortDate(p.date), if (p.kind != BlogKind.news && p.body.isNotEmpty) p.readTime].where((e) => e.isNotEmpty).join('  ·  '),
@@ -476,9 +472,7 @@ class _BlogReadScreenState extends State<BlogReadScreen> {
               backdrop: research ? null : p.image,
               shape: research ? CoverShape.none : CoverShape.wide,
               chips: [
-                research
-                    ? (p.doc.s('researchType').isEmpty ? 'Research' : p.doc.s('researchType'))
-                    : (p.kind == BlogKind.news ? 'News' : (p.doc.s('category').isEmpty ? 'Article' : p.doc.s('category'))),
+                research ? (p.doc.s('researchType').isEmpty ? 'Research' : p.doc.s('researchType')) : (p.kind == BlogKind.news ? 'News' : (p.doc.s('category').isEmpty ? 'Article' : p.doc.s('category'))),
                 p.language,
               ],
               subtitle: p.author,
@@ -496,7 +490,10 @@ class _BlogReadScreenState extends State<BlogReadScreen> {
                     ),
             ),
             InfoStrip(
-              facts: [(icon: Icons.calendar_today_outlined, label: longDate(p.date)), if (p.kind == BlogKind.article && p.body.isNotEmpty) (icon: Icons.schedule_rounded, label: p.readTime)],
+              facts: [
+                (icon: Icons.calendar_today_outlined, label: longDate(p.date)),
+                if (p.kind == BlogKind.article && p.body.isNotEmpty) (icon: Icons.schedule_rounded, label: p.readTime),
+              ],
               trailing: LikeShareRow(collection: p.kind.collection, id: p.id, likes: p.doc.n('likes'), title: p.title, webPath: webPath, compact: true),
             ),
             if (p.kind != BlogKind.article && p.excerpt.isNotEmpty)
@@ -506,22 +503,13 @@ class _BlogReadScreenState extends State<BlogReadScreen> {
                   textDirection: dir,
                   child: Text(
                     p.excerpt,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      height: 1.7,
-                      color: const Color(0xFF4B5563),
-                      fontStyle: p.arabic || research ? FontStyle.normal : FontStyle.italic,
-                      fontFamily: p.arabic ? 'Amiri' : null,
-                    ),
+                    style: TextStyle(fontSize: 14.5, height: 1.7, color: const Color(0xFF4B5563), fontStyle: p.arabic || research ? FontStyle.normal : FontStyle.italic, fontFamily: p.arabic ? 'Amiri' : null),
                   ),
                 ),
               ),
             if (p.body.isNotEmpty)
               Panel(
-                child: Directionality(
-                  textDirection: dir,
-                  child: PostBody(markdown: p.body, arabic: p.arabic),
-                ),
+                child: Directionality(textDirection: dir, child: PostBody(markdown: p.body, arabic: p.arabic)),
               ),
             CommentsSection(parentPath: '${p.kind.collection}/${p.id}'),
             if (related.isNotEmpty)
@@ -531,12 +519,7 @@ class _BlogReadScreenState extends State<BlogReadScreen> {
                 child: Column(
                   children: [
                     for (final r in related)
-                      RelatedRow(
-                        title: r.title,
-                        image: r.image,
-                        meta: shortDate(r.date),
-                        onTap: () => pushReplace(context, BlogReadScreen(id: r.id, kind: r.kind)),
-                      ),
+                      RelatedRow(title: r.title, image: r.image, meta: shortDate(r.date), onTap: () => pushReplace(context, BlogReadScreen(id: r.id, kind: r.kind))),
                   ],
                 ),
               ),
