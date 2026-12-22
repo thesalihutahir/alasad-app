@@ -683,9 +683,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     FormSection(
-                      title: 'Logo',
+                      title: 'Imprint and logo',
                       children: [
-                        _switch('Show the logo (top right)', _showLogo, (v) {
+                        _switch(s.logo.isEmpty ? 'Show the foundation imprint' : 'Show the logo (top right)', _showLogo, (v) {
                           both(() => _showLogo = v);
                           _overlayChanged(now: true);
                         }),
@@ -1588,7 +1588,14 @@ class _LogoPickerState extends State<LogoPicker> {
       } catch (_) {}
       preview = b == null ? const SizedBox(height: 40) : Image.memory(b, height: 40);
     } else {
-      preview = Image.asset('assets/images/logo.png', height: 34);
+      // The foundation imprint: a full-frame design, shown on a dark sample so its white logo reads.
+      preview = ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          color: const Color(0xFF2D5A3F),
+          child: Image.asset('assets/images/live_imprint_land.png', height: 54, width: 96, fit: BoxFit.cover),
+        ),
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1604,24 +1611,25 @@ class _LogoPickerState extends State<LogoPicker> {
             children: [
               preview,
               const Spacer(),
-              Text(custom ? 'Your logo' : 'Foundation logo', style: TextStyle(color: s.logoChip ? Brand.muted : Colors.white70, fontSize: 12)),
+              Text(custom ? 'Your logo' : 'Foundation imprint · fits the screen', style: TextStyle(color: s.logoChip ? Brand.muted : Colors.white70, fontSize: 12)),
             ],
           ),
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: Text('White box behind it', style: TextStyle(fontSize: 13.5, color: Brand.brownDark)),
-            ),
-            Switch(value: s.logoChip, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: _busy ? null : (v) => _run(() => widget.service.saveLogo(s, s.logo, v))),
-          ],
-        ),
+        if (custom)
+          Row(
+            children: [
+              Expanded(
+                child: Text('White box behind it', style: TextStyle(fontSize: 13.5, color: Brand.brownDark)),
+              ),
+              Switch(value: s.logoChip, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: _busy ? null : (v) => _run(() => widget.service.saveLogo(s, s.logo, v))),
+            ],
+          ),
         Wrap(
           spacing: 8,
           children: [
             TextButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.upload_rounded, size: 18), label: Text(custom ? 'Change logo' : 'Upload a logo')),
-            if (custom) TextButton(onPressed: _busy ? null : () => _run(() => widget.service.saveLogo(s, '', true)), child: const Text('Use the foundation logo')),
+            if (custom) TextButton(onPressed: _busy ? null : () => _run(() => widget.service.saveLogo(s, '', true)), child: const Text('Use the foundation imprint')),
             if (_busy)
               const Padding(
                 padding: EdgeInsets.only(top: 12),

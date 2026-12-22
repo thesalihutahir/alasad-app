@@ -402,12 +402,26 @@ class OverlayPainter {
     return _logo = (await codec.getNextFrame()).image;
   }
 
+  static final Map<bool, ui.Image> _imprints = {};
+
+  static Future<ui.Image> _loadImprint(bool portrait) async {
+    final hit = _imprints[portrait];
+    if (hit != null) return hit;
+    final bytes = (await rootBundle.load(portrait ? 'assets/images/live_imprint_port.png' : 'assets/images/live_imprint_land.png')).buffer.asUint8List();
+    final codec = await ui.instantiateImageCodec(bytes);
+    return _imprints[portrait] = (await codec.getNextFrame()).image;
+  }
+
   static Future<Uint8List> render(LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
     final rec = ui.PictureRecorder();
     final c = Canvas(rec);
     final u = (width < height ? width : height) / 720; // design unit (short side)
     final portrait = height > width;
-    if (o.showLogo) {
+    if (o.showLogo && _logoUrl.isEmpty) {
+      // The foundation's imprint: a full-frame design (logo top right, corner artwork), one for each shape.
+      final imprint = await _loadImprint(portrait);
+      paintImage(canvas: c, rect: Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), image: imprint, fit: BoxFit.cover, filterQuality: FilterQuality.high);
+    } else if (o.showLogo) {
       final logo = await _loadLogo();
       var lh = 50 * u;
       var lw = logo.width * lh / logo.height;
