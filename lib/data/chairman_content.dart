@@ -22,6 +22,23 @@ class ChairmanContent {
         'Education should inspire responsibility, humility and service, not arrogance or division. Our work is a trust, and we remain committed to fulfilling it with integrity and excellence, seeking the pleasure of Allah above all.',
   );
 
+  /// Hausa and Arabic drafts (shared with the website's lib/chairmanContent.js);
+  /// a saved translation replaces them.
+  static const _drafts = {
+    'ha': (
+      quote: 'Ilimin Musulunci ba isar da bayanai kawai ba ne, gina zukata ne, da tunani, da kuma halaye.',
+      message:
+          'An kafa Gidauniyar Ilimi ta Al-Asad ne bisa yakinin cewa gyara na gaskiya yana farawa ne da ingantaccen ilimi, da kyakkyawar niyya, da kuma aiki mai dorewa. Ayyukanmu sun ci gaba da mai da hankali kan koyar da Musulunci cikin zurfi, da daidaito, da dacewa da rayuwar yau, tare da biyan hakikanin bukatun mutane da al’ummomi.\n\n'
+          'Ya kamata ilimi ya cusa sanin nauyi, da tawali’u, da son hidima, ba girman kai ko rarrabuwa ba. Aikinmu amana ne, kuma mun dukufa wajen sauke ta cikin gaskiya da kwarewa, muna neman yardar Allah sama da komai.',
+    ),
+    'ar': (
+      quote: 'ليس التعليم الإسلامي مجرد نقلٍ للمعلومات، بل هو تهذيبٌ للقلوب والعقول والسلوك.',
+      message:
+          'تأسست مؤسسة الأسد التعليمية انطلاقًا من قناعةٍ راسخة بأن الإصلاح الحقيقي يبدأ بالعلم الصحيح، والنية الصادقة، والعمل المتواصل. وقد ظلت جهودنا منصبّةً على تعليم الإسلام بعمقٍ واتزانٍ وصلةٍ بالواقع، مع العناية بالاحتياجات الحقيقية للناس والمجتمعات.\n\n'
+          'ينبغي للتعليم أن يغرس المسؤولية والتواضع وروح الخدمة، لا الكِبر ولا الفُرقة. إن عملنا أمانة، ونحن ماضون في أدائها بإخلاصٍ وإتقان، ابتغاءَ مرضاة الله قبل كل شيء.',
+    ),
+  };
+
   final String photo;
   final String name;
   final String role;
@@ -42,6 +59,11 @@ class ChairmanContent {
     for (final id in const ['en', 'ha', 'ar']) {
       final v = s[id] is Map ? s[id] as Map : const {};
       text[id] = (quote: str(v['quote']), message: str(v['message']));
+    }
+    for (final id in const ['ha', 'ar']) {
+      final t = text[id]!;
+      final d = _drafts[id]!;
+      text[id] = (quote: t.quote.isEmpty ? d.quote : t.quote, message: t.message.isEmpty ? d.message : t.message);
     }
     text['en'] = (quote: text['en']!.quote.isEmpty ? _en.quote : text['en']!.quote, message: text['en']!.message.isEmpty ? _en.message : text['en']!.message);
     return ChairmanContent._(
