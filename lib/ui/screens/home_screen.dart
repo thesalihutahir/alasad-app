@@ -113,19 +113,7 @@ class _Greeting extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Row(
       children: [
-        Container(
-          width: 46,
-          height: 46,
-          padding: const EdgeInsets.all(7),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.08), blurRadius: 10)],
-          ),
-          child: Image.asset('assets/images/mark.png'),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
+                const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -143,6 +131,19 @@ class _Greeting extends StatelessWidget {
         ListenableBuilder(
           listenable: Push.instance,
           builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
+        ),
+        const SizedBox(width: 10),
+        // The logo is Arabic, so it always sits on the right.
+        Container(
+          width: 46,
+          height: 46,
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.08), blurRadius: 10)],
+          ),
+          child: Image.asset('assets/images/mark.png'),
         ),
       ],
     ),

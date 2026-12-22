@@ -89,13 +89,15 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                if (canPop) RoundIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: () => Navigator.of(context).maybePop()) else Image.asset('assets/images/mark.png', height: 36),
-                const SizedBox(width: 12),
+                // The logo is Arabic, so it always sits on the right.
+                if (canPop) ...[RoundIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: () => Navigator.of(context).maybePop()), const SizedBox(width: 12)],
                 Expanded(
                   child: title == null ? const SizedBox.shrink() : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: agencyStyle(24)),
                 ),
                 ...actions,
                 RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
+                const SizedBox(width: 12),
+                Image.asset('assets/images/mark.png', height: 36),
               ],
             ),
           ),
@@ -670,20 +672,18 @@ class CoverRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 226,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, i) {
-          final it = items[i];
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ShelfCard(title: it.title, image: it.image, count: it.count, countIcon: it.icon, onTap: it.onTap),
-          );
-        },
+    // Sizes to the cards, so there's no empty band under one-line titles.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            ShelfCard(title: items[i].title, image: items[i].image, count: items[i].count, countIcon: items[i].icon, onTap: items[i].onTap),
+          ],
+        ],
       ),
     );
   }
