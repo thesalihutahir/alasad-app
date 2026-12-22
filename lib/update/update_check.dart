@@ -52,8 +52,10 @@ int installedBase(int versionCode) {
 bool _busy = false;
 
 /// Checks for a newer build of [app] ('public' or 'admin') and, if there is
-/// one, asks the person to update. Quiet on any error; checks at most every
-/// 6 hours unless [force] is set.
+/// one, asks the person to update. A required update covers the app until it
+/// is installed. Runs on every launch; on return to the app at most every
+/// 2 minutes. Quiet on any error, so with no internet the app stays usable
+/// (offline listening) and the check runs again once it is back.
 Future<void> checkForUpdate(BuildContext context, {required String app, bool force = false}) async {
   if (!Platform.isAndroid || _manifestUrl.isEmpty || _busy) return;
   _busy = true;
@@ -61,7 +63,7 @@ Future<void> checkForUpdate(BuildContext context, {required String app, bool for
     final prefs = await SharedPreferences.getInstance();
     final key = 'update_checked_$app';
     final last = DateTime.fromMillisecondsSinceEpoch(prefs.getInt(key) ?? 0);
-    if (!force && DateTime.now().difference(last) < const Duration(hours: 6)) return;
+    if (!force && DateTime.now().difference(last) < const Duration(minutes: 2)) return;
 
     final res = await http.get(Uri.parse(_manifestUrl.replaceAll('{app}', app))).timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) return;
@@ -80,7 +82,10 @@ Future<void> checkForUpdate(BuildContext context, {required String app, bool for
       enableDrag: !forced,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => PopScope(canPop: !forced, child: _UpdateSheet(release: release, forced: forced)),
+      builder: (_) => PopScope(
+        canPop: !forced,
+        child: _UpdateSheet(release: release, forced: forced),
+      ),
     );
     if (later == true) await prefs.setInt('update_skipped_$app', release.versionCode);
   } catch (_) {
@@ -168,9 +173,14 @@ class _UpdateSheetState extends State<_UpdateSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2))),
-          ),
+          if (!widget.forced)
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -193,10 +203,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
             ],
           ),
           const SizedBox(height: 14),
-          Text(
-            r.notes.isNotEmpty ? r.notes : 'A new version of the app is ready with improvements and fixes.',
-            style: const TextStyle(fontSize: 13.5, height: 1.55, color: Brand.gray),
-          ),
+          Text(r.notes.isNotEmpty ? r.notes : 'A new version of the app is ready with improvements and fixes.', style: const TextStyle(fontSize: 13.5, height: 1.55, color: Brand.gray)),
           if (_progress != null) ...[
             const SizedBox(height: 16),
             ClipRRect(
@@ -204,10 +211,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
               child: LinearProgressIndicator(value: _progress, minHeight: 6, color: Brand.gold, backgroundColor: Brand.beige),
             ),
           ],
-          if (_status != null) ...[
-            const SizedBox(height: 10),
-            Text(_status!, style: const TextStyle(fontSize: 12.5, color: Brand.brown)),
-          ],
+          if (_status != null) ...[const SizedBox(height: 10), Text(_status!, style: const TextStyle(fontSize: 12.5, color: Brand.brown))],
           const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
@@ -222,7 +226,10 @@ class _UpdateSheetState extends State<_UpdateSheet> {
             Center(
               child: TextButton(
                 onPressed: _running ? null : () => Navigator.pop(context, true),
-                child: const Text('Later', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w700)),
+                child: const Text(
+                  'Later',
+                  style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
+                ),
               ),
             ),
         ],

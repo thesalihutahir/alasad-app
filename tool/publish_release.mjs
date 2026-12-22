@@ -96,7 +96,9 @@ const manifest = {
     sha256: arm64.sha256,
     arm32Url: arm32?.url ?? null,
     arm32Sha256: arm32?.sha256 ?? null,
-    minVersionCode: Number(args['min-version-code'] ?? previous.minVersionCode ?? 0),
+    // Every release is required (owner, 22 Dec 2026): older builds must update
+    // before they can be used. Pass --optional to publish a skippable update.
+    minVersionCode: Number(args['min-version-code'] ?? (args.optional === 'true' ? previous.minVersionCode ?? 0 : code)),
     publishedAt: new Date().toISOString(),
 };
 await manifestFile.save(JSON.stringify(manifest, null, 2), {
