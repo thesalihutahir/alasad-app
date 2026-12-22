@@ -7,6 +7,7 @@ import 'data/content.dart';
 import 'data/firestore_rest.dart';
 import 'services/audio_handler.dart';
 import 'services/downloads.dart';
+import 'services/pip.dart';
 import 'services/player.dart';
 import 'services/push.dart';
 import 'ui/app_scope.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
   await downloads.init();
   final player = Player(api, downloads, audio);
 
+  Pip.init();
   runApp(AlAsadApp(content: content, downloads: downloads, player: player));
 
   // Android 13+ asks before showing notifications (downloads, pushes).
@@ -50,7 +52,7 @@ class AlAsadApp extends StatelessWidget {
       content: content,
       downloads: downloads,
       player: player,
-      child: MaterialApp(title: 'Al-Asad', debugShowCheckedModeBanner: false, theme: buildTheme(), home: const _Root()),
+      child: MaterialApp(title: 'Al-Asad', debugShowCheckedModeBanner: false, theme: buildTheme(), builder: (context, child) => PipHost(child: child ?? const SizedBox()), home: const _Root()),
     );
   }
 }
