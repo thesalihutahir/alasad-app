@@ -237,7 +237,7 @@ class _LiveScreenState extends State<LiveScreen> {
     setState(() => _starting = true);
     final data = AdminScope.read(context);
     try {
-      final url = await _svc.streamUrl(s);
+      final url = await _svc.streamUrl(s, title: _title.text.trim());
       String? recordPath;
       if (_record) {
         final dir = await LiveEngine.recordDir();
@@ -534,9 +534,12 @@ class _LiveScreenState extends State<LiveScreen> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(s.keySet ? 'Stream key saved ${s.keyHint}' : 'No stream key yet', style: const TextStyle(color: Brand.brown, fontSize: 13.5)),
+                              child: Text(
+                                s.pageMode ? 'Connected to the Page: each live is made on Facebook with this title' : (s.keySet ? 'Stream key saved ${s.keyHint}' : 'No stream key yet'),
+                                style: const TextStyle(color: Brand.brown, fontSize: 13.5),
+                              ),
                             ),
-                            _chip(s.keySet ? 'Ready' : 'Needs key', s.keySet ? _green : _red),
+                            _chip(s.ready ? 'Ready' : 'Needs key', s.ready ? _green : _red),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -581,7 +584,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   height: 58,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder()),
-                    onPressed: s.keySet && !_starting ? _goLive : null,
+                    onPressed: s.ready && !_starting ? _goLive : null,
                     icon: _starting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.circle, size: 14),
                     label: Text(
                       s.keySet ? 'Go live' : (s.canManage ? 'Add the stream key in settings first' : 'A Super Admin must add the stream key'),
@@ -727,7 +730,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         TextButton(
                           onPressed: () async {
                             try {
-                              final url = await _svc.streamUrl(_s!);
+                              final url = await _svc.streamUrl(_s!, title: _title.text.trim());
                               setState(() => _conn = 'connecting');
                               await _engine.start(url, null);
                               _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait).catchError((Object _) => false);
@@ -808,7 +811,7 @@ class _LiveScreenState extends State<LiveScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _lowerThirdCard(s),
-                if (_serverOk)
+                if (_serverOk && !s.pageMode)
                   FormSection(
                     title: 'Facebook link (optional)',
                     note: 'Paste the live\'s Facebook link so people can watch it inside our app.',
@@ -1085,9 +1088,12 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(s.keySet ? 'Key saved ${s.keyHint}' : 'No key yet', style: const TextStyle(fontSize: 14, color: Brand.brownDark)),
+                  child: Text(
+                    s.pageMode ? 'Connected to the Facebook Page (set up on the web admin)' : (s.keySet ? 'Key saved ${s.keyHint}' : 'No key yet'),
+                    style: const TextStyle(fontSize: 14, color: Brand.brownDark),
+                  ),
                 ),
-                if (s.canManage) TextButton(onPressed: _busy ? null : _replaceKey, child: Text(s.keySet ? 'Replace' : 'Add key')),
+                if (s.canManage && !s.pageMode) TextButton(onPressed: _busy ? null : _replaceKey, child: Text(s.keySet ? 'Replace' : 'Add key')),
               ],
             ),
           ],

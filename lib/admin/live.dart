@@ -73,6 +73,7 @@ class LiveSettings {
     required this.canManage,
     required this.fromServer,
     this.localKey = '',
+    this.mode = 'key',
     this.allowed = const [],
     this.admins = const [],
   });
@@ -84,7 +85,14 @@ class LiveSettings {
   final bool canManage;
   final bool fromServer;
   String localKey;
+
+  /// "page": the website is connected to the Facebook Page and makes each live itself (a new
+  /// one-time key, the title and the link). "key": the persistent stream key.
+  String mode;
   List<String> allowed;
+
+  bool get pageMode => mode == 'page';
+  bool get ready => keySet || pageMode;
 
   /// Super Admins only: [{uid, name, photoURL, allowed}].
   final List<Map<String, dynamic>> admins;
@@ -116,6 +124,7 @@ class LiveService {
         canGoLive: r['canGoLive'] == true,
         canManage: r['canManage'] == true,
         fromServer: true,
+        mode: '${r['mode'] ?? 'key'}',
         allowed: [for (final u in (r['allowed'] as List? ?? const [])) '$u'],
         admins: [for (final a in (r['admins'] as List? ?? const [])) (a as Map).cast<String, dynamic>()],
       );
@@ -132,13 +141,19 @@ class LiveService {
   }
 
   /// The full address to send the live to, asked for just before connecting (the website logs it).
-  Future<String> streamUrl(LiveSettings s) async {
+  /// In Page mode each call makes a new live on Facebook: never keep the key for another live.
+  /// [videoUrl] is set when the website knows the live's Facebook link.
+  String videoUrl = '';
+
+  Future<String> streamUrl(LiveSettings s, {String title = ''}) async {
     var key = s.localKey;
     var server = s.server;
+    videoUrl = '';
     if (s.fromServer) {
       try {
-        final r = await api.get('/api/admin/live?withKey=1');
+        final r = await api.get('/api/admin/live?withKey=1&title=${Uri.encodeQueryComponent(title)}');
         key = '${r['key'] ?? ''}';
+        videoUrl = '${r['videoUrl'] ?? ''}';
         if ('${r['server'] ?? ''}'.isNotEmpty) server = '${r['server']}';
       } on AdminApiException catch (e) {
         if (e.status == 409) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
