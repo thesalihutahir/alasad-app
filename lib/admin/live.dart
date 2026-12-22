@@ -277,11 +277,14 @@ class LiveService {
   /// During a private test only: what Facebook receives. {test, status, previewUrl (DASH), receiving, width, height, kbps, note}.
   /// Null when no private test is on air (404) or the website does not have it yet.
   /// previewUrl is for admins only: never show it to the public.
+  /// A 404 answers {notFound: true, message} so the reason can be shown (e.g. no test was started).
+  /// Null only when the website does not have it at all (405).
   Future<Map<String, dynamic>?> preview() async {
     try {
       return await api.get('/api/admin/live/preview');
     } catch (e) {
-      if (e is AdminApiException && (e.status == 404 || e.status == 405)) return null;
+      if (e is AdminApiException && e.status == 404) return {'notFound': true, 'message': e.message, 'code': e.code};
+      if (e is AdminApiException && e.status == 405) return null;
       rethrow;
     }
   }

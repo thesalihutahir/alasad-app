@@ -67,6 +67,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   /// During a private test: whether Facebook receives the picture (null: not known yet).
   bool? _fbReceiving;
+
+  /// The phone's own connection to Facebook, in words, for the Test check sheet.
+  final _phoneState = ValueNotifier<String>('not started');
   int _ticks = 0;
   bool _record = true;
   int _free = -1;
@@ -130,6 +133,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     for (final c in [_title, _name, _topic, _videoUrl]) {
       c.dispose();
     }
+    _phoneState.dispose();
     super.dispose();
   }
 
@@ -253,6 +257,21 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   void _onEvent(Map<String, dynamic> e) {
     if (!mounted) return;
+    final t = '${e['type']}';
+    if (t != 'stats' && t != 'record') {
+      final why = '${e['reason'] ?? ''}';
+      _phoneState.value =
+          '${switch (t) {
+            'connected' => 'connected to Facebook',
+            'connecting' => 'connecting to Facebook…',
+            'retrying' => 'reconnecting',
+            'failed' => 'connection failed',
+            'auth' => 'Facebook refused the stream key',
+            _ => t,
+          }}${why.isNotEmpty ? ' ($why)' : ''}';
+    } else if (t == 'stats' && _conn == 'live') {
+      _phoneState.value = 'connected to Facebook · sending ${(((e['bps'] as num?) ?? 0) / 1000).round()} kbps';
+    }
     switch (e['type']) {
       case 'connecting':
         setState(() => _conn = _conn == 'live' ? 'retrying' : 'connecting');
@@ -396,7 +415,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         }
         if (_test && _ticks++ % 3 == 0) {
           final p = await _svc.preview().catchError((Object _) => null);
-          if (mounted && p != null) setState(() => _fbReceiving = p['receiving'] == true);
+          if (mounted && p != null && p['notFound'] != true) setState(() => _fbReceiving = p['receiving'] == true);
         }
         final logoRev = (st['logoRev'] as num?)?.toInt() ?? 0;
         if (_s != null && logoRev != _s!.logoRev) {
@@ -1002,6 +1021,22 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Private test: what this phone and Facebook each say, side by side, so a failed test shows where it stops.
+  void _testCheck() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: LiveTestPreview(service: _svc, play: false, phone: _phoneState),
+        ),
+      ),
+    );
+  }
+
   Widget _liveTopBar() {
     final live = _conn == 'live';
     final label = switch (_conn) {
@@ -1071,24 +1106,28 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(height: 6),
-            _glass(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
-                  const SizedBox(width: 5),
-                  Text(
-                    _test
-                        ? 'Private test · ${switch (_fbReceiving) {
-                            true => 'Facebook receiving',
-                            false => 'not reaching Facebook yet',
-                            null => 'hidden from everyone',
-                          }}'
-                        : 'Public · everyone',
-                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
-                  ),
-                ],
+            GestureDetector(
+              onTap: _test ? _testCheck : null,
+              child: _glass(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
+                    const SizedBox(width: 5),
+                    Text(
+                      _test
+                          ? 'Private test · ${switch (_fbReceiving) {
+                              true => 'Facebook receiving',
+                              false => 'not reaching Facebook yet',
+                              null => 'hidden from everyone',
+                            }}'
+                          : 'Public · everyone',
+                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                    if (_test) ...[const SizedBox(width: 4), const Icon(Icons.info_outline_rounded, color: Colors.white70, size: 13)],
+                  ],
+                ),
               ),
             ),
           ],
