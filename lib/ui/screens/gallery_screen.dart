@@ -279,12 +279,12 @@ class _PhotoViewerState extends State<PhotoViewer> {
       duration: const Duration(milliseconds: 200),
       child: IgnorePointer(ignoring: !_chrome, child: child),
     );
-    Widget round(IconData icon, String tip, VoidCallback? onTap, {bool gold = false}) => Tooltip(
+    Widget round(IconData icon, String tip, VoidCallback? onTap, {bool dark = false}) => Tooltip(
       message: tip,
       child: Opacity(
         opacity: onTap == null ? 0.35 : 1,
         child: Material(
-          color: gold ? Brand.gold : Colors.white.withValues(alpha: 0.1),
+          color: dark ? Colors.black.withValues(alpha: 0.4) : Colors.white.withValues(alpha: 0.1),
           shape: const CircleBorder(),
           child: InkWell(
             customBorder: const CircleBorder(),
@@ -333,8 +333,8 @@ class _PhotoViewerState extends State<PhotoViewer> {
           ),
           // Side arrows.
           if (n > 1) ...[
-            Positioned(left: 10, top: 0, bottom: 0, child: Center(child: fade(round(Icons.chevron_left_rounded, 'Previous photo', _i > 0 ? () => _go(_i - 1) : null)))),
-            Positioned(right: 10, top: 0, bottom: 0, child: Center(child: fade(round(Icons.chevron_right_rounded, 'Next photo', _i < n - 1 ? () => _go(_i + 1) : null)))),
+            Positioned(left: 10, top: 0, bottom: 0, child: Center(child: fade(round(Icons.chevron_left_rounded, 'Previous photo', _i > 0 ? () => _go(_i - 1) : null, dark: true)))),
+            Positioned(right: 10, top: 0, bottom: 0, child: Center(child: fade(round(Icons.chevron_right_rounded, 'Next photo', _i < n - 1 ? () => _go(_i + 1) : null, dark: true)))),
           ],
           // Bottom: caption, thumbnails, actions.
           Positioned(
