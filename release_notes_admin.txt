@@ -1,0 +1,1 @@
+New: the Admin app now tells you when an update is ready, shows full details for any item in one tap, and has a cleaner look that matches the website.

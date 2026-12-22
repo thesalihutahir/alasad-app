@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ui/shell.dart' show NavBar, NavTab;
 import '../../ui/theme.dart';
+import '../../update/update_check.dart';
 import 'content_screen.dart';
 import 'home_screen.dart';
 import 'inbox_screen.dart';
@@ -32,6 +33,10 @@ class AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => AdminScope.read(context).attention().catchError((_) => <String, int>{}));
+    // Offer a newer Admin app when one is published (quiet when there is none).
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted) checkForUpdate(context, app: 'admin');
+    });
   }
 
   void select(int i) {
