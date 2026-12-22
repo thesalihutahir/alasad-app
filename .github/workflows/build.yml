@@ -100,6 +100,10 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # Free the memory the first build's Gradle and Kotlin daemons still hold,
+          # or the runner can be shut down for running out of memory.
+          pkill -f GradleDaemon || true
+          pkill -f KotlinCompileDaemon || true
           flutter build apk --release --split-per-abi --flavor admin -t lib/main_admin.dart \
             --build-number=${{ github.run_number }} \
             --dart-define=UPDATE_MANIFEST_URL="$UPDATE_MANIFEST_URL" \
