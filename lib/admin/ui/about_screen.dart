@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,13 +13,14 @@ import 'scope.dart';
 // Saved through /api/admin/write; the server checks settings.write and the lengths.
 
 const _langs = [('en', 'English'), ('ha', 'Hausa'), ('ar', 'العربية')];
+// Same limits as the website (ABOUT_LIMITS in lib/aboutContent.js).
 const _textKeys = [
-  ('tagline', 'Tagline', 1),
-  ('summary', 'Summary (homepage "Who we are")', 4),
-  ('story', 'Our story (blank line between paragraphs)', 8),
-  ('mission', 'Mission', 3),
-  ('vision', 'Vision', 3),
-  ('closing', 'Closing line', 2),
+  ('tagline', 'Tagline', 1, 120),
+  ('summary', 'Summary (homepage "Who we are")', 4, 700),
+  ('story', 'Our story (blank line between paragraphs)', 8, 8000),
+  ('mission', 'Mission', 3, 450),
+  ('vision', 'Vision', 3, 450),
+  ('closing', 'Closing line', 2, 450),
 ];
 
 Map<String, dynamic> _copy(Map m) => Map<String, dynamic>.from(m.map((k, v) => MapEntry('$k', v is Map ? _copy(v) : (v is List ? [for (final e in v) e is Map ? _copy(e) : e] : v))));
@@ -148,9 +150,9 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
           else ...[
             if (!canWrite) const _Note('Only Super Admins can change this. You can read it here.'),
             const Eyebrow('Shown in every language'),
-            _Input(label: 'Established', value: '${doc['established'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['established'] = v)),
-            _Input(label: 'Location', value: '${doc['location'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['location'] = v)),
-            _Input(label: 'Registration', value: '${doc['registration'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['registration'] = v)),
+            _Input(label: 'Established', max: 60, value: '${doc['established'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['established'] = v)),
+            _Input(label: 'Location', max: 120, value: '${doc['location'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['location'] = v)),
+            _Input(label: 'Registration', max: 60, value: '${doc['registration'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['registration'] = v)),
 
             const Eyebrow('Text'),
             SubTabs(labels: [for (final l in _langs) l.$2], selected: _lang, onSelect: (i) => setState(() => _lang = i)),
@@ -161,7 +163,8 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
               child: Column(
                 key: ValueKey(code),
                 children: [
-                  for (final (k, label, lines) in _textKeys) _Input(label: label, value: '${lang![k] ?? ''}', lines: lines, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang[k] = v)),
+                  for (final (k, label, lines, max) in _textKeys)
+                    _Input(label: label, value: '${lang![k] ?? ''}', lines: lines, max: max, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang[k] = v)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -192,8 +195,8 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
                       decoration: BoxDecoration(color: Brand.beige.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)),
                       child: Column(
                         children: [
-                          _Input(label: 'Title', value: '${pillars[i]['title'] ?? ''}', rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => pillars[i]['title'] = v)),
-                          _Input(label: 'Text', value: '${pillars[i]['text'] ?? ''}', lines: 3, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => pillars[i]['text'] = v)),
+                          _Input(label: 'Title', max: 60, value: '${pillars[i]['title'] ?? ''}', rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => pillars[i]['title'] = v)),
+                          _Input(label: 'Text', max: 320, value: '${pillars[i]['text'] ?? ''}', lines: 3, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => pillars[i]['text'] = v)),
                           if (canWrite)
                             Align(
                               alignment: Alignment.centerRight,
@@ -247,9 +250,10 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
                           child: TextFormField(
                             initialValue: '${photos[i]['caption'] ?? ''}',
                             enabled: canWrite,
+                            maxLength: 140,
                             onChanged: (v) => _changed(() => photos[i]['caption'] = v),
                             style: const TextStyle(fontSize: 14, color: Brand.brownDark),
-                            decoration: const InputDecoration(hintText: 'Caption (optional)', isDense: true, border: InputBorder.none),
+                            decoration: const InputDecoration(hintText: 'Caption (optional)', isDense: true, border: InputBorder.none, counterText: ''),
                           ),
                         ),
                         if (canWrite)
@@ -501,7 +505,8 @@ class _PartnerFormState extends State<_PartnerForm> {
 }
 
 class _Input extends StatelessWidget {
-  const _Input({required this.label, required this.value, required this.onChanged, this.lines = 1, this.rtl = false, this.enabled = true});
+  const _Input({required this.label, required this.value, required this.onChanged, this.lines = 1, this.rtl = false, this.enabled = true, this.max});
+  final int? max;
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
@@ -526,11 +531,13 @@ class _Input extends StatelessWidget {
           enabled: enabled,
           onChanged: onChanged,
           minLines: lines,
+          maxLength: max,
+          maxLengthEnforcement: MaxLengthEnforcement.enforced,
           maxLines: lines == 1 ? 1 : null,
           textDirection: rtl ? TextDirection.rtl : null,
           textCapitalization: TextCapitalization.sentences,
           style: TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.45, fontFamily: rtl ? 'Tajawal' : null),
-          decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.only(top: 4)),
+          decoration: InputDecoration(isDense: true, border: InputBorder.none, contentPadding: const EdgeInsets.only(top: 4), counterText: max != null && max! >= 300 ? null : ''),
         ),
       ],
     ),
