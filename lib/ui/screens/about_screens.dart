@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/about_content.dart';
+import '../../data/chairman_content.dart';
 import '../../data/content.dart';
 import '../app_scope.dart';
 import '../router.dart';
@@ -42,6 +43,7 @@ class _AboutScreenState extends State<AboutScreen> {
       c.load('leadership_members', force: force),
       c.loadDoc('general_settings/about'),
       c.loadDoc('general_settings/partners'),
+      c.loadDoc('general_settings/chairman'),
     ]);
   }
 
@@ -169,7 +171,7 @@ class _AboutScreenState extends State<AboutScreen> {
               ),
             ],
             const SizedBox(height: 32),
-            _Chairman(),
+            _Chairman(data: ChairmanContent.from(c.doc('general_settings/chairman')), lang: _lang),
             const SizedBox(height: 32),
             const SectionTitle('The Values We Live By', eyebrow: 'Our DNA', size: 26),
             const SizedBox(height: 14),
@@ -484,40 +486,94 @@ class _Partners extends StatelessWidget {
 }
 
 class _Chairman extends StatelessWidget {
+  const _Chairman({required this.data, required this.lang});
+  final ChairmanContent data;
+  final String lang;
+
   @override
   Widget build(BuildContext context) {
-    final q = TextStyle(fontSize: 13.5, height: 1.65, color: Colors.white.withValues(alpha: 0.82));
+    final t = data.textFor(lang);
+    final ar = t.lang == 'ar';
+    final dir = ar ? TextDirection.rtl : TextDirection.ltr;
+    final quoteStyle = ar
+        ? TextStyle(fontFamily: 'Amiri', fontSize: 20, height: 1.8, color: Colors.white.withValues(alpha: 0.95))
+        : agencyStyle(19, color: Colors.white.withValues(alpha: 0.95), height: 1.3);
+    final body = ar
+        ? const TextStyle(fontFamily: 'Amiri', fontSize: 18, height: 1.85, color: Brand.gray)
+        : const TextStyle(fontSize: 14.5, height: 1.7, color: Brand.gray);
+    final url = data.photoUrl;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
-        decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(28)),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 240,
-              width: double.infinity,
+            Container(
+              color: Brand.brownDark,
               child: Stack(
-                fit: StackFit.expand,
                 children: [
-                  Image.asset('assets/images/sheikh2.webp', fit: BoxFit.cover, alignment: Alignment.topCenter),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00432E16), Brand.brownDark], stops: [0.45, 1]),
+                  Positioned(
+                    top: -60,
+                    right: -60,
+                    child: Container(
+                      width: 192,
+                      height: 192,
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Brand.gold.withValues(alpha: 0.15), width: 20)),
                     ),
                   ),
-                  Positioned(
-                    left: 20,
-                    bottom: 14,
+                  Padding(
+                    padding: const EdgeInsets.all(20),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Sheikh Goni Dr. Muneer', style: agencyStyle(26, color: Colors.white)),
-                        const Text(
-                          'Chairman, Al-Asad Foundation',
-                          style: TextStyle(color: Brand.gold, fontSize: 12, fontWeight: FontWeight.w700),
+                        Row(
+                          children: [
+                            Container(
+                              width: 92,
+                              height: 112,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: Brand.gold.withValues(alpha: 0.5), width: 2),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: url == null
+                                    ? Image.asset('assets/images/sheikh2.webp', fit: BoxFit.cover, alignment: Alignment.topCenter)
+                                    : Img(url, alignment: Alignment.topCenter),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    ChairmanContent.labels[t.lang]!.toUpperCase(),
+                                    textDirection: dir,
+                                    style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: ar ? 0 : 2.1),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(data.name, style: agencyStyle(22, color: Colors.white, height: 1.15)),
+                                  const SizedBox(height: 4),
+                                  Text(data.role, style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.65))),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
+                        if (t.quote.isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          Directionality(
+                            textDirection: dir,
+                            child: Container(
+                              padding: const EdgeInsetsDirectional.only(start: 14),
+                              decoration: const BoxDecoration(border: BorderDirectional(start: BorderSide(color: Brand.gold, width: 2))),
+                              child: Text(ar ? '«${t.quote}»' : '“${t.quote}”', style: quoteStyle),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -525,37 +581,23 @@ class _Chairman extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
+              padding: const EdgeInsets.all(20),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    "FROM THE CHAIRMAN'S DESK",
-                    style: TextStyle(color: Brand.gold, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.8),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '"Islamic education is not merely the transfer of information, it is the cultivation of hearts, minds, and conduct."',
-                    style: agencyStyle(21, color: Colors.white, height: 1.25),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '"Al-Asad Education Foundation was established with the conviction that true reform begins with sound knowledge, sincere intention, and consistent action. Over the years, our efforts have remained focused on teaching Islam with depth, balance, and relevance, while addressing the real needs of people and communities."',
-                    style: q,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '"We believe that education should inspire responsibility, humility, and service, not arrogance or division. Our work is a trust, and we remain committed to fulfilling it with integrity and excellence, seeking the pleasure of Allah above all."',
-                    style: q,
-                  ),
-                  const SizedBox(height: 12),
-                  const Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'الشيخ منير جعفر',
-                      style: TextStyle(fontFamily: 'Amiri', fontSize: 22, color: Brand.gold),
+                  for (var i = 0; i < t.paragraphs.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    Directionality(textDirection: dir, child: JustifiedText(t.paragraphs[i], style: body, arabic: ar)),
+                  ],
+                  if (data.signature.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    const Divider(height: 1, color: Color(0xFFEBE6DF)),
+                    const SizedBox(height: 14),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(data.signature, textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'Amiri', fontSize: 22, color: Brand.gold)),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
