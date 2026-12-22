@@ -169,7 +169,7 @@ class LiveService {
   /// [videoUrl] is set when the website knows the live's Facebook link.
   String videoUrl = '';
 
-  /// [test]: ask Facebook for an unpublished live that only Page admins can see.
+  /// [test]: ask Facebook for an unpublished live, hidden from everyone (watch it with [preview]).
   Future<String> streamUrl(LiveSettings s, {String title = '', bool test = false}) async {
     var key = s.localKey;
     var server = s.server;
@@ -242,7 +242,7 @@ class LiveService {
 
   /// Tells the website the live started or ended (it shows the live and sends the notification).
   /// Returns false when the website does not have this yet.
-  /// [test]: a private test: only Page admins see it on Facebook, nothing shows in our app, nobody is notified.
+  /// [test]: a private test: hidden from everyone on Facebook, nothing shows in our app, nobody is notified.
   Future<bool> status(
     String state, {
     String title = '',
@@ -270,6 +270,18 @@ class LiveService {
       return true;
     } catch (e) {
       if (_missing(e)) return false;
+      rethrow;
+    }
+  }
+
+  /// During a private test only: what Facebook receives. {test, status, previewUrl (DASH), receiving, width, height, kbps, note}.
+  /// Null when no private test is on air (404) or the website does not have it yet.
+  /// previewUrl is for admins only: never show it to the public.
+  Future<Map<String, dynamic>?> preview() async {
+    try {
+      return await api.get('/api/admin/live/preview');
+    } catch (e) {
+      if (e is AdminApiException && (e.status == 404 || e.status == 405)) return null;
       rethrow;
     }
   }

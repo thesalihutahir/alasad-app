@@ -88,7 +88,7 @@ dependencies {
     // Admin app: going live on Facebook (RTMPS), with the overlay and a copy saved on the phone.
     add("adminImplementation", "com.github.pedroSG94.RootEncoder:library:2.8.2")
     // Keep every Media3 part on one version (just_audio brings an older ExoPlayer; the Admin app never plays audio).
-    for (m in listOf("exoplayer", "exoplayer-dash", "exoplayer-hls", "exoplayer-smoothstreaming")) {
+    for (m in listOf("exoplayer", "exoplayer-dash", "exoplayer-hls", "exoplayer-smoothstreaming", "exoplayer-rtsp")) {
         add("adminImplementation", "androidx.media3:media3-$m:1.11.2")
     }
 }

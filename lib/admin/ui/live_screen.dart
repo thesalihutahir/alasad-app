@@ -17,6 +17,7 @@ import '../uploads.dart';
 import '../video_upload.dart';
 import 'editor_screen.dart';
 import 'kit.dart';
+import 'live_preview.dart';
 import 'scope.dart';
 
 const _red = Color(0xFFD7372B);
@@ -61,8 +62,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   bool _showOnSite = true;
   bool _notify = true;
 
-  /// A private test: only the Page's admins see it on Facebook; nothing in our app, no notification.
+  /// A private test: hidden from everyone on Facebook, the Page included; nothing in our app, no notification.
   bool _test = false;
+
+  /// During a private test: whether Facebook receives the picture (null: not known yet).
+  bool? _fbReceiving;
+  int _ticks = 0;
   bool _record = true;
   int _free = -1;
   bool _starting = false;
@@ -388,6 +393,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           await _finish(remote: true);
           if (mounted) toast(context, 'The live was ended by ${st['updatedByName'] ?? 'another admin'}.');
           return;
+        }
+        if (_test && _ticks++ % 3 == 0) {
+          final p = await _svc.preview().catchError((Object _) => null);
+          if (mounted && p != null) setState(() => _fbReceiving = p['receiving'] == true);
         }
         final logoRev = (st['logoRev'] as num?)?.toInt() ?? 0;
         if (_s != null && logoRev != _s!.logoRev) {
@@ -950,7 +959,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         const SizedBox(height: 8),
         Text(
           _test
-              ? 'Private test: only the Page\'s admins see it on Facebook. Nothing in our app, no notification.\n$hint'
+              ? 'Private test: hidden from everyone on Facebook. Watch it in Live control on another phone. No notification.\n$hint'
               : 'Public: everyone can see it on Facebook${_showOnSite ? ' and in our app' : ''}.\n$hint · Turn the phone for landscape or portrait.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35, shadows: [Shadow(blurRadius: 4)]),
@@ -1070,7 +1079,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
                   const SizedBox(width: 5),
                   Text(
-                    _test ? 'Private test · Page admins only' : 'Public · everyone',
+                    _test
+                        ? 'Private test · ${switch (_fbReceiving) {
+                            true => 'Facebook receiving',
+                            false => 'not reaching Facebook yet',
+                            null => 'hidden from everyone',
+                          }}'
+                        : 'Public · everyone',
                     style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -1734,6 +1749,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
         else if (!live)
           const EmptyPanel('Nobody is live right now. This page updates by itself when a live starts.', icon: Icons.live_tv_outlined)
         else ...[
+          if (st['test'] == true) LiveTestPreview(service: _svc),
           Container(
             margin: const EdgeInsets.only(bottom: 14),
             child: ClipRRect(
