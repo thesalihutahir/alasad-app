@@ -172,6 +172,7 @@ class InboxScreenState extends State<InboxScreen> {
     if (rows == null) return const SkeletonCard();
     if (rows.isEmpty) return EmptyPanel('No ${k.label.toLowerCase()} yet.');
     return CardList(
+      spaced: true,
       children: [
         for (final d in rows.take(300))
           _InboxRow(
@@ -197,6 +198,7 @@ class InboxScreenState extends State<InboxScreen> {
     if (rows == null) return const SkeletonCard();
     if (rows.isEmpty) return const EmptyPanel('No comments yet.', icon: Icons.chat_bubble_outline_rounded);
     return CardList(
+      spaced: true,
       children: [
         for (final c in rows)
           Padding(

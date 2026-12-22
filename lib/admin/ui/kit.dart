@@ -202,24 +202,111 @@ class LinkText extends StatelessWidget {
   );
 }
 
-/// White rounded card holding rows separated by hairlines.
+/// A list of rows. Grouped (one white card with hairlines) for menus and settings;
+/// [spaced] (one white card per row, like the website's new list cards) for content.
+/// Rows fade and slide in once, a few at a time.
 class CardList extends StatelessWidget {
-  const CardList({super.key, required this.children});
+  const CardList({super.key, required this.children, this.spaced = false});
   final List<Widget> children;
+  final bool spaced;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
+    if (spaced) {
+      return Column(
         children: [
-          for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1EBE2), indent: 14, endIndent: 14), children[i]],
+          for (var i = 0; i < children.length; i++)
+            FadeSlideIn(
+              index: i,
+              child: Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+                child: Container(
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                  clipBehavior: Clip.antiAlias,
+                  child: children[i],
+                ),
+              ),
+            ),
         ],
+      );
+    }
+    return FadeSlideIn(
+      child: Container(
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1EBE2), indent: 14, endIndent: 14), children[i]],
+          ],
+        ),
       ),
     );
   }
 }
+
+/// Light entrance: fades in and rises 10 px. Later items wait a little (capped), so long lists stay quick.
+class FadeSlideIn extends StatelessWidget {
+  const FadeSlideIn({super.key, required this.child, this.index = 0});
+  final Widget child;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    final delay = (index.clamp(0, 8)) * 0.07;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 320 + index.clamp(0, 8) * 40),
+      curve: Interval(delay / (1 + delay), 1, curve: Curves.easeOutCubic),
+      builder: (_, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 10), child: c),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Small outlined label, like the website's type tags (AUDIO, VIDEO...).
+class TagPill extends StatelessWidget {
+  const TagPill(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      border: Border.all(color: Brand.gold.withValues(alpha: 0.45)),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      text.toUpperCase(),
+      style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Brand.gold),
+    ),
+  );
+}
+
+/// Opens a bottom-sheet modal in the app's style (sand, rounded top, drag handle).
+Future<T?> showAdminSheet<T>(BuildContext context, Widget Function(BuildContext) builder) => showModalBottomSheet<T>(
+  context: context,
+  useRootNavigator: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: Brand.sand,
+  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+  sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 220)),
+  builder: (c) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        margin: const EdgeInsets.only(top: 10, bottom: 4),
+        width: 40,
+        height: 4,
+        decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
+      ),
+      Flexible(child: builder(c)),
+    ],
+  ),
+);
 
 class IconBubble extends StatelessWidget {
   const IconBubble(this.icon, {super.key, this.size = 40, this.dark = false});
@@ -236,7 +323,20 @@ class IconBubble extends StatelessWidget {
 }
 
 class Row2 extends StatelessWidget {
-  const Row2({super.key, this.leading, required this.title, this.subtitle = '', this.trailing, this.onTap, this.locked = false, this.bold = true, this.dense = false});
+  const Row2({
+    super.key,
+    this.leading,
+    required this.title,
+    this.subtitle = '',
+    this.trailing,
+    this.onTap,
+    this.locked = false,
+    this.bold = true,
+    this.dense = false,
+    this.tag = '',
+    this.meta = '',
+    this.onLongPress,
+  });
   final Widget? leading;
   final String title;
   final String subtitle;
@@ -246,9 +346,15 @@ class Row2 extends StatelessWidget {
   final bool bold;
   final bool dense;
 
+  /// Website-style eyebrow above the title: an outlined [tag] and a grey [meta] (date...).
+  final String tag;
+  final String meta;
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      onLongPress: onLongPress,
       onTap: onTap == null
           ? null
           : () {
@@ -264,9 +370,26 @@ class Row2 extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (tag.isNotEmpty || meta.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        if (tag.isNotEmpty) ...[TagPill(tag), const SizedBox(width: 6)],
+                        if (meta.isNotEmpty)
+                          Flexible(
+                            child: Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10.5, color: Brand.lightGray),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                  ],
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: tag.isNotEmpty || meta.isNotEmpty ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400, fontSize: 14.5, color: Brand.brownDark),
                   ),

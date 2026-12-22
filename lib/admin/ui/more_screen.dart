@@ -368,6 +368,7 @@ class _TrashScreenState extends State<TrashScreen> {
           const EmptyPanel('The Trash is empty.', icon: Icons.delete_outline_rounded)
         else
           CardList(
+            spaced: true,
             children: [
               for (final r in rows)
                 Padding(
@@ -549,6 +550,7 @@ class _DonationsScreenState extends State<DonationsScreen> {
           const EmptyPanel('No donations here.', icon: Icons.volunteer_activism_outlined)
         else
           CardList(
+            spaced: true,
             children: [
               for (final d in rows.take(300))
                 Row2(
@@ -882,6 +884,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
           const SkeletonCard()
         else
           CardList(
+            spaced: true,
             children: [
               for (final u in rows)
                 Row2(

@@ -64,7 +64,11 @@ final pushPresets = [
 PushPreset? pushPresetFor(String collection) => pushPresets.where((p) => p.collection == collection).firstOrNull;
 
 class NotifyScreen extends StatefulWidget {
-  const NotifyScreen({super.key});
+  const NotifyScreen({super.key, this.preset, this.item});
+
+  /// Opens with the message filled in for this item (from its details sheet).
+  final PushPreset? preset;
+  final Map<String, dynamic>? item;
   @override
   State<NotifyScreen> createState() => _NotifyScreenState();
 }
@@ -83,6 +87,7 @@ class _NotifyScreenState extends State<NotifyScreen> {
     super.initState();
     _title.addListener(() => setState(() {}));
     _body.addListener(() => setState(() {}));
+    if (widget.preset != null && widget.item != null) _apply(widget.preset!, widget.item!);
   }
 
   Future<void> _pickContent() async {
@@ -96,15 +101,19 @@ class _NotifyScreenState extends State<NotifyScreen> {
     );
     if (picked == null) return;
     final (preset, d) = picked;
+    setState(() => _apply(preset, d));
+  }
+
+  void _apply(PushPreset preset, Map<String, dynamic> d) {
     final m = preset.message(d);
-    setState(() {
+    {
       _topic = m['topic'] as String;
       _title.text = m['title'] as String;
       _body.text = m['body'] as String;
       _image = m['image'] as String;
       _path = m['path'] as String;
       _opens = '${collections[preset.collection]?.label ?? preset.prefix} · ${_titleOfDoc(d)}';
-    });
+    }
   }
 
   Future<void> _send() async {
@@ -417,6 +426,7 @@ class _PushHistoryState extends State<_PushHistory> {
           const EmptyPanel('No notifications sent yet.', icon: Icons.notifications_none_rounded)
         else
           CardList(
+            spaced: true,
             children: [
               for (final r in rows)
                 Row2(

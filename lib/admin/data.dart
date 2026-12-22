@@ -71,6 +71,10 @@ class AdminData extends ChangeNotifier {
 
   List<Map<String, dynamic>>? cached(String collection) => _lists[collection];
 
+  /// Fills a list without the network (previews and tests).
+  @visibleForTesting
+  void seed(String collection, List<Map<String, dynamic>> rows) => _lists[collection] = rows;
+
   /// Lists a collection newest first. Items in the Trash are hidden, as on the website.
   Future<List<Map<String, dynamic>>> list(String collection, {String orderBy = 'createdAt', bool force = false, bool includeTrashed = false}) {
     if (!force && _lists.containsKey(collection)) return Future.value(_lists[collection]!);

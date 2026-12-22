@@ -199,24 +199,24 @@ class _HomeScreenState extends State<HomeScreen> {
               (Icons.send_outlined, 'Notify', () => push(context, const NotifyScreen())),
             ]) ...[
               Expanded(
-                child: Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                child: FadeSlideIn(
+                  index: ['Audio', 'Video', 'Article', 'Notify'].indexOf(q.$2),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: q.$3,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Column(
-                        children: [
-                          IconBubble(q.$1),
-                          const SizedBox(height: 8),
-                          Text(
-                            q.$2,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.brownDark),
-                          ),
-                        ],
-                      ),
+                    child: Column(
+                      children: [
+                        Container(
+                          height: 62,
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                          child: Center(child: Icon(q.$1, color: Brand.gold, size: 25)),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          q.$2,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -259,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
               ];
               if (rows.isEmpty) return const EmptyPanel('All caught up. Nothing is waiting for you.', icon: Icons.check_circle_outline_rounded);
-              return CardList(children: rows);
+              return CardList(spaced: true, children: rows);
             },
           ),
 

@@ -4,8 +4,17 @@ import '../../ui/theme.dart';
 import '../data.dart';
 import '../schema.dart';
 import 'editor_screen.dart';
+import 'item_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
+
+String _when(Map<String, dynamic> d) {
+  final t = asDate(d['date'] ?? d['eventDate'] ?? d['createdAt']);
+  if (t == null) return '';
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final l = t.toLocal();
+  return '${l.day} ${m[l.month - 1]} ${l.year}';
+}
 
 String titleOf(CollectionDef def, Map<String, dynamic> d) {
   final t = '${d[def.titleField] ?? d['title'] ?? d['name'] ?? ''}'.trim();
@@ -61,15 +70,21 @@ class _CollectionListState extends State<CollectionList> {
     if (rows.isEmpty) return EmptyPanel(q.isEmpty ? 'No ${def.plural.toLowerCase()} yet.' : 'Nothing matches "$q".', icon: def.icon);
     final canWrite = data.can(def.writeCap);
     return CardList(
+      spaced: true,
       children: [
         for (final d in rows.take(300))
           Row2(
-            leading: ThumbImage(def.imageField.isEmpty ? null : '${d[def.imageField] ?? ''}', icon: def.icon),
+            leading: ThumbImage(def.imageField.isEmpty ? null : '${d[def.imageField] ?? ''}', icon: def.icon, size: 58),
             title: titleOf(def, d),
+            tag: def.label,
+            meta: _when(d),
             subtitle: def.subtitle?.call(d) ?? '',
             trailing: (def.publish || def.statusOptions.isNotEmpty) && '${d['status'] ?? ''}'.isNotEmpty ? StatusPill('${d['status']}', publishAt: asDate(d['publishAt'])) : null,
             locked: !canWrite,
             onTap: () async {
+              if (await showItemSheet(context, def, d)) _load(force: true);
+            },
+            onLongPress: () async {
               final changed = await pushFull<bool>(context, EditorScreen(def: def, id: '${d['id']}'));
               if (changed == true) _load(force: true);
             },
@@ -180,7 +195,10 @@ class ContentScreenState extends State<ContentScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        CollectionList(def: def, query: _search.text, sort: _sort),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: CollectionList(key: ValueKey(def.id), def: def, query: _search.text, sort: _sort),
+        ),
         const SizedBox(height: 70),
       ],
     );
