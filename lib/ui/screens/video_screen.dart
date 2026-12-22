@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
+import '../../data/video_file.dart';
+import '../../services/downloads.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../router.dart';
@@ -10,12 +12,14 @@ import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
+import '../widgets/video_file_box.dart';
+import '../widgets/download_button.dart';
 import '../widgets/youtube_box.dart';
 import 'podcasts_screen.dart';
 import 'videos_screen.dart';
 
-/// The website's /media/videos/[id] page. Videos stream from YouTube, so they
-/// need internet; everything else on the page works offline.
+/// The website's /media/videos/[id] page. Uploaded videos can be saved for
+/// offline; YouTube videos need internet. Everything else works offline.
 class VideoScreen extends StatefulWidget {
   const VideoScreen({super.key, required this.id});
   final String id;
@@ -32,7 +36,8 @@ class _VideoScreenState extends State<VideoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppScope.of(context).content;
+    final scope = AppScope.of(context);
+    final c = scope.content;
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
@@ -49,6 +54,7 @@ class _VideoScreenState extends State<VideoScreen> {
             ],
           );
         }
+        final file = videoFileOf(v);
         final pl = c.list('video_playlists').where((p) => inPlaylist(v, p)).firstOrNull;
         final related = byDate(c.list('videos').where((x) => x.id != v.id && (pl != null ? inPlaylist(x, pl) : x.s('category') == v.s('category'))).toList(), newestFirst: true);
         return SitePage(
@@ -61,15 +67,20 @@ class _VideoScreenState extends State<VideoScreen> {
               onBack: () => Navigator.of(context).maybePop(),
               top: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: v.s('videoId').isEmpty ? AspectRatio(aspectRatio: 16 / 9, child: Img(youtubeThumb(v))) : YoutubeBox(videoId: v.s('videoId'), thumbnail: youtubeThumb(v)),
+                child: file != null
+                    ? VideoFileBox(url: videoFileUrl('videos', v.id), localPath: scope.downloads.localPath(Downloads.key(SavedKind.video, v.id)), poster: youtubeThumb(v), aspectRatio: file.aspectRatio)
+                    : v.s('videoId').isEmpty
+                    ? AspectRatio(aspectRatio: 16 / 9, child: Img(youtubeThumb(v)))
+                    : YoutubeBox(videoId: v.s('videoId'), thumbnail: youtubeThumb(v)),
               ),
               chips: ['Now watching', v.s('category')],
               subtitle: v.s('playlist'),
-              meta: [longDate(v.d('date') ?? v.d('createdAt')), if (c.offline) 'Videos play from YouTube and need internet'].where((x) => x.isNotEmpty).join('  ·  '),
+              meta: [longDate(v.d('date') ?? v.d('createdAt')), if (c.offline && file == null) 'Videos play from YouTube and need internet'].where((x) => x.isNotEmpty).join('  ·  '),
+              child: file == null ? null : VideoDownloadAction(collection: 'videos', item: v, file: file, thumbnail: youtubeThumb(v)),
             ),
             InfoStrip(
               facts: [
-                if (v.s('duration').isNotEmpty) (icon: Icons.schedule_rounded, label: v.s('duration')),
+                if (v.s('duration').isNotEmpty || (file?.duration ?? 0) > 0) (icon: Icons.schedule_rounded, label: v.s('duration').isNotEmpty ? v.s('duration') : formatDuration(Duration(seconds: file!.duration.round()))),
                 if (v.n('views') > 0) (icon: Icons.visibility_outlined, label: '${v.n('views')} views'),
               ],
               trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true),

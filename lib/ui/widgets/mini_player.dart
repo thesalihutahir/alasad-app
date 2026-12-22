@@ -5,6 +5,8 @@ import '../app_scope.dart';
 import '../screens/audio_play_screen.dart';
 import '../site.dart';
 import '../theme.dart';
+import 'kit.dart';
+import 'media_row.dart';
 import 'smart_text.dart';
 
 /// Floating card above the nav bar while something is playing.
@@ -53,11 +55,24 @@ class MiniPlayer extends StatelessWidget {
                                         maxLines: 1,
                                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark),
                                       ),
-                                      Text(
-                                        a.series.isNotEmpty ? a.series : a.speaker,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 11.5, color: Brand.muted),
+                                      Row(
+                                        children: [
+                                          StreamBuilder<bool>(
+                                            stream: p.player.playingStream,
+                                            builder: (context, s) => EqualizerBars(playing: (s.data ?? false) && !reduceMotion(context), color: Brand.gold, height: 9),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          const Text('Now playing', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Brand.gold)),
+                                          if ((a.series.isNotEmpty ? a.series : a.speaker).isNotEmpty)
+                                            Expanded(
+                                              child: Text(
+                                                ' · ${a.series.isNotEmpty ? a.series : a.speaker}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 11.5, color: Brand.muted),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ],
                                   ),

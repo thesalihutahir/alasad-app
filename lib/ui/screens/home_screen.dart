@@ -527,7 +527,8 @@ class _FeatureCard extends StatelessWidget {
 
 /// One entry of Latest Updates: the newest item of one content type.
 class _Latest {
-  const _Latest(this.type, this.icon, this.title, this.image, this.date, this.open);
+  const _Latest(this.type, this.icon, this.title, this.image, this.date, this.open, {this.audioId});
+  final String? audioId;
   final String type;
   final IconData icon;
   final String title;
@@ -555,10 +556,10 @@ class _LatestUpdates extends StatelessWidget {
     final ebook = newest('ebooks');
     final items = <_Latest>[
       if (audio != null)
-        _Latest('Audio', Icons.headphones_rounded, audio.s('title'), audio.opt('thumbnail') ?? covers[audio.s('series')], when(audio), (ctx) => pushFull(ctx, AudioPlayScreen(id: audio.id))),
+        _Latest('Audio', Icons.headphones_rounded, audio.s('title'), audio.opt('thumbnail') ?? covers[audio.s('series')], when(audio), (ctx) => pushFull(ctx, AudioPlayScreen(id: audio.id)), audioId: audio.id),
       if (video != null) _Latest('Video', Icons.play_arrow_rounded, video.s('title'), youtubeThumb(video), when(video), (ctx) => push(ctx, VideoScreen(id: video.id))),
       if (podcast != null)
-        _Latest('Podcast', Icons.mic_none_rounded, podcast.s('title'), youtubeThumb(podcast), when(podcast), (ctx) => push(ctx, PodcastPlayScreen(id: podcast.id))),
+        _Latest('Podcast', Icons.mic_none_rounded, podcast.s('title'), youtubeThumb(podcast), when(podcast), (ctx) => push(ctx, PodcastPlayScreen(id: podcast.id)), audioId: podcast.id),
       if (ebook != null) _Latest('eBook', Icons.menu_book_rounded, ebook.s('title'), ebook.opt('coverUrl'), ebook.d('createdAt'), (ctx) => push(ctx, EbookScreen(id: ebook.id))),
       for (final k in BlogKind.values)
         if (postsOf(c, k).firstOrNull case final p?) _Latest(k.label, k.icon, p.title, p.image, p.date, (ctx) => openPost(ctx, p)),
@@ -574,6 +575,7 @@ class _LatestUpdates extends StatelessWidget {
             image: it.image,
             tag: it.type,
             date: slashDate(it.date),
+            playingId: it.audioId,
             onTap: () => it.open(context),
             trailing: Container(
               width: 34,

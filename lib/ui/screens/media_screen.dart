@@ -5,6 +5,7 @@ import '../app_scope.dart';
 import '../format.dart';
 import '../router.dart';
 import '../site.dart';
+import '../widgets/media_row.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/smart_text.dart';
@@ -198,51 +199,63 @@ class _MediaScreenState extends State<MediaScreen> {
               const EmptyNote('Nothing here yet')
             else
               for (final (type, d, img, onTap) in latest.take(8))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                  child: Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: onTap,
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: SizedBox(width: 54, height: 54, child: Img(img)),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    [
-                                      type,
-                                      if ((d.s('category').isNotEmpty ? d.s('category') : d.s('language')).isNotEmpty) (d.s('category').isNotEmpty ? d.s('category') : d.s('language')),
-                                    ].join(' · ').toUpperCase(),
-                                    style: const TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                ListenableBuilder(
+                  listenable: AppScope.of(context).player,
+                  builder: (context, _) {
+                    final playing = (type == 'Audio' || type == 'Podcast') && AppScope.of(context).player.current?.id == d.id;
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                      child: Material(
+                        color: playing ? const Color(0xFFFFF8EF) : Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          side: playing ? BorderSide(color: Brand.gold.withValues(alpha: 0.4)) : BorderSide.none,
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: onTap,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: SizedBox(width: 54, height: 54, child: Img(img)),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      if (playing)
+                                        const NowPlayingTag()
+                                      else
+                                        Text(
+                                          [
+                                            type,
+                                            if ((d.s('category').isNotEmpty ? d.s('category') : d.s('language')).isNotEmpty) (d.s('category').isNotEmpty ? d.s('category') : d.s('language')),
+                                          ].join(' · ').toUpperCase(),
+                                          style: const TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                                        ),
+                                      const SizedBox(height: 2),
+                                      SmartText(
+                                        d.s('title'),
+                                        maxLines: 1,
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(shortDate(when(d)), style: const TextStyle(fontSize: 11, color: Brand.muted)),
+                                    ],
                                   ),
-                                  const SizedBox(height: 2),
-                                  SmartText(
-                                    d.s('title'),
-                                    maxLines: 1,
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Brand.brownDark),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(shortDate(when(d)), style: const TextStyle(fontSize: 11, color: Brand.muted)),
-                                ],
-                              ),
+                                ),
+                                const Icon(Icons.chevron_right_rounded, color: Color(0xFFC3B8A8)),
+                              ],
                             ),
-                            const Icon(Icons.chevron_right_rounded, color: Color(0xFFC3B8A8)),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
           ],
         );

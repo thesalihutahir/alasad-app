@@ -33,7 +33,9 @@ class AefAudioHandler extends BaseAudioHandler with SeekHandler {
     final tag = player.sequenceState.currentSource?.tag;
     if (tag is! MediaItem) return;
     final item = tag.copyWith(duration: player.duration ?? tag.duration, artUri: tag.artUri ?? fallbackArt);
-    if (item != mediaItem.value) mediaItem.add(item);
+    // MediaItem equality only compares ids, so check the fields that change.
+    final cur = mediaItem.value;
+    if (cur == null || cur.id != item.id || cur.duration != item.duration || cur.artUri != item.artUri) mediaItem.add(item);
   }
 
   void _broadcast() {
@@ -124,7 +126,7 @@ class AefAudioHandler extends BaseAudioHandler with SeekHandler {
   static Future<void> _prepareArt() async {
     try {
       final dir = await getApplicationSupportDirectory();
-      final f = File('${dir.path}/now_playing_v1.jpg');
+      final f = File('${dir.path}/now_playing_v2.jpg');
       if (!await f.exists()) {
         final data = await rootBundle.load('assets/images/now_playing.jpg');
         await f.writeAsBytes(data.buffer.asUint8List(), flush: true);

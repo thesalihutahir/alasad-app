@@ -1,5 +1,6 @@
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
@@ -596,7 +597,45 @@ class _KashidaParagraph extends MarkdownElementBuilder {
   @override
   Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
     final kids = element.children ?? const [];
-    if (kids.isEmpty || kids.any((k) => k is! md.Text)) return null;
-    return JustifiedText(element.textContent, style: style, arabic: true);
+    if (kids.isNotEmpty && kids.every((k) => k is md.Text)) {
+      return JustifiedText(element.textContent, style: style, arabic: true);
+    }
+    // Bold, italic, links and line breaks: build the spans ourselves. (Returning
+    // null from a block builder leaves an empty gap instead of the paragraph.)
+    final spans = <InlineSpan>[for (final k in kids) ..._spans(k, style)];
+    final hasBreak = kids.any((k) => k is md.Element && k.tag == 'br');
+    return SizedBox(
+      width: double.infinity,
+      child: Text.rich(
+        TextSpan(children: spans, style: style),
+        textDirection: TextDirection.rtl,
+        textAlign: hasBreak ? TextAlign.start : TextAlign.justify,
+      ),
+    );
+  }
+
+  List<InlineSpan> _spans(md.Node n, TextStyle s) {
+    if (n is md.Text) return [TextSpan(text: n.text.replaceAll('\n', ' '), style: s)];
+    if (n is! md.Element) return const [];
+    switch (n.tag) {
+      case 'br':
+        return [const TextSpan(text: '\n')];
+      case 'strong':
+        s = s.copyWith(fontWeight: FontWeight.w700, color: Brand.brownDark);
+      case 'em':
+        s = s.copyWith(fontStyle: FontStyle.italic);
+      case 'a':
+        final href = n.attributes['href'];
+        return [
+          TextSpan(
+            text: n.textContent,
+            style: s.copyWith(color: Brand.gold, decoration: TextDecoration.underline),
+            recognizer: href == null ? null : (TapGestureRecognizer()..onTap = () => openExternal(href)),
+          ),
+        ];
+      case 'code':
+        s = s.copyWith(fontFamily: 'monospace');
+    }
+    return [for (final c in n.children ?? const <md.Node>[]) ..._spans(c, s)];
   }
 }

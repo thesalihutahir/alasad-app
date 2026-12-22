@@ -77,6 +77,31 @@ class AboutContent {
   final Map<String, AboutLang> langs;
 
   AboutLang lang(String id) => langs[id] ?? langs['en']!;
+
+  static const _factDefaults = {
+    'en': (established: 'early 2000s', location: 'Katsina, Katsina State'),
+    'ha': (established: 'farkon shekarun 2000', location: 'Katsina, Jihar Katsina'),
+    'ar': (established: 'أوائل الألفية الثالثة', location: 'كاتسينا، ولاية كاتسينا'),
+  };
+
+  /// Founding date and location in [lang]: the language's own saved value, else
+  /// the top-level (English) value if an admin changed it, else that language's
+  /// default. Same rule as the website (PR 18).
+  ({String established, String location}) factsFor(String lang, Doc? saved) {
+    final s = saved ?? const <String, dynamic>{};
+    final own = s[lang] is Map ? s[lang] as Map : const {};
+    final d = _factDefaults[lang] ?? _factDefaults['en']!;
+    String pick(String k, String def, String top, String enDef) {
+      final v = own[k];
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+      if (top != enDef) return top;
+      return def;
+    }
+    return (
+      established: pick('established', d.established, established, _factDefaults['en']!.established),
+      location: pick('location', d.location, location, _factDefaults['en']!.location),
+    );
+  }
 }
 
 class Partner {

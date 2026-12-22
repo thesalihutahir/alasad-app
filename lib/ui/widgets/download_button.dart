@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/video_file.dart';
 import '../../services/downloads.dart';
+import '../format.dart';
 import '../app_scope.dart';
 import 'kit.dart';
 import '../theme.dart';
@@ -153,6 +155,26 @@ class DownloadAction extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// Header button that saves an uploaded video for offline watching. The size
+/// is on the button, so people know how big it is before they tap.
+class VideoDownloadAction extends StatelessWidget {
+  const VideoDownloadAction({super.key, required this.collection, required this.item, required this.file, this.thumbnail});
+  final String collection;
+  final Map<String, dynamic> item;
+  final VideoFile file;
+  final String? thumbnail;
+
+  @override
+  Widget build(BuildContext context) {
+    final downloads = AppScope.of(context).downloads;
+    return DownloadAction(
+      saveKey: Downloads.key(SavedKind.video, '${item['id']}'),
+      label: file.size > 0 ? 'Download video · ${formatBytes(file.size)}' : 'Download video',
+      onStart: () => downloads.downloadVideo(collection, item, thumbnail: thumbnail),
     );
   }
 }
