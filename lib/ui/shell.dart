@@ -39,7 +39,7 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => AppShellState();
 }
 
-class AppShellState extends State<AppShell> {
+class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int index = 0;
   final _keys = List.generate(_tabs.length, (_) => GlobalKey<NavigatorState>());
   final _roots = const <Widget>[HomeScreen(), MediaScreen(), DownloadsScreen(), MoreScreen()];
@@ -52,10 +52,22 @@ class AppShellState extends State<AppShell> {
       final ctx = _keys[index].currentContext;
       if (ctx != null) go(ctx, path);
     });
-    // Offer a newer version, once the Home screen has settled.
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted) checkForUpdate(context, app: 'public');
+    // Check for a newer version on every launch, once Home has settled.
+    WidgetsBinding.instance.addObserver(this);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) checkForUpdate(context, app: 'public', force: true);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) checkForUpdate(context, app: 'public');
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   void select(int i, {bool toRoot = false}) {
