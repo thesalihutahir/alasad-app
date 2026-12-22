@@ -15,6 +15,7 @@ import 'video_screen.dart';
 import 'blogs_screen.dart' show BlogKind, Post, postsOf, openPost;
 import '../widgets/media_row.dart';
 import 'ebooks_screen.dart' show EbookScreen;
+import 'live_screen.dart' show LiveStatus;
 import 'podcasts_screen.dart' show youtubeThumb;
 import '../../services/player.dart';
 import '../../services/push.dart';
@@ -38,7 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load({bool force = false}) async {
     final c = AppScope.of(context).content;
-    await Future.wait([c.loadAll(_cols, force: force), c.loadDoc('general_settings/homepage'), c.loadDoc('general_settings/about')]);
+    await Future.wait([c.loadAll(_cols, force: force), c.loadDoc('general_settings/homepage'), c.loadDoc('general_settings/about'), c.loadDoc('general_settings/live')]);
   }
 
   @override
@@ -59,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
               : [
                   const _Greeting(),
                   const OfflineNote(),
+                  if (LiveStatus.of(c.doc('general_settings/live')).active) _LiveNow(title: LiveStatus.of(c.doc('general_settings/live')).title),
                   if (home?['ticker'] is Map && (home!['ticker'] as Map)['enabled'] == true && '${(home['ticker'] as Map)['text'] ?? ''}'.isNotEmpty)
                     _Ticker(ticker: Map<String, dynamic>.from(home['ticker'] as Map)),
                   _HeroCard(hero: hero),
@@ -104,6 +106,41 @@ class _Ticker extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shown while the foundation is live on Facebook; opens the live page.
+class _LiveNow extends StatelessWidget {
+  const _LiveNow({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+        child: Material(
+          color: const Color(0xFF1C130A),
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => go(context, '/live'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: const ShapeDecoration(color: Color(0xFFDC2626), shape: StadiumBorder()),
+                    child: const Text('LIVE NOW', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(title.isEmpty ? 'We are live on Facebook' : title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+                  const Text('Watch', style: TextStyle(color: Brand.gold, fontSize: 13, fontWeight: FontWeight.w800)),
+                  const Icon(Icons.chevron_right_rounded, color: Brand.gold, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _Greeting extends StatelessWidget {

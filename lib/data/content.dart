@@ -105,7 +105,7 @@ class ContentStore extends ChangeNotifier {
 
   /// Loads a single document such as general_settings/homepage.
   Future<Doc?> loadDoc(String path) async {
-    if (!_ready) return null;
+    if (!_ready) return _docs[path];
     if (!_docs.containsKey(path)) {
       final cached = await _readCache(path);
       if (cached is Map) _docs[path] = _revive(Map<String, dynamic>.from(cached));
