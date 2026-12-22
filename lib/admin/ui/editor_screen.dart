@@ -11,6 +11,7 @@ import '../schema.dart';
 import '../uploads.dart';
 import '../video_upload.dart' show VideoUploader;
 import 'content_screen.dart' show titleOf;
+import 'info_sheet.dart' show watDateTime;
 import 'kit.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
@@ -45,6 +46,9 @@ class _EditorScreenState extends State<EditorScreen> {
   String _status = 'Published';
   DateTime? _publishAt;
   bool _notify = false;
+
+  /// When app users were last told about this item (set by the website after a send).
+  DateTime? _notifiedAt;
   bool _videoBusy = false;
 
   /// Notification title and message: filled in from the item; typing here replaces them.
@@ -123,6 +127,21 @@ class _EditorScreenState extends State<EditorScreen> {
         _parents[f.relation] = await data.list(f.relation).catchError((_) => <Map<String, dynamic>>[]);
       }
       _origStatus = creating ? '' : _status;
+      // "Notify app users" starts as on the website: on for new things, on for a draft's first
+      // publication, and as planned for a scheduled item.
+      if (pushPresetFor(def.id) != null) {
+        final planned = doc['notifyOnPublish'] is Map ? (doc['notifyOnPublish'] as Map).cast<String, dynamic>() : null;
+        _notifiedAt = asDate(doc['notifiedAt'])?.toLocal();
+        if (!creating && _status == 'Scheduled') {
+          _notify = planned != null;
+          if (planned != null) {
+            _pushTitle.text = '${planned['title'] ?? ''}';
+            _pushBody.text = '${planned['body'] ?? ''}';
+          }
+        } else {
+          _notify = !_groups.contains(def.id) && (creating || _origStatus == 'Draft') && _notifiedAt == null;
+        }
+      }
       if (mounted) {
         setState(() => _loading = false);
         _snap = _snapshot();
@@ -240,14 +259,37 @@ class _EditorScreenState extends State<EditorScreen> {
       def.beforeSave?.call(payload, creating);
       if (creating && !def.settings) payload.addAll(def.onCreate);
 
+      // The notification (website PR 22): sent now when published, or saved with a scheduled item
+      // and sent by the website when it goes live.
+      final preset = pushPresetFor(def.id);
+      Map<String, dynamic>? push;
+      if (preset != null && _notify && status != 'Draft' && data.can('push.send')) {
+        final m = preset.message({...payload, 'id': widget.id ?? ''}, def);
+        final img = '${m['image'] ?? ''}';
+        push = {
+          'title': _pushTitle.text.trim().isEmpty ? m['title'] : _pushTitle.text.trim(),
+          'body': _pushBody.text.trim().isEmpty ? m['body'] : _pushBody.text.trim(),
+          'image': img.startsWith('https://') ? img : '',
+        };
+      }
+      if (def.publish && preset != null) payload['notifyOnPublish'] = status == 'Scheduled' ? push : null;
+
       String id = widget.id ?? '';
       if (batchField != null && creating) {
         // Gallery: one item per chosen photo.
         final files = _batch[batchField.key]!;
         for (var i = 0; i < files.length; i++) {
           final url = await _upload(data, batchField, files[i], index: i + 1, total: files.length);
-          final newId = await data.api.create(def.id, {...payload, batchField.key: url, 'name': files[i].name, 'createdAt': serverTime});
-          // One notification for the whole batch, about the first photo (agreed with the website).
+          // One notification for the whole batch, about the first photo (as on the website).
+          if (i == 0 && push != null) push['image'] = url;
+          final planned = i == 0 && status == 'Scheduled' ? push : null;
+          final newId = await data.api.create(def.id, {
+            ...payload,
+            batchField.key: url,
+            'name': files[i].name,
+            'createdAt': serverTime,
+            if (payload.containsKey('notifyOnPublish')) 'notifyOnPublish': planned,
+          });
           if (i == 0) {
             id = newId;
             payload[batchField.key] = url;
@@ -261,37 +303,33 @@ class _EditorScreenState extends State<EditorScreen> {
         await data.api.update('${def.id}/$id', payload);
       }
 
-      // Optional push to the app's users.
-      final preset = pushPresetFor(def.id);
-      var notified = false;
-      if (_notify && preset != null && status == 'Published' && id.isNotEmpty && data.can('push.send')) {
+      // Send now (the website works out the page and remembers when it was sent).
+      var told = '';
+      if (push != null && status == 'Published' && id.isNotEmpty) {
         try {
-          final m = preset.message({...payload, 'id': id}, def);
-          if (_pushTitle.text.trim().isNotEmpty) m['title'] = _pushTitle.text.trim();
-          if (_pushBody.text.trim().isNotEmpty) m['body'] = _pushBody.text.trim();
-          await data.api.post('/api/admin/push', m);
-          notified = true;
+          await data.api.post('/api/admin/push', {
+            ...push,
+            'item': {'collection': def.id, 'id': id},
+          });
+          told = ' App users have been notified.';
         } catch (e) {
-          if (mounted) toast(context, 'Saved, but the notification was not sent: $e');
+          told = ' But the notification was not sent: $e You can send it from App notifications.';
         }
+      } else if (push != null && status == 'Scheduled') {
+        told = ' App users will be notified at that time.';
       }
       data.invalidate(def.id);
       if (_hasVideo) await VideoUploader.clearRecord();
       if (!mounted) return;
-      if (creating) {
-        // As on the website: a confirmation with "Add another" and "Done".
-        _saving = false;
-        final again = await _savedSheet(status, notified);
-        if (!mounted) return;
-        if (again) {
-          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => EditorScreen(def: def)));
-        } else {
-          Navigator.pop(context, true);
-        }
-        return;
+      // As on the website: a confirmation, with "Add another" for new items.
+      _saving = false;
+      final again = await _savedSheet(status, told);
+      if (!mounted) return;
+      if (again) {
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => EditorScreen(def: def)));
+      } else {
+        Navigator.pop(context, true);
       }
-      toast(context, status == 'Draft' ? 'Draft saved.' : (status == 'Scheduled' ? 'Scheduled.' : 'Changes saved.'));
-      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) toast(context, e is String ? e : '$e');
     } finally {
@@ -304,12 +342,14 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  Future<bool> _savedSheet(String status, bool notified) async {
+  Future<bool> _savedSheet(String status, String told) async {
     final name = def.label;
     final (title, text) = switch (status) {
-      'Draft' => ('Draft saved', 'Only administrators can see it until you publish it.'),
-      'Scheduled' => ('$name scheduled', 'It goes live by itself at the time you chose.'),
-      _ => ('$name published', 'It is now on the website and in the app.${notified ? ' App users have been notified.' : ''}'),
+      _ when def.settings => ('Changes saved', 'The website is up to date.'),
+      'Draft' => ('Draft saved', 'Only administrators can see it for now.'),
+      'Scheduled' => ('$name scheduled', 'It goes live by itself at the time you chose.$told'),
+      _ when !creating => ('Changes saved', 'It is up to date on the website and in the app.$told'),
+      _ => ('$name published', 'It is now on the website and in the app.$told'),
     };
     final r = await showModalBottomSheet<bool>(
       context: context,
@@ -361,7 +401,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  if (creating && !def.settings) const SizedBox(width: 10),
                   Expanded(child: GoldButton('Done', onTap: () => Navigator.pop(c, false))),
                 ],
               ),
@@ -666,16 +706,18 @@ class _EditorScreenState extends State<EditorScreen> {
     final title = _str(def.titleField).isEmpty ? 'The title appears here' : _str(def.titleField);
     final auto = preset.message({..._v, def.titleField: title, 'id': widget.id ?? ''}, def);
     final msg = {'title': _pushTitle.text.trim().isEmpty ? auto['title'] : _pushTitle.text.trim(), 'body': _pushBody.text.trim().isEmpty ? auto['body'] : _pushBody.text.trim()};
-    final sub = !_notify
-        ? 'No notification will be sent.'
-        : switch (_status) {
-            'Draft' => 'Sent when you publish it.',
-            'Scheduled' => 'Send it after it goes live, from its details.',
-            _ => 'Sent to everyone as soon as you publish.',
-          };
-    return Container(
+    final draft = _status == 'Draft' && def.publish;
+    final on = _notify && !draft;
+    final sub = draft
+        ? 'Not for drafts. You can notify when you publish.'
+        : _status == 'Scheduled'
+        ? 'Sent to everyone when it goes live.'
+        : 'Sent to everyone as soon as you ${creating || _origStatus == 'Draft' || _origStatus == 'Scheduled' ? 'publish' : 'save'}.';
+    final fg = on ? Colors.white : Brand.brownDark;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(22)),
+      decoration: BoxDecoration(color: on ? Brand.brownDark : Colors.white, borderRadius: BorderRadius.circular(22)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -684,7 +726,7 @@ class _EditorScreenState extends State<EditorScreen> {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), shape: BoxShape.circle),
+                decoration: BoxDecoration(color: on ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFFBF3E7), shape: BoxShape.circle),
                 child: const Icon(Icons.notifications_active_outlined, size: 20, color: Brand.gold),
               ),
               const SizedBox(width: 12),
@@ -692,29 +734,39 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Notify app users',
-                      style: TextStyle(fontFamily: 'Agency', fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white),
+                      style: TextStyle(fontFamily: 'Agency', fontSize: 21, fontWeight: FontWeight.w700, color: fg),
                     ),
-                    Text(sub, style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.65))),
+                    Text(sub, style: TextStyle(fontSize: 12, color: on ? Colors.white.withValues(alpha: 0.7) : Brand.muted)),
                   ],
                 ),
               ),
               Switch(
-                value: _notify,
+                value: on,
                 activeThumbColor: Colors.white,
                 activeTrackColor: Brand.gold,
-                onChanged: (v) => setState(() {
-                  _notify = v;
-                  _notifyTouched = true;
-                }),
+                onChanged: draft
+                    ? null
+                    : (v) => setState(() {
+                        _notify = v;
+                        _notifyTouched = true;
+                      }),
               ),
             ],
           ),
+          if (_notifiedAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Users were last notified on ${watDateTime(_notifiedAt!)}.${on ? ' They will get another notification.' : ''}',
+                style: TextStyle(fontSize: 12, color: on ? const Color(0xFFF0A64A) : Brand.muted),
+              ),
+            ),
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
             alignment: Alignment.topCenter,
-            child: !_notify
+            child: !on
                 ? const SizedBox(width: double.infinity)
                 : Container(
                     width: double.infinity,
@@ -1229,7 +1281,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _bottomBar() {
-    final sends = _notify && pushPresetFor(def.id) != null && AdminScope.read(context).can('push.send');
+    final sends = _notify && _status != 'Draft' && pushPresetFor(def.id) != null && AdminScope.read(context).can('push.send');
     final label = !def.publish
         ? (creating ? (sends ? 'Create and notify' : 'Create') : (sends ? 'Save and notify' : 'Save changes'))
         : switch (_status) {

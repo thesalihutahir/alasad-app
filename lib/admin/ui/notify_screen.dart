@@ -108,6 +108,8 @@ class _NotifyScreenState extends State<NotifyScreen> {
   List<(PushPreset, Map<String, dynamic>, DateTime)>? _recent;
   List<Map<String, dynamic>>? _sent;
   Map<String, dynamic>? _picked;
+  String _pickedCollection = '';
+  String _pickedPath = '';
 
   @override
   void initState() {
@@ -140,6 +142,8 @@ class _NotifyScreenState extends State<NotifyScreen> {
       _imageC.text = m['image'] as String;
       _pathC.text = m['path'] as String;
       _picked = d;
+      _pickedCollection = preset.collection;
+      _pickedPath = m['path'] as String;
     }
   }
 
@@ -160,7 +164,18 @@ class _NotifyScreenState extends State<NotifyScreen> {
     try {
       final path = _pathC.text.trim().isEmpty ? '/' : _pathC.text.trim();
       if (!path.startsWith('/')) throw 'The page must start with /, for example /events.';
-      await data.api.post('/api/admin/push', {'topic': 'all', 'title': _title.text.trim(), 'body': _body.text.trim(), 'image': _imageC.text.trim(), 'path': path});
+      final msg = {'title': _title.text.trim(), 'body': _body.text.trim(), 'image': _imageC.text.trim()};
+      // A published item: the website works out its page and remembers when it was announced.
+      final item = _picked != null && path == _pickedPath && '${_picked!['id'] ?? ''}'.isNotEmpty;
+      await data.api.post(
+        '/api/admin/push',
+        item
+            ? {
+                ...msg,
+                'item': {'collection': _pickedCollection, 'id': '${_picked!['id']}'},
+              }
+            : {...msg, 'path': path},
+      );
       if (!mounted) return;
       toast(context, 'Notification sent.');
       setState(() {
