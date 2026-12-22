@@ -59,7 +59,7 @@ class _AboutScreenState extends State<AboutScreen> {
         final t = about.lang(_lang);
         final rtl = _lang == 'ar';
         final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
-        final body = TextStyle(fontSize: rtl ? 18 : 15, height: rtl ? 1.85 : 1.68, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
+        final body = TextStyle(fontSize: rtl ? 18 : 15, height: rtl ? 1.85 : 1.68, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Amiri' : null);
         return SitePage(
           title: 'About us',
           onRefresh: () => _load(force: true),
@@ -235,7 +235,7 @@ class _AboutScreenState extends State<AboutScreen> {
                 about.lang(_lang).closing,
                 textAlign: TextAlign.center,
                 textDirection: dir,
-                style: TextStyle(fontSize: 13.5, height: 1.6, color: Brand.brown, fontStyle: rtl ? FontStyle.normal : FontStyle.italic, fontFamily: rtl ? 'Tajawal' : null),
+                style: TextStyle(fontSize: rtl ? 16 : 13.5, height: rtl ? 1.8 : 1.6, color: Brand.brown, fontStyle: rtl ? FontStyle.normal : FontStyle.italic, fontFamily: rtl ? 'Amiri' : null),
               ),
             ),
           ],
@@ -331,7 +331,7 @@ class _MvCard extends StatelessWidget {
               JustifiedText(
                 text,
                 arabic: rtl,
-                style: TextStyle(fontSize: rtl ? 15 : 13.5, height: rtl ? 1.8 : 1.6, fontFamily: rtl ? 'Tajawal' : null, color: dark ? Colors.white.withValues(alpha: 0.82) : Brand.brown),
+                style: TextStyle(fontSize: rtl ? 17 : 13.5, height: rtl ? 1.8 : 1.6, fontFamily: rtl ? 'Amiri' : null, color: dark ? Colors.white.withValues(alpha: 0.82) : Brand.brown),
               ),
             ],
           ),
@@ -429,7 +429,7 @@ class _PillarCard extends StatelessWidget {
                 style: rtl ? const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w800, color: Brand.brownDark) : agencyStyle(20),
               ),
               const SizedBox(height: 4),
-              Text(pillar.text, style: TextStyle(fontSize: rtl ? 14 : 13, height: rtl ? 1.75 : 1.5, color: Brand.gray, fontFamily: rtl ? 'Tajawal' : null)),
+              Text(pillar.text, style: TextStyle(fontSize: rtl ? 16 : 13, height: rtl ? 1.75 : 1.5, color: Brand.gray, fontFamily: rtl ? 'Amiri' : null)),
             ],
           ),
         ),
