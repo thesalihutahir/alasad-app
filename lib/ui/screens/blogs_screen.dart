@@ -541,8 +541,8 @@ class PostBody extends StatelessWidget {
   Widget build(BuildContext context) {
     // Justified like the website: left-aligned edges for English and Hausa, right for Arabic.
     // Flutter can't insert kashidas or hyphenate, so justification only widens spaces.
-    final base = TextStyle(fontSize: arabic ? 17 : 14.5, height: arabic ? 1.8 : 1.62, color: const Color(0xFF374151), fontFamily: arabic ? 'Amiri' : 'Lato');
-    TextStyle h(double s) => arabic ? TextStyle(fontFamily: 'Tajawal', fontSize: s - 3, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.4) : agencyStyle(s, height: 1.15);
+    final base = TextStyle(fontSize: arabic ? 18 : 15, height: arabic ? 1.85 : 1.68, color: const Color(0xFF374151), fontFamily: arabic ? 'Amiri' : 'Lato');
+    TextStyle h(double s, double ar) => arabic ? TextStyle(fontFamily: 'Tajawal', fontSize: ar, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.45) : agencyStyle(s, height: 1.2);
     return MarkdownBody(
       data: markdown,
       selectable: true,
@@ -553,30 +553,31 @@ class PostBody extends StatelessWidget {
       styleSheet: MarkdownStyleSheet(
         p: base,
         textAlign: WrapAlignment.spaceBetween,
-        blockSpacing: 10,
-        listBullet: base,
+        blockSpacing: 13,
+        listBullet: base.copyWith(color: Brand.gold),
         listIndent: 20,
-        h1: h(25),
-        h2: h(22),
-        h3: h(19),
-        h4: h(17),
-        h5: h(16),
-        h6: h(15),
+        h1: h(25, 22),
+        h2: h(22, 19),
+        h3: h(19, 16.5),
+        h4: h(17, 15),
+        h5: h(16, 15),
+        h6: h(15, 14),
         a: base.copyWith(color: Brand.gold, decoration: TextDecoration.underline),
         strong: base.copyWith(fontWeight: FontWeight.w700, color: Brand.brownDark),
         blockquote: base.copyWith(fontStyle: arabic ? FontStyle.normal : FontStyle.italic, color: Brand.brown),
-        blockquoteDecoration: BoxDecoration(
+        blockquoteDecoration: const BoxDecoration(
           color: Brand.sand,
-          borderRadius: BorderRadius.circular(12),
-          border: const BorderDirectional(start: BorderSide(color: Brand.gold, width: 3)),
+          borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(14)),
+          border: BorderDirectional(start: BorderSide(color: Brand.gold, width: 3)),
         ),
         blockquotePadding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         pPadding: EdgeInsets.zero,
-        h1Padding: const EdgeInsets.only(top: 8),
-        h2Padding: const EdgeInsets.only(top: 8),
-        h3Padding: const EdgeInsets.only(top: 6),
+        h1Padding: const EdgeInsets.only(top: 12),
+        h2Padding: const EdgeInsets.only(top: 12),
+        h3Padding: const EdgeInsets.only(top: 10),
+        h4Padding: const EdgeInsets.only(top: 8),
         horizontalRuleDecoration: BoxDecoration(
-          border: Border(top: BorderSide(color: Brand.brownDark.withValues(alpha: 0.1))),
+          border: Border(top: BorderSide(color: Color(0xFFEBE6DF))),
         ),
       ),
     );

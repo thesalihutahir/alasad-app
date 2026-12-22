@@ -435,7 +435,7 @@ class Prose extends StatelessWidget {
     return JustifiedText(
       text,
       arabic: ar,
-      style: ar ? const TextStyle(fontFamily: 'Tajawal', fontSize: 15, height: 1.8, color: Color(0xFF4B5563)) : const TextStyle(fontSize: 14.5, height: 1.62, color: Color(0xFF4B5563)),
+      style: ar ? const TextStyle(fontFamily: 'Amiri', fontSize: 18, height: 1.85, color: Color(0xFF4B5563)) : const TextStyle(fontSize: 15, height: 1.68, color: Color(0xFF4B5563)),
     );
   }
 }

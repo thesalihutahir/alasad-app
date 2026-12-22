@@ -57,7 +57,7 @@ class _AboutScreenState extends State<AboutScreen> {
         final t = about.lang(_lang);
         final rtl = _lang == 'ar';
         final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
-        final body = TextStyle(fontSize: rtl ? 15.5 : 14.5, height: rtl ? 1.8 : 1.62, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
+        final body = TextStyle(fontSize: rtl ? 18 : 15, height: rtl ? 1.85 : 1.68, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
         return SitePage(
           title: 'About us',
           onRefresh: () => _load(force: true),
@@ -97,7 +97,7 @@ class _AboutScreenState extends State<AboutScreen> {
                           const SizedBox(height: 12),
                           for (final para in t.paragraphs) ...[
                             JustifiedText(para, style: body, arabic: rtl),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 13),
                           ],
                         ],
                       ),

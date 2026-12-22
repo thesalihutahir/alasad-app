@@ -15,7 +15,8 @@ bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0x06
 
 /// Places in [word] (string indices) where a kashida may go, best first (nearer the word's end).
 List<int> _slots(String word) {
-  if (word.contains('لله')) return const []; // keep the ligature of the Name of Allah intact
+  if (word.contains('لله')) return const [];
+  if (word.runes.where((c) => _isArabicLetter(c)).length < 3) return const []; // too short to stretch // keep the ligature of the Name of Allah intact
   final out = <int>[];
   final u = word.codeUnits;
   for (var i = 0; i < u.length; i++) {
@@ -74,15 +75,18 @@ String kashidaJustify(String text, TextStyle style, double width, TextScaler sca
         continue;
       }
       final deficit = width - measure(line.join(' '));
-      // Fill about three quarters of the gap with kashidas, leaving a little to spacing
-      // so the line never grows past the width and re-wraps.
-      var n = ((deficit * 0.75) / tw).floor();
+      // Fill about 70% of the gap with kashidas (same rule as the website), leaving
+      // the rest to spacing so the line never grows past the width and re-wraps.
+      var n = ((deficit * 0.7) / tw).floor();
       final slots = [for (final w in line) _slots(w)];
       final perWord = List.filled(line.length, 0);
+      // Longest words are stretched first.
+      final order = List.generate(line.length, (i) => i)..sort((a, b) => line[b].length.compareTo(line[a].length));
       var round = 0;
       while (n > 0 && round < 3) {
         var placed = false;
-        for (var i = 0; i < line.length && n > 0; i++) {
+        for (final i in order) {
+          if (n <= 0) break;
           if (slots[i].isEmpty || perWord[i] > round) continue;
           perWord[i]++;
           n--;
