@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/about_content.dart';
 import '../../data/content.dart';
 import '../app_scope.dart';
 import '../router.dart';
@@ -26,86 +27,142 @@ class _AboutScreenState extends State<AboutScreen> {
     ('Khidmah (Service)', 'We exist to serve, supporting individuals and communities with compassion and responsibility.', Icons.groups_outlined),
   ];
 
+  String _lang = 'en';
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    AppScope.of(context).content.load('leadership_members');
+    _load();
+  }
+
+  Future<void> _load({bool force = false}) {
+    final c = AppScope.of(context).content;
+    return Future.wait([
+      c.load('leadership_members', force: force),
+      c.loadDoc('general_settings/about'),
+      c.loadDoc('general_settings/partners'),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final c = AppScope.of(context).content;
-    const body = TextStyle(fontSize: 14.5, height: 1.7, color: Color(0xFF4B5563));
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
         final leaders = c.list('leadership_members').where((l) => l['visibility'] == null || l['visibility'] == 'Visible').toList();
+        final about = AboutContent.from(c.doc('general_settings/about'));
+        final partners = partnerList(c.doc('general_settings/partners'));
+        final t = about.lang(_lang);
+        final rtl = _lang == 'ar';
+        final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
+        final body = TextStyle(fontSize: rtl ? 15.5 : 14.5, height: rtl ? 1.9 : 1.7, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
         return SitePage(
           title: 'About us',
-          onRefresh: () => c.load('leadership_members', force: true),
+          onRefresh: () => _load(force: true),
           children: [
-            const DarkHero(
+            DarkHero(
               image: 'assets/images/heroes/about-hero.webp',
-              badge: 'Our Essence',
-              title: 'Faith. Knowledge. Service.',
-              subtitle: 'Building minds, nurturing character, and serving communities through Islamic education and purposeful action.',
+              badge: 'Who we are',
+              title: about.lang('en').tagline,
+              subtitle: 'An Islamic education and community foundation in ${about.location}, since the ${about.established}.',
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('We Are More Than', style: agencyStyle(32, height: 1.0)),
-                  Text('Just A Foundation.', style: agencyStyle(32, color: Brand.gold, height: 1.0)),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Al-Asad Education Foundation is an Islamic educational and community-focused organisation established in the early 2000s, dedicated to the preservation, transmission, and practical application of authentic Islamic knowledge.',
-                    style: body,
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'From its beginnings as a modest learning circle, the foundation has grown into a structured platform for education, da‘wah, mentorship, and community development. Its work is rooted in the Qur’an and Sunnah, guided by scholarship, and driven by sincere service to society.',
-                    style: body,
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Al-Asad exists to nurture individuals who combine sound knowledge with upright character, and who contribute positively to their communities with wisdom, humility, and responsibility.',
-                    style: body,
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(color: Brand.beige.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(18)),
-                    child: Text('“Knowledge without character is a burden. Character without knowledge is blind.”', style: agencyStyle(21, color: Brand.brown, height: 1.25)),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: _LangTabs(value: _lang, onChanged: (v) => setState(() => _lang = v)),
+            ),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOutCubic,
+              child: Directionality(
+                key: ValueKey(_lang),
+                textDirection: dir,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.tagline,
+                            style: rtl ? const TextStyle(fontFamily: 'Tajawal', fontSize: 26, fontWeight: FontWeight.w800, color: Brand.brownDark) : agencyStyle(30, height: 1.05),
+                          ),
+                          const SizedBox(height: 12),
+                          for (final para in t.paragraphs) ...[
+                            Text(para, style: body),
+                            const SizedBox(height: 10),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _FactChip(Icons.location_on_outlined, about.location),
+                          _FactChip(Icons.history_rounded, 'Since the ${about.established}'),
+                          _FactChip(Icons.verified_outlined, about.registration),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(
+                        children: [
+                          _MvCard(title: rtl ? 'رؤيتنا' : (_lang == 'ha' ? 'Hangen nesanmu' : 'Our Vision'), text: t.vision, icon: Icons.visibility_outlined, dark: true, rtl: rtl),
+                          const SizedBox(height: 10),
+                          _MvCard(title: rtl ? 'رسالتنا' : (_lang == 'ha' ? 'Manufarmu' : 'Our Mission'), text: t.mission, icon: Icons.explore_outlined, rtl: rtl),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 30),
+                    SectionTitle(rtl ? 'ما نقوم به' : (_lang == 'ha' ? 'Abin da muke yi' : 'What we do'), size: 26),
+                    const SizedBox(height: 14),
+                    for (final (i, pillar) in t.pillars.indexed) _PillarCard(index: i, pillar: pillar, rtl: rtl),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _MvCard(
-                      title: 'Our Mission',
-                      text: "Expanding access to knowledge through Qur'an-centered and community driven education that nurtures both mind and soul.",
-                      icon: Icons.track_changes_rounded,
-                      dark: true,
+            if (about.photos.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 170,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: about.photos.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) => ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: SizedBox(
+                      width: 230,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Img(about.photos[i].url),
+                          if (about.photos[i].caption.isNotEmpty)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(12, 18, 12, 10),
+                                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)])),
+                                child: Text(about.photos[i].caption, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.35)),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: _MvCard(
-                      title: 'Our Vision',
-                      text: "To be a leading force in transforming education through Qur'an values, excellence in learning, and empowerment of communities.",
-                      icon: Icons.visibility_outlined,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 32),
             _Chairman(),
             const SizedBox(height: 32),
@@ -159,12 +216,19 @@ class _AboutScreenState extends State<AboutScreen> {
                 _PersonRow(name: l.s('name'), role: l.s('position'), bio: l.opt('bio') ?? 'Dedicated to serving the community through excellence and integrity.', image: l.opt('image')),
             const SizedBox(height: 28),
             const _QuranQuote(),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(28, 24, 28, 0),
+            if (partners.isNotEmpty) ...[
+              const SizedBox(height: 30),
+              const SectionTitle('Our Partners', size: 26),
+              const SizedBox(height: 14),
+              _Partners(partners: partners),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
               child: Text(
-                '"Al-Asad Education Foundation continues its journey with humility, purpose, and trust in Allah, seeking to educate, uplift, and serve, today and for generations to come."',
+                about.lang(_lang).closing,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13.5, height: 1.6, color: Brand.brown, fontStyle: FontStyle.italic),
+                textDirection: dir,
+                style: TextStyle(fontSize: 13.5, height: 1.6, color: Brand.brown, fontStyle: rtl ? FontStyle.normal : FontStyle.italic, fontFamily: rtl ? 'Tajawal' : null),
               ),
             ),
           ],
@@ -216,24 +280,199 @@ class _QuranQuote extends StatelessWidget {
 }
 
 class _MvCard extends StatelessWidget {
-  const _MvCard({required this.title, required this.text, required this.icon, this.dark = false});
+  const _MvCard({required this.title, required this.text, required this.icon, this.dark = false, this.rtl = false});
   final String title;
   final String text;
   final IconData icon;
   final bool dark;
+  final bool rtl;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
+    width: double.infinity,
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(color: dark ? Brand.brownDark : Colors.white, borderRadius: BorderRadius.circular(22)),
-    child: Column(
+    child: Stack(
+      children: [
+        PositionedDirectional(
+          end: -40,
+          top: -40,
+          child: Container(
+            width: 140,
+            height: 140,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Brand.gold.withValues(alpha: dark ? 0.15 : 0.1), width: 18)),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: Brand.gold.withValues(alpha: dark ? 0.2 : 0.15), borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, color: Brand.gold, size: 18),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: rtl
+                    ? TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w800, color: dark ? Colors.white : Brand.brownDark)
+                    : agencyStyle(22, color: dark ? Colors.white : Brand.brownDark),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                text,
+                style: TextStyle(fontSize: rtl ? 15 : 13.5, height: rtl ? 1.8 : 1.6, fontFamily: rtl ? 'Tajawal' : null, color: dark ? Colors.white.withValues(alpha: 0.82) : Brand.brown),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _LangTabs extends StatelessWidget {
+  const _LangTabs({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(40)),
+    child: Row(
+      children: [
+        for (final (id, label) in aboutLangs)
+          Expanded(
+            child: GestureDetector(
+              onTap: () => onChanged(id),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: value == id ? Brand.brownDark : Colors.transparent, borderRadius: BorderRadius.circular(40)),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: id == 'ar' ? 'Tajawal' : null,
+                    color: value == id ? Colors.white : Brand.brown,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _FactChip extends StatelessWidget {
+  const _FactChip(this.icon, this.label);
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 32,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.ltr,
+      children: [
+        Icon(icon, size: 14, color: Brand.gold),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+      ],
+    ),
+  );
+}
+
+class _PillarCard extends StatelessWidget {
+  const _PillarCard({required this.index, required this.pillar, required this.rtl});
+  final int index;
+  final AboutPillar pillar;
+  final bool rtl;
+  static const _icons = [Icons.school_outlined, Icons.podcasts_rounded, Icons.volunteer_activism_outlined, Icons.auto_awesome_outlined, Icons.groups_outlined, Icons.lightbulb_outline_rounded];
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+    child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: Brand.gold, size: 24),
-        const SizedBox(height: 10),
-        Text(title, style: agencyStyle(22, color: dark ? Colors.white : Brand.brownDark)),
-        const SizedBox(height: 6),
-        Text(text, style: TextStyle(fontSize: 12.5, height: 1.5, color: dark ? Colors.white.withValues(alpha: 0.8) : Brand.gray)),
+        Container(
+          width: 44,
+          height: 44,
+          decoration: const BoxDecoration(color: Brand.beige, shape: BoxShape.circle),
+          child: Icon(_icons[index % _icons.length], color: Brand.brownDark, size: 21),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                pillar.title,
+                style: rtl ? const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w800, color: Brand.brownDark) : agencyStyle(20),
+              ),
+              const SizedBox(height: 4),
+              Text(pillar.text, style: TextStyle(fontSize: rtl ? 14 : 13, height: rtl ? 1.75 : 1.5, color: Brand.gray, fontFamily: rtl ? 'Tajawal' : null)),
+            ],
+          ),
+        ),
       ],
+    ),
+  );
+}
+
+class _Partners extends StatelessWidget {
+  const _Partners({required this.partners});
+  final List<Partner> partners;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final w = (box.maxWidth - 10) / 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final p in partners)
+              SizedBox(
+                width: w,
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: p.url == null ? null : () => openExternal(p.url!),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 56,
+                            child: p.logo != null
+                                ? Img(p.logo, fit: BoxFit.contain)
+                                : Center(child: Text(p.name.characters.first.toUpperCase(), style: agencyStyle(30, color: Brand.gold))),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(p.name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

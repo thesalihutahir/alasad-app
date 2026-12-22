@@ -2,8 +2,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
-import '../router.dart';
-import '../screens/player_screen.dart';
+import '../screens/audio_play_screen.dart';
 import '../site.dart';
 import '../theme.dart';
 import 'smart_text.dart';
@@ -32,7 +31,7 @@ class MiniPlayer extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => pushFull(context, const PlayerScreen()),
+                      onTap: () => openPlayer(context, a),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

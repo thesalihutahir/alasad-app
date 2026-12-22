@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/comments.dart';
 import '../widgets/smart_text.dart';
 import '../widgets/waveform.dart';
+import 'audio_play_screen.dart';
 
 /// Opens the player for whatever is playing now (from the mini player).
 class PlayerScreen extends StatelessWidget {
@@ -22,7 +23,7 @@ class PlayerScreen extends StatelessWidget {
     final p = AppScope.of(context).player;
     final a = p.current;
     if (a == null) return const Scaffold(backgroundColor: Brand.brownDark, body: SizedBox.shrink());
-    return PlayerView(audio: a, queue: p.queue);
+    return AudioPlayScreen(id: a.id, item: a, queue: p.queue.length > 1 ? p.queue : null);
   }
 }
 
