@@ -35,6 +35,7 @@ class AdminApi {
 
   Future<Map<String, dynamic>> get(String path) => _request('GET', path);
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) => _request('POST', path, body: body);
+  Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) => _request('PUT', path, body: body);
 
   Future<Map<String, dynamic>> _request(String method, String path, {Map<String, dynamic>? body, bool retried = false}) async {
     final token = await auth.idToken();
@@ -45,6 +46,8 @@ class AdminApi {
     try {
       res = method == 'GET'
           ? await _client.get(uri, headers: headers).timeout(const Duration(seconds: 60))
+          : method == 'PUT'
+          ? await _client.put(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 60))
           : await _client.post(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 60));
     } catch (_) {
       throw AdminApiException('No connection. Please check your internet and try again.', code: 'offline');

@@ -12,6 +12,7 @@ import 'editor_screen.dart';
 import 'activity_sheet.dart';
 import 'info_sheet.dart';
 import 'kit.dart';
+import 'live_screen.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
 
@@ -51,6 +52,8 @@ class MoreScreen extends StatelessWidget {
         const Eyebrow('Engagement'),
         CardList(
           children: [
+            item(Icons.live_tv_outlined, 'Go live', const LiveScreen(), note: 'Facebook, with logo and lower third'),
+            item(Icons.tune_rounded, 'Live control', const LiveControlScreen(), note: 'Change the lower third from this phone'),
             item(Icons.send_outlined, 'App notifications', const NotifyScreen(), cap: 'push.send'),
             item(Icons.volunteer_activism_outlined, 'Donations', const DonationsScreen(), cap: 'finance.read'),
           ],

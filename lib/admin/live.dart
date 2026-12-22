@@ -1,0 +1,349 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'data.dart';
+
+/// Facebook's live server (RTMPS). The stream key is added to the end.
+const facebookServer = 'rtmps://live-api-s.facebook.com:443/rtmp/';
+
+/// What the live sends: 720p at 30 frames a second, about 3 Mbps (Facebook's advice for 720p),
+/// and a 1080p copy at about 5 Mbps kept on the phone (about 2.2 GB an hour).
+const liveWidth = 1280, liveHeight = 720, liveBitrate = 3000000;
+const recordWidth = 1920, recordHeight = 1080, recordBitrate = 5000000;
+
+class LiveSpeaker {
+  const LiveSpeaker({required this.name, this.topic = '', this.lang = 'en'});
+  final String name;
+  final String topic;
+  final String lang; // en, ha, ar
+  Map<String, dynamic> toJson() => {'name': name, 'topic': topic, 'lang': lang};
+  static LiveSpeaker from(Map m) => LiveSpeaker(name: '${m['name'] ?? ''}', topic: '${m['topic'] ?? ''}', lang: const ['en', 'ha', 'ar'].contains(m['lang']) ? '${m['lang']}' : 'en');
+}
+
+/// The lower third and logo shown on the picture.
+class LiveOverlay {
+  const LiveOverlay({this.showLogo = true, this.showLower = true, this.name = '', this.topic = '', this.lang = 'en'});
+  final bool showLogo;
+  final bool showLower;
+  final String name;
+  final String topic;
+  final String lang;
+
+  LiveOverlay copyWith({bool? showLogo, bool? showLower, String? name, String? topic, String? lang}) =>
+      LiveOverlay(showLogo: showLogo ?? this.showLogo, showLower: showLower ?? this.showLower, name: name ?? this.name, topic: topic ?? this.topic, lang: lang ?? this.lang);
+
+  Map<String, dynamic> toJson() => {
+    'logo': {'show': showLogo},
+    'lowerThird': {'show': showLower, 'name': name, 'topic': topic, 'lang': lang},
+  };
+
+  static LiveOverlay from(Map<String, dynamic> m) {
+    final l = m['lowerThird'] is Map ? (m['lowerThird'] as Map) : const {};
+    final g = m['logo'] is Map ? (m['logo'] as Map) : const {};
+    return LiveOverlay(
+      showLogo: g['show'] != false,
+      showLower: l['show'] == true,
+      name: '${l['name'] ?? ''}',
+      topic: '${l['topic'] ?? ''}',
+      lang: const ['en', 'ha', 'ar'].contains(l['lang']) ? '${l['lang']}' : 'en',
+    );
+  }
+
+  bool same(LiveOverlay o) => jsonEncode(toJson()) == jsonEncode(o.toJson());
+}
+
+/// Live settings: from the website (/api/admin/live) when it has them, otherwise kept on this
+/// phone (the key in Android's encrypted storage) until the website's part is published.
+class LiveSettings {
+  LiveSettings({
+    required this.keySet,
+    required this.keyHint,
+    required this.server,
+    required this.speakers,
+    required this.canGoLive,
+    required this.canManage,
+    required this.fromServer,
+    this.localKey = '',
+    this.allowed = const [],
+    this.admins = const [],
+  });
+  bool keySet;
+  String keyHint;
+  String server;
+  List<LiveSpeaker> speakers;
+  final bool canGoLive;
+  final bool canManage;
+  final bool fromServer;
+  String localKey;
+  List<String> allowed;
+
+  /// Super Admins only: [{uid, name, photoURL, allowed}].
+  final List<Map<String, dynamic>> admins;
+
+  static String hintOf(String key) => key.trim().length <= 4 ? '' : '•••• •••• ${key.trim().substring(key.trim().length - 4)}';
+}
+
+class LiveService {
+  LiveService(this.data);
+  final AdminData data;
+  AdminApi get api => data.api;
+
+  static const _storage = FlutterSecureStorage();
+  static const _keyName = 'live_stream_key';
+  static const _speakersName = 'live_speakers';
+
+  bool get _super => data.profile?.isSuper ?? false;
+
+  static bool _missing(Object e) => e is AdminApiException && (e.status == 404 || e.status == 405);
+
+  Future<LiveSettings> load() async {
+    try {
+      final r = await api.get('/api/admin/live');
+      return LiveSettings(
+        keySet: r['keySet'] == true,
+        keyHint: '${r['keyHint'] ?? ''}',
+        server: '${r['server'] ?? ''}'.isEmpty ? facebookServer : '${r['server']}',
+        speakers: [for (final s in (r['speakers'] as List? ?? const [])) LiveSpeaker.from(s as Map)],
+        canGoLive: r['canGoLive'] == true,
+        canManage: r['canManage'] == true,
+        fromServer: true,
+        allowed: [for (final u in (r['allowed'] as List? ?? const [])) '$u'],
+        admins: [for (final a in (r['admins'] as List? ?? const [])) (a as Map).cast<String, dynamic>()],
+      );
+    } catch (e) {
+      if (!_missing(e)) rethrow;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    List<LiveSpeaker> speakers = [];
+    try {
+      speakers = [for (final s in (jsonDecode(prefs.getString(_speakersName) ?? '[]') as List)) LiveSpeaker.from(s as Map)];
+    } catch (_) {}
+    final key = _super ? (await _storage.read(key: _keyName) ?? '') : '';
+    return LiveSettings(keySet: key.isNotEmpty, keyHint: LiveSettings.hintOf(key), localKey: key, server: facebookServer, speakers: speakers, canGoLive: _super, canManage: _super, fromServer: false);
+  }
+
+  /// The full address to send the live to, asked for just before connecting (the website logs it).
+  Future<String> streamUrl(LiveSettings s) async {
+    var key = s.localKey;
+    var server = s.server;
+    if (s.fromServer) {
+      try {
+        final r = await api.get('/api/admin/live?withKey=1');
+        key = '${r['key'] ?? ''}';
+        if ('${r['server'] ?? ''}'.isNotEmpty) server = '${r['server']}';
+      } on AdminApiException catch (e) {
+        if (e.status == 409) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
+        rethrow;
+      }
+    }
+    key = key.trim();
+    if (key.isEmpty) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
+    if (key.startsWith('rtmp')) return key;
+    return server.endsWith('/') ? '$server$key' : '$server/$key';
+  }
+
+  Future<void> saveKey(LiveSettings s, String key) async {
+    if (s.fromServer) {
+      await api.put('/api/admin/live', {'key': key.trim()});
+    } else {
+      await _storage.write(key: _keyName, value: key.trim());
+      s.localKey = key.trim();
+    }
+    s.keySet = key.trim().isNotEmpty;
+    s.keyHint = LiveSettings.hintOf(key);
+  }
+
+  Future<void> saveSpeakers(LiveSettings s, List<LiveSpeaker> speakers) async {
+    if (s.fromServer) {
+      await api.put('/api/admin/live', {
+        'speakers': [for (final x in speakers) x.toJson()],
+      });
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_speakersName, jsonEncode([for (final x in speakers) x.toJson()]));
+    }
+    s.speakers = speakers;
+  }
+
+  Future<void> saveAllowed(LiveSettings s, List<String> uids) async {
+    await api.put('/api/admin/live', {'allowed': uids});
+    s.allowed = uids;
+  }
+
+  /// Tells the website the live started or ended (it shows the live and sends the notification).
+  /// Returns false when the website does not have this yet.
+  Future<bool> status(String state, {String title = '', bool showOnSite = true, bool notify = false, LiveOverlay? overlay, String? reason}) async {
+    try {
+      await api.post('/api/admin/live/status', {
+        'state': state,
+        'title': title,
+        'showOnSite': showOnSite,
+        'notify': notify,
+        if (state == 'live') 'startedAt': DateTime.now().toUtc().toIso8601String(),
+        if (overlay != null) ...overlay.toJson(),
+        'reason': ?reason,
+      });
+      return true;
+    } catch (e) {
+      if (_missing(e)) return false;
+      rethrow;
+    }
+  }
+
+  /// The shared live state (lower third, title...) that a second admin can change:
+  /// {sessionId, state: idle|live, title, logo, lowerThird, rev, updatedBy}.
+  /// Null when the website does not have Live control yet.
+  Future<Map<String, dynamic>?> state() async {
+    try {
+      final r = await api.get('/api/admin/live/state');
+      return r['live'] is Map ? (r['live'] as Map).cast<String, dynamic>() : r;
+    } catch (e) {
+      if (_missing(e)) return null;
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>?> patchState(Map<String, dynamic> patch, {int? baseRev}) async {
+    try {
+      final r = await api.post('/api/admin/live/state', {'patch': patch, 'baseRev': ?baseRev});
+      return r['live'] is Map ? (r['live'] as Map).cast<String, dynamic>() : r;
+    } catch (e) {
+      if (_missing(e)) return null;
+      rethrow;
+    }
+  }
+}
+
+/// Talks to the phone's live engine (LiveStreamer.java).
+class LiveEngine {
+  static const _ch = MethodChannel('alasad/live');
+  static const _events = EventChannel('alasad/live/events');
+  static const _video = MethodChannel('alasad/video');
+
+  Stream<Map<String, dynamic>> get events => _events.receiveBroadcastStream().map((e) => (e as Map).cast<String, dynamic>());
+
+  Future<bool> permissions() async => await _ch.invokeMethod<bool>('permissions') ?? false;
+
+  /// Starts the camera preview; returns the Flutter texture and the size the phone records at.
+  Future<({int texture, int recordHeight})> open() async {
+    final r = (await _ch.invokeMethod<Map>('open', {
+      'width': liveWidth,
+      'height': liveHeight,
+      'fps': 30,
+      'bitrate': liveBitrate,
+      'recordWidth': recordWidth,
+      'recordHeight': recordHeight,
+      'recordBitrate': recordBitrate,
+    }))!;
+    return (texture: (r['textureId'] as num).toInt(), recordHeight: (r['recordHeight'] as num?)?.toInt() ?? liveHeight);
+  }
+
+  Future<void> overlay(Uint8List? png) => _ch.invokeMethod('overlay', {'png': png});
+  Future<void> start(String url, String? recordPath) => _ch.invokeMethod('start', {'url': url, 'recordPath': recordPath});
+  Future<({String? path, int bytes})> stop() async {
+    final r = await _ch.invokeMethod<Map>('stop') ?? const {};
+    return (path: r['path'] as String?, bytes: (r['bytes'] as num?)?.toInt() ?? 0);
+  }
+
+  Future<void> flip() => _ch.invokeMethod('flip');
+  Future<void> mute(bool on) => _ch.invokeMethod('mute', {'on': on});
+  Future<void> keepScreenOn(bool on) => _ch.invokeMethod('keepScreenOn', {'on': on}).catchError((Object _) {});
+  Future<void> close() => _ch.invokeMethod('close').catchError((Object _) {});
+  Future<String> toGallery(String path, String name) async => await _ch.invokeMethod<String>('toGallery', {'path': path, 'name': name}) ?? '';
+
+  static Future<int> freeSpace(String path) async {
+    try {
+      return (await _video.invokeMethod<num>('freeSpace', {'path': path}))?.toInt() ?? -1;
+    } catch (_) {
+      return -1;
+    }
+  }
+
+  /// Where the copy is recorded: the app's own folder on the phone's storage.
+  static Future<Directory> recordDir() async {
+    final base = await getExternalStorageDirectory() ?? await getApplicationSupportDirectory();
+    final d = Directory('${base.path}/Live');
+    await d.create(recursive: true);
+    return d;
+  }
+}
+
+/// Draws the overlay (logo top right, lower third bottom left, or bottom right for Arabic)
+/// as a transparent picture the size of the live frame.
+class OverlayPainter {
+  static ui.Image? _logo;
+
+  static Future<ui.Image> _loadLogo() async {
+    if (_logo != null) return _logo!;
+    final bytes = await rootBundle.load('assets/images/logo.png');
+    final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List());
+    return _logo = (await codec.getNextFrame()).image;
+  }
+
+  static Future<Uint8List> render(LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    final u = height / 720; // design unit
+    if (o.showLogo) {
+      final logo = await _loadLogo();
+      final lh = 50 * u;
+      final lw = logo.width * lh / logo.height;
+      final pad = 12 * u;
+      final box = RRect.fromRectAndRadius(Rect.fromLTWH(width - 28 * u - lw - pad * 2, 26 * u, lw + pad * 2, lh + pad * 1.4), Radius.circular(14 * u));
+      c.drawRRect(box, Paint()..color = const Color(0xF2FFFFFF));
+      paintImage(canvas: c, rect: Rect.fromLTWH(box.left + pad, box.top + pad * 0.7, lw, lh), image: logo, filterQuality: FilterQuality.high);
+    }
+    if (o.showLower && o.name.trim().isNotEmpty) {
+      final ar = o.lang == 'ar';
+      final dir = ar ? TextDirection.rtl : TextDirection.ltr;
+      TextPainter tp(String s, TextStyle st) => TextPainter(
+        text: TextSpan(text: s, style: st),
+        textDirection: dir,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: width * 0.62);
+      final name = tp(
+        o.name.trim(),
+        TextStyle(fontFamily: ar ? 'Tajawal' : 'Agency', fontWeight: ar ? FontWeight.w700 : FontWeight.w400, fontSize: (ar ? 34 : 38) * u, color: Colors.white, height: 1.1),
+      );
+      final topic = o.topic.trim().isEmpty
+          ? null
+          : tp(o.topic.trim(), TextStyle(fontFamily: ar ? 'Tajawal' : 'Lato', fontWeight: FontWeight.w700, fontSize: 18 * u, color: const Color(0xFF432E16), height: 1.2));
+      final side = 44 * u;
+      final bottom = height - 46 * u;
+      final topicH = topic == null ? 0.0 : topic.height + 14 * u;
+      final nameH = name.height + 18 * u;
+      final nameW = name.width + 40 * u;
+      final top = bottom - topicH - nameH;
+      final accent = 6 * u;
+      final nx = ar ? width - side - nameW : side;
+      // Name bar: dark brown with a gold edge (on the outer side).
+      c.drawRect(Rect.fromLTWH(nx, top, nameW, nameH), Paint()..color = const Color(0xEB432E16));
+      c.drawRect(Rect.fromLTWH(ar ? nx + nameW - accent : nx, top, accent, nameH), Paint()..color = const Color(0xFFD17600));
+      name.paint(c, Offset(nx + 20 * u + (ar ? -accent / 2 : accent / 2), top + 9 * u));
+      if (topic != null) {
+        final tw = topic.width + 28 * u;
+        final tx = ar ? width - side - tw : side;
+        c.drawRect(Rect.fromLTWH(tx, top + nameH, tw, topicH), Paint()..color = const Color(0xF7FFFFFF));
+        topic.paint(c, Offset(tx + 14 * u, top + nameH + 7 * u));
+      }
+    }
+    final img = await rec.endRecording().toImage(width, height);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  }
+}
+
+String fmtClock(Duration d) {
+  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+}

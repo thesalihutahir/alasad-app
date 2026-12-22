@@ -9,6 +9,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:alasad_app/admin/admin_push.dart';
+import 'package:alasad_app/admin/live.dart';
 import 'package:alasad_app/config.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -70,6 +71,37 @@ Future<void> main() async {
   }
   await _videoCheck();
   await _pushCheck();
+  await _liveCheck();
+}
+
+/// Going live (RootEncoder): camera preview with the overlay, streamed over RTMP to a
+/// listener CI runs on the host (10.0.2.2), with the copy recorded on the phone.
+Future<void> _liveCheck() async {
+  final engine = LiveEngine();
+  final events = <String>[];
+  var connected = false;
+  final sub = engine.events.listen((e) {
+    events.add('${e['type']}');
+    if (e['type'] == 'connected') connected = true;
+  });
+  try {
+    final r = await engine.open();
+    await engine.overlay(await OverlayPainter.render(const LiveOverlay(name: 'Sheikh Test', topic: 'CI check')));
+    final dir = await LiveEngine.recordDir();
+    final path = '${dir.path}/ci_live.mp4';
+    await engine.start('rtmp://10.0.2.2:1935/live/test', path);
+    await Future<void>.delayed(const Duration(seconds: 15));
+    final out = await engine.stop();
+    await engine.close();
+    final ok = connected && out.bytes > 100000;
+    // ignore: avoid_print
+    print('LIVE_RESULT ok=$ok connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} events=${events.toSet().join(',')}');
+  } catch (e) {
+    // ignore: avoid_print
+    print('LIVE_RESULT ok=false error=$e events=${events.toSet().join(',')}');
+  } finally {
+    await sub.cancel();
+  }
 }
 
 Future<void> _videoCheck() async {

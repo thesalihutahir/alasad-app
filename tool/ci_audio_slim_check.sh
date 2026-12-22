@@ -4,6 +4,12 @@ set -u
 mkdir -p media-check
 PKG=org.alasadfoundation.app.admin
 adb install -r build/app/outputs/flutter-apk/app-admin-release.apk
+# Going live: the app streams to an RTMP listener on this machine (10.0.2.2 from the emulator).
+adb shell pm grant $PKG android.permission.CAMERA || true
+adb shell pm grant $PKG android.permission.RECORD_AUDIO || true
+if command -v ffmpeg >/dev/null; then
+  (ffmpeg -nostdin -loglevel error -listen 1 -timeout 600 -i rtmp://0.0.0.0:1935/live/test -c copy -f flv media-check/live.flv > media-check/live-ffmpeg.txt 2>&1 &)
+fi
 # The video check reads a clip from the app's own external folder (made by ffmpeg in CI).
 if [ -f media-check-src/src.mp4 ]; then
   adb shell mkdir -p /sdcard/Android/data/$PKG/files
@@ -49,6 +55,20 @@ echo "${yline:-VIDEO_PLAY_RESULT none}" | tee media-check/video-play-result.txt
 case "$yline" in
   *"ok=true"*) echo "video player works" ;;
   *) echo "::error::Admin video player check failed: ${yline:-no result}"; adb logcat -d | grep -iE "ExoPlayer|media3|VideoPlayer|PlaybackException" | tail -40; exit 1 ;;
+esac
+# Going live: wait for its result (informational for now: the emulator's camera is a stand-in).
+lline=""
+for i in $(seq 1 18); do
+  lline=$(adb logcat -d 2>/dev/null | grep -m1 "LIVE_RESULT" || true)
+  [ -n "$lline" ] && break
+  sleep 5
+done
+sleep 2
+flv=$(stat -c %s media-check/live.flv 2>/dev/null || echo 0)
+echo "${lline:-LIVE_RESULT none} receivedBytes=$flv" | tee media-check/live-result.txt
+case "$lline" in
+  *"ok=true"*) echo "going live works" ;;
+  *) echo "::warning::Live check did not pass: ${lline:-no result}"; adb logcat -d | grep -iE "pedro|LiveStreamer|Camera2|rtmp|GlStream|exception" | tail -60 ;;
 esac
 case "$vline" in
   *"ok=true"*) [ "$service" = "yes" ] && echo "video slimmer works" || { echo "::error::Video slimmer ran but its foreground service was not seen"; exit 1; } ;;

@@ -9,7 +9,7 @@ import '../api.dart';
 import '../data.dart';
 import '../schema.dart';
 import '../uploads.dart';
-import '../video_upload.dart' show VideoUploader;
+import '../video_upload.dart' show ChosenVideo, VideoQuality, VideoUploader;
 import 'content_screen.dart' show titleOf;
 import 'info_sheet.dart' show watDateTime;
 import 'kit.dart';
@@ -21,12 +21,23 @@ import 'video_field.dart';
 /// Files are uploaded first, then the item is saved through the website's
 /// server (which checks permissions and keeps version history).
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, required this.def, this.id});
+  const EditorScreen({super.key, required this.def, this.id, this.preset});
   final CollectionDef def;
   final String? id;
 
+  /// Starting values for a new item, and a video to upload straight away (from a live).
+  final EditorPreset? preset;
+
   @override
   State<EditorScreen> createState() => _EditorScreenState();
+}
+
+/// What a new item starts with (used by "Save to website" after a live).
+class EditorPreset {
+  const EditorPreset({this.values = const {}, this.video, this.quality});
+  final Map<String, dynamic> values;
+  final ChosenVideo? video;
+  final VideoQuality? quality;
 }
 
 class _EditorScreenState extends State<EditorScreen> {
@@ -101,7 +112,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (bank is Map) doc.addAll(bank.cast<String, dynamic>());
       }
       for (final f in def.fields) {
-        var value = creating ? f.initial : _read(doc, f.key);
+        var value = creating ? (widget.preset?.values[f.key] ?? f.initial) : _read(doc, f.key);
         if (value == null && def.settings) value = f.initial;
         if (creating && f.type == F.date) value = _ymd(DateTime.now());
         if (value is DateTime && f.type == F.date) value = _ymd(value);
@@ -1207,6 +1218,8 @@ class _EditorScreenState extends State<EditorScreen> {
           value: _v[f.key] is Map ? (_v[f.key] as Map).cast<String, dynamic>() : null,
           thumbnail: '${_v['thumbnail'] ?? ''}',
           enabled: enabled && !_saving,
+          initialVideo: creating ? widget.preset?.video : null,
+          initialQuality: widget.preset?.quality,
           onChange: (v) => setState(() => _v[f.key] = v),
           // A cover chosen by hand always wins; the one taken from the video only fills an empty
           // or YouTube cover (same rule as the website's Admin).

@@ -17,7 +17,18 @@ import 'scope.dart';
 /// VideoFileField: choose a video, it is made smaller on the phone and uploaded
 /// straight away; the item stores the result in `videoFile`.
 class VideoFileField extends StatefulWidget {
-  const VideoFileField({super.key, required this.value, required this.thumbnail, required this.onChange, required this.onCover, required this.onBusy, this.enabled = true, this.autoCoverToken = 0});
+  const VideoFileField({
+    super.key,
+    required this.value,
+    required this.thumbnail,
+    required this.onChange,
+    required this.onCover,
+    required this.onBusy,
+    this.enabled = true,
+    this.autoCoverToken = 0,
+    this.initialVideo,
+    this.initialQuality,
+  });
 
   final Map<String, dynamic>? value;
   final String thumbnail;
@@ -32,6 +43,10 @@ class VideoFileField extends StatefulWidget {
   /// True while a video or a cover is being prepared or uploaded (saving waits).
   final ValueChanged<bool> onBusy;
   final bool enabled;
+
+  /// A video to upload as soon as the form opens (the recording of a live), at this quality.
+  final ChosenVideo? initialVideo;
+  final VideoQuality? initialQuality;
 
   @override
   State<VideoFileField> createState() => _VideoFileFieldState();
@@ -60,8 +75,19 @@ class _VideoFileFieldState extends State<VideoFileField> {
     super.dispose();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.initialVideo;
+    if (v != null) {
+      if (widget.initialQuality != null && videoQualities.any((q) => q.id == widget.initialQuality!.id)) _quality = widget.initialQuality!.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startUpload(v, widget.initialQuality);
+      });
+    }
+  }
+
   Future<void> _choose() async {
-    final data = AdminScope.read(context);
     ChosenVideo? chosen;
     try {
       chosen = await VideoUploader.pick();
@@ -70,15 +96,20 @@ class _VideoFileFieldState extends State<VideoFileField> {
       return;
     }
     if (chosen == null || !mounted) return;
+    await _startUpload(chosen, null);
+  }
+
+  Future<void> _startUpload(ChosenVideo chosen, VideoQuality? forced) async {
+    final data = AdminScope.read(context);
     if (chosen.size <= 0) {
       toast(context, 'That file is empty.');
       return;
     }
-    final quality = videoQualities.firstWhere((q) => q.id == _quality);
+    final quality = forced ?? videoQualities.firstWhere((q) => q.id == _quality);
     final uploader = VideoUploader(data.api);
     final cancel = _cancel = VideoCancel();
     setState(() {
-      _name = chosen!.name;
+      _name = chosen.name;
       _stage = 'prepare';
       _progress = 0;
       _waiting = false;

@@ -2,6 +2,7 @@ package org.alasadfoundation.app;
 
 import android.os.Bundle;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.ryanheise.audioservice.AudioServiceFragmentActivity;
@@ -20,6 +21,13 @@ public class AdminActivity extends AudioServiceFragmentActivity {
         final io.flutter.plugin.common.BinaryMessenger messenger = AudioServicePlugin.getFlutterEngine(this).getDartExecutor().getBinaryMessenger();
         AudioSlimmer.register(messenger);
         VideoSlimmer.register(messenger, this);
+        LiveStreamer.register(messenger, this, AudioServicePlugin.getFlutterEngine(this).getRenderer());
         super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        LiveStreamer.onPermissionResult(requestCode, grantResults);
     }
 }

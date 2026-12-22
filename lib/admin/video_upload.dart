@@ -23,6 +23,9 @@ class VideoQuality {
 const videoQualities = [VideoQuality('small', 'Smaller file', '480p, about 300 MB per hour', 480, 600000), VideoQuality('clear', 'Clearer picture', '720p, about 600 MB per hour', 720, 1270000)];
 const videoAudioBitrate = 64000;
 
+/// Uploads the file as it is, without making it smaller (live recordings already in MP4, up to 4 GB).
+const originalQuality = VideoQuality('original', 'Original quality', 'as recorded, up to 4 GB', 0, 0);
+
 String fmtSize(num b) => b >= 1073741824 ? '${(b / 1073741824).toStringAsFixed(1)} GB' : (b >= 1048576 ? '${(b / 1048576).round()} MB' : '${math.max(1, (b / 1024).round())} KB');
 
 String fmtDuration(num s) {
@@ -188,7 +191,7 @@ class VideoUploader {
     final container = '${probe['container'] ?? ''}';
     final isMp4 = container == 'video/mp4' || (container.isEmpty && chosen.name.toLowerCase().endsWith('.mp4'));
     final usable = isMp4 && probe['videoMime'] == 'video/avc' && (audio.isEmpty || audio == 'audio/mp4a-latm');
-    final small = durationS > 0 && size * 8 / durationS <= (quality.bitrate + videoAudioBitrate) * 1.25;
+    final small = quality.side == 0 || (durationS > 0 && size * 8 / durationS <= (quality.bitrate + videoAudioBitrate) * 1.25);
     final modified = (await file.lastModified()).millisecondsSinceEpoch;
     final fp = [chosen.name, size, modified, quality.id].join('|');
 

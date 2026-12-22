@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- Videos are made smaller and uploaded with a progress notification, even with the phone locked. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <!-- Going live: camera and microphone (the Admin app only). -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application>
         <!-- The Admin app has no audio player: use its own activity instead. -->
         <activity

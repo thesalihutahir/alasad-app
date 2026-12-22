@@ -1,0 +1,394 @@
+package org.alasadfoundation.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.SurfaceTexture;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.view.Surface;
+import android.view.WindowManager;
+
+import androidx.annotation.NonNull;
+
+import com.pedro.common.ConnectChecker;
+import com.pedro.common.StreamingStatsReport;
+import com.pedro.encoder.input.gl.render.filters.object.ImageObjectFilterRender;
+import com.pedro.encoder.input.sources.audio.MicrophoneSource;
+import com.pedro.encoder.input.sources.video.Camera2Source;
+import com.pedro.library.base.recording.RecordController;
+import com.pedro.library.generic.GenericStream;
+import com.pedro.library.util.QueueAwareBitrateAdapter;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+import io.flutter.plugin.common.BinaryMessenger;
+import io.flutter.plugin.common.EventChannel;
+import io.flutter.plugin.common.MethodChannel;
+import io.flutter.view.TextureRegistry;
+
+/**
+ * Going live from the Admin app (RootEncoder). One camera picture, drawn with the overlay
+ * (logo and lower third, a transparent picture the app draws), goes to two encoders: the
+ * live stream (RTMPS to Facebook) and, when the camera allows it, a sharper copy saved on
+ * the phone. Channel "alasad/live":
+ *   permissions                                   -> true when camera and microphone are allowed (asks first)
+ *   open {width, height, fps, bitrate, recordWidth, recordHeight, recordBitrate}
+ *                                                 -> {textureId, recordWidth, recordHeight}; starts the preview
+ *   overlay {png}                                 -> draws that picture over the whole frame (null removes it)
+ *   start {url, recordPath}                       -> connects; "event" calls report how it goes
+ *   stop                                          -> {path, bytes}: ends the live and the recording
+ *   flip / mute {on}                              -> camera and microphone
+ *   keepScreenOn {on}
+ *   toGallery {path, name}                        -> moves the recording to the phone's Gallery (Movies/Al-Asad Live)
+ *   close                                         -> releases the camera
+ * Events on "alasad/live/events": {type: connected|failed|retrying|disconnected|auth|stats|record|error, ...}
+ */
+final class LiveStreamer implements ConnectChecker {
+    private static final int AUDIO_BITRATE = 128_000;
+    private static final int RETRIES = 24; // about two minutes at 5 s each
+
+    private static LiveStreamer instance;
+    private static MethodChannel.Result pendingPermission;
+
+    private final Activity activity;
+    private final TextureRegistry textures;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private EventChannel.EventSink sink;
+
+    private GenericStream stream;
+    private TextureRegistry.SurfaceTextureEntry texture;
+    private Surface previewSurface;
+    private ImageObjectFilterRender overlay;
+    private QueueAwareBitrateAdapter adapter;
+    private int videoBitrate;
+    private String recordPath;
+    private boolean stopping;
+
+    private LiveStreamer(Activity activity, TextureRegistry textures) {
+        this.activity = activity;
+        this.textures = textures;
+    }
+
+    static void register(BinaryMessenger messenger, Activity activity, TextureRegistry textures) {
+        final LiveStreamer live = instance = new LiveStreamer(activity, textures);
+        new EventChannel(messenger, "alasad/live/events").setStreamHandler(new EventChannel.StreamHandler() {
+            @Override
+            public void onListen(Object arguments, EventChannel.EventSink events) {
+                live.sink = events;
+            }
+
+            @Override
+            public void onCancel(Object arguments) {
+                live.sink = null;
+            }
+        });
+        new MethodChannel(messenger, "alasad/live").setMethodCallHandler((call, result) -> {
+            try {
+                switch (call.method) {
+                    case "permissions":
+                        live.permissions(result);
+                        break;
+                    case "open":
+                        result.success(live.open(call.argument("width"), call.argument("height"), call.argument("fps"), call.argument("bitrate"),
+                                call.argument("recordWidth"), call.argument("recordHeight"), call.argument("recordBitrate")));
+                        break;
+                    case "overlay":
+                        live.setOverlay(call.argument("png"));
+                        result.success(null);
+                        break;
+                    case "start":
+                        live.start(call.argument("url"), call.argument("recordPath"));
+                        result.success(null);
+                        break;
+                    case "stop":
+                        result.success(live.stop());
+                        break;
+                    case "flip":
+                        if (live.stream != null && live.stream.getVideoSource() instanceof Camera2Source) {
+                            ((Camera2Source) live.stream.getVideoSource()).switchCamera();
+                        }
+                        result.success(null);
+                        break;
+                    case "mute": {
+                        final Boolean on = call.argument("on");
+                        if (live.stream != null && live.stream.getAudioSource() instanceof MicrophoneSource) {
+                            final MicrophoneSource mic = (MicrophoneSource) live.stream.getAudioSource();
+                            if (Boolean.TRUE.equals(on)) mic.mute();
+                            else mic.unMute();
+                        }
+                        result.success(null);
+                        break;
+                    }
+                    case "keepScreenOn": {
+                        final Boolean on = call.argument("on");
+                        if (Boolean.TRUE.equals(on)) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        result.success(null);
+                        break;
+                    }
+                    case "toGallery": {
+                        final String path = call.argument("path");
+                        final String name = call.argument("name");
+                        new Thread(() -> {
+                            try {
+                                final String where = toGallery(activity.getApplicationContext(), path, name);
+                                live.main.post(() -> result.success(where));
+                            } catch (Throwable e) {
+                                live.main.post(() -> result.error("gallery_failed", String.valueOf(e.getMessage()), null));
+                            }
+                        }).start();
+                        break;
+                    }
+                    case "close":
+                        live.close();
+                        result.success(null);
+                        break;
+                    default:
+                        result.notImplemented();
+                }
+            } catch (Throwable e) {
+                result.error("live_failed", String.valueOf(e.getMessage()), null);
+            }
+        });
+    }
+
+    /** Called by AdminActivity with the answer to the camera and microphone question. */
+    static void onPermissionResult(int requestCode, @NonNull int[] grantResults) {
+        if (requestCode != 7301 || pendingPermission == null) return;
+        boolean ok = grantResults.length > 0;
+        for (int g : grantResults) ok &= g == PackageManager.PERMISSION_GRANTED;
+        pendingPermission.success(ok);
+        pendingPermission = null;
+    }
+
+    private void permissions(MethodChannel.Result result) {
+        final String[] wanted = {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO};
+        boolean ok = true;
+        for (String p : wanted) ok &= activity.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+        if (ok) {
+            result.success(true);
+            return;
+        }
+        if (pendingPermission != null) pendingPermission.success(false);
+        pendingPermission = result;
+        activity.requestPermissions(wanted, 7301);
+    }
+
+    private Map<String, Object> open(Integer width, Integer height, Integer fps, Integer bitrate, Integer recordWidth, Integer recordHeight, Integer recordBitrate) {
+        close();
+        recordPath = null;
+        final int w = width == null ? 1280 : width, h = height == null ? 720 : height, f = fps == null ? 30 : fps;
+        videoBitrate = bitrate == null ? 3_000_000 : bitrate;
+        stream = new GenericStream(activity.getApplicationContext(), this);
+        stream.getGlInterface().setAutoHandleOrientation(true);
+        stream.getStreamClient().setReTries(RETRIES);
+        int rw = recordWidth == null ? 0 : recordWidth, rh = recordHeight == null ? 0 : recordHeight;
+        final int rb = recordBitrate == null ? videoBitrate : recordBitrate;
+        boolean ok = false;
+        if (rw > w && rh > h) {
+            // A sharper copy on the phone, if the camera and the phone's encoders allow it.
+            try {
+                ok = stream.prepareVideo(w, h, videoBitrate, f, 2, 0, -1, -1, rw, rh, rb);
+            } catch (Throwable e) {
+                ok = false;
+            }
+        }
+        if (!ok) {
+            rw = w;
+            rh = h;
+            ok = stream.prepareVideo(w, h, videoBitrate, f, 2, 0, -1, -1, 0, 0, videoBitrate);
+        }
+        if (!ok) throw new IllegalStateException("This phone's camera could not start at " + h + "p.");
+        if (!stream.prepareAudio(44100, true, AUDIO_BITRATE, true, true)) throw new IllegalStateException("The microphone could not start.");
+        adapter = new QueueAwareBitrateAdapter(videoBitrate + AUDIO_BITRATE, rate -> {
+            if (stream != null) stream.setVideoBitrateOnFly(Math.max(300_000, rate - AUDIO_BITRATE));
+        });
+        texture = textures.createSurfaceTexture();
+        final SurfaceTexture st = texture.surfaceTexture();
+        st.setDefaultBufferSize(w, h);
+        previewSurface = new Surface(st);
+        stream.startPreview(previewSurface, w, h);
+        overlay = new ImageObjectFilterRender();
+        stream.getGlInterface().addFilter(overlay);
+        overlay.setScale(100f, 100f);
+        overlay.setPosition(0f, 0f);
+        final Map<String, Object> out = new HashMap<>();
+        out.put("textureId", texture.id());
+        out.put("recordWidth", rw);
+        out.put("recordHeight", rh);
+        return out;
+    }
+
+    private void setOverlay(byte[] png) {
+        if (overlay == null) return;
+        if (png == null || png.length == 0) {
+            overlay.setImage(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888));
+            return;
+        }
+        final Bitmap b = BitmapFactory.decodeByteArray(png, 0, png.length);
+        if (b != null) overlay.setImage(b);
+    }
+
+    private void start(String url, String path) {
+        if (stream == null) throw new IllegalStateException("The camera is not ready.");
+        stopping = false;
+        // A new recording only when a path is given; trying the live again keeps the running one.
+        if (path != null && !path.isEmpty() && !stream.isRecording()) {
+            final File parent = new File(path).getParentFile();
+            if (parent != null) parent.mkdirs();
+            recordPath = path;
+            stream.startRecord(path, null, new RecordController.Listener() {
+                @Override
+                public void onStatusChange(@NonNull RecordController.Status status) {
+                    emit("record", "status", status.name().toLowerCase());
+                }
+
+                @Override
+                public void onError(Exception e) {
+                    emit("record", "status", "error", "reason", e == null ? "" : String.valueOf(e.getMessage()));
+                }
+            });
+        }
+        if (url != null && !url.isEmpty()) stream.startStream(url);
+    }
+
+    private Map<String, Object> stop() {
+        stopping = true;
+        final Map<String, Object> out = new HashMap<>();
+        if (stream != null) {
+            if (stream.isStreaming()) stream.stopStream();
+            if (stream.isRecording()) stream.stopRecord();
+        }
+        out.put("path", recordPath);
+        out.put("bytes", recordPath == null ? 0L : new File(recordPath).length());
+        return out;
+    }
+
+    private void close() {
+        if (stream != null) {
+            try {
+                stop();
+                if (stream.isOnPreview()) stream.stopPreview();
+                stream.release();
+            } catch (Throwable ignored) {
+            }
+            stream = null;
+        }
+        overlay = null;
+        if (previewSurface != null) {
+            previewSurface.release();
+            previewSurface = null;
+        }
+        if (texture != null) {
+            texture.release();
+            texture = null;
+        }
+    }
+
+    /** Moves a finished recording into the Gallery: Movies/Al-Asad Live. Returns where it went. */
+    private static String toGallery(Context context, String path, String name) throws Exception {
+        final File src = new File(path);
+        if (!src.exists()) throw new IllegalStateException("The recording is no longer on this phone.");
+        final String file = (name == null || name.isEmpty() ? src.getName() : name.replaceAll("[\\\\/:*?\"<>|]", " ").trim() + ".mp4");
+        if (Build.VERSION.SDK_INT >= 29) {
+            final ContentResolver cr = context.getContentResolver();
+            final ContentValues v = new ContentValues();
+            v.put(MediaStore.Video.Media.DISPLAY_NAME, file);
+            v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+            v.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Al-Asad Live");
+            v.put(MediaStore.Video.Media.IS_PENDING, 1);
+            final Uri uri = cr.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            if (uri == null) throw new IllegalStateException("The Gallery did not accept the video.");
+            try (InputStream in = new FileInputStream(src); OutputStream out = cr.openOutputStream(uri)) {
+                if (out == null) throw new IllegalStateException("The Gallery did not accept the video.");
+                final byte[] buf = new byte[1 << 20];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } catch (Exception e) {
+                cr.delete(uri, null, null);
+                throw e;
+            }
+            final ContentValues done = new ContentValues();
+            done.put(MediaStore.Video.Media.IS_PENDING, 0);
+            cr.update(uri, done, null, null);
+            //noinspection ResultOfMethodCallIgnored
+            src.delete();
+            return "Gallery › Al-Asad Live";
+        }
+        // Older Android: it stays in the app's own folder, which file managers can open.
+        return src.getAbsolutePath();
+    }
+
+    private void emit(String type, Object... kv) {
+        final Map<String, Object> m = new HashMap<>();
+        m.put("type", type);
+        for (int i = 0; i + 1 < kv.length; i += 2) m.put(String.valueOf(kv[i]), kv[i + 1]);
+        main.post(() -> {
+            if (sink != null) sink.success(m);
+        });
+    }
+
+    // ---- ConnectChecker -------------------------------------------------------------------
+
+    @Override
+    public void onConnectionStarted(@NonNull String url) {
+        if (adapter != null) adapter.reset();
+        emit("connecting");
+    }
+
+    @Override
+    public void onConnectionSuccess() {
+        emit("connected");
+    }
+
+    @Override
+    public void onConnectionFailed(@NonNull String reason) {
+        if (stopping || stream == null) return;
+        if (stream.getStreamClient().reTry(5000, reason, null)) {
+            emit("retrying", "reason", reason);
+        } else {
+            main.post(() -> {
+                if (stream != null && stream.isStreaming()) stream.stopStream();
+            });
+            emit("failed", "reason", reason);
+        }
+    }
+
+    @Override
+    public void onDisconnect() {
+        emit("disconnected");
+    }
+
+    @Override
+    public void onAuthError() {
+        emit("auth");
+    }
+
+    @Override
+    public void onAuthSuccess() {
+    }
+
+    @Override
+    public void onStreamingStats(@NonNull StreamingStatsReport report) {
+        main.post(() -> {
+            if (adapter != null) adapter.onStreamingStats(report);
+        });
+        emit("stats", "bps", report.getSmoothedBitrate(), "throughput", report.getThroughput().name().toLowerCase(), "queue", report.getQueueBytesOut(),
+                "congestion", (double) report.getQueueCongestionPercent(), "recordBytes", recordPath == null ? 0L : new File(recordPath).length());
+    }
+}
