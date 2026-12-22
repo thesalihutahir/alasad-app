@@ -20,6 +20,7 @@ import 'kit.dart';
 import 'scope.dart';
 
 const _red = Color(0xFFD7372B);
+const _amber = Color(0xFFC8891C);
 const _scrim = Color(0x8C140F09);
 
 const _langs = [('en', 'English', null), ('ha', 'Hausa', null), ('ar', 'العربية', null)];
@@ -59,6 +60,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   bool _showLogo = true;
   bool _showOnSite = true;
   bool _notify = true;
+
+  /// A private test: only the Page's admins see it on Facebook; nothing in our app, no notification.
+  bool _test = false;
   bool _record = true;
   int _free = -1;
   bool _starting = false;
@@ -111,7 +115,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _overlayDebounce?.cancel();
     if (_phase == _Phase.onAir) {
       _engine.stop();
-      _svc.status('ended', title: _title.text.trim()).catchError((Object _) => false);
+      _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     }
     _engine.foreground(false);
     _engine.close();
@@ -143,6 +147,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       OverlayPainter.setLogo(s.logo, s.logoChip);
       final prefs = await SharedPreferences.getInstance();
       _record = prefs.getBool('live_record') ?? true;
+      _test = prefs.getBool('live_test') ?? false;
       final last = prefs.getString('live_last');
       if (last != null) {
         final parts = last.split('\u0001');
@@ -312,7 +317,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         String two(int n) => n.toString().padLeft(2, '0');
         recordPath = '${dir.path}/live_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}.mp4';
       }
-      final url = await _svc.streamUrl(s, title: _title.text.trim());
+      final url = await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
       // From here the shape of the live is fixed: lock the screen as it is.
       await _engine.orientation('lock');
       await _engine.keepScreenOn(true);
@@ -334,12 +339,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _path = recordPath;
       if (_svc.videoUrl.isNotEmpty) _videoUrl.text = _svc.videoUrl;
       _svc
-          .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: _notify, overlay: _overlay, portrait: _portrait)
+          .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: _notify, overlay: _overlay, portrait: _portrait, test: _test)
           .then((ok) async {
             _serverOk = ok;
             if (ok) {
               _startPolling();
-            } else if (_notify && data.can('push.send')) {
+            } else if (_notify && !_test && data.can('push.send')) {
               await data.api.post('/api/admin/push', {'title': 'We are live now', 'body': _title.text.trim(), 'path': '/'});
             }
           })
@@ -363,10 +368,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   Future<void> _retry() async {
     try {
-      final url = await _svc.streamUrl(_s!, title: _title.text.trim());
+      final url = await _svc.streamUrl(_s!, title: _title.text.trim(), test: _test);
       setState(() => _conn = 'connecting');
       await _engine.start(url, null);
-      _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait).catchError((Object _) => false);
+      _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait, test: _test).catchError((Object _) => false);
     } catch (e) {
       if (mounted) toast(context, e is AdminApiException ? e.message : '$e');
     }
@@ -443,7 +448,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _poll?.cancel();
     _clock?.cancel();
     final r = await _engine.stop();
-    if (!remote) _svc.status('ended', title: _title.text.trim()).catchError((Object _) => false);
+    if (!remote) _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     await _engine.foreground(false);
     await _engine.keepScreenOn(false);
     await _engine.close();
@@ -631,8 +636,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                       FormSection(
                         title: 'This live',
                         children: [
-                          _switch('Show the live in our app', _showOnSite, (v) => both(() => _showOnSite = v)),
-                          _switch('Notify app users when we go live', _notify, (v) => both(() => _notify = v)),
+                          if (!_test) ...[
+                            _switch('Show the live in our app', _showOnSite, (v) => both(() => _showOnSite = v)),
+                            _switch('Notify app users when we go live', _notify, (v) => both(() => _notify = v)),
+                          ] else
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 8),
+                              child: Text('Private test: nothing shows in our app and nobody is notified.', style: TextStyle(color: Brand.muted, fontSize: 13)),
+                            ),
                           _switch('Save a copy on this phone', _record, (v) async {
                             both(() => _record = v);
                             (await SharedPreferences.getInstance()).setBool('live_record', v);
@@ -650,7 +661,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             child: TextButton(
                               onPressed: () async {
                                 final ok = await _svc
-                                    .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, portrait: _portrait, videoUrl: _videoUrl.text.trim())
+                                    .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, portrait: _portrait, videoUrl: _videoUrl.text.trim(), test: _test)
                                     .catchError((Object _) => false);
                                 if (c.mounted) toast(c, ok ? 'Link saved. The app can play the live now.' : 'The link could not be saved.');
                               },
@@ -921,26 +932,64 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(height: 12),
+        _audience(),
+        const SizedBox(height: 10),
         SizedBox(
           width: land ? 260 : double.infinity,
           height: 56,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: _red, disabledBackgroundColor: const Color(0x66D7372B), shape: const StadiumBorder()),
+            style: FilledButton.styleFrom(backgroundColor: _test ? _amber : _red, disabledBackgroundColor: _test ? const Color(0x66C8891C) : const Color(0x66D7372B), shape: const StadiumBorder()),
             onPressed: ready && !_starting && _texture != null && _error == null ? _goLive : null,
             icon: _starting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.circle, size: 13),
             label: Text(
-              ready ? 'Go live' : ((s?.canManage ?? false) ? 'Add the stream key in settings' : 'A Super Admin must add the stream key'),
+              ready ? (_test ? 'Start private test' : 'Go live for everyone') : ((s?.canManage ?? false) ? 'Add the stream key in settings' : 'A Super Admin must add the stream key'),
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
             ),
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          '$hint\nTurn the phone to switch landscape or portrait. Plug the phone in.',
+          _test
+              ? 'Private test: only the Page\'s admins see it on Facebook. Nothing in our app, no notification.\n$hint'
+              : 'Public: everyone can see it on Facebook${_showOnSite ? ' and in our app' : ''}.\n$hint · Turn the phone for landscape or portrait.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35, shadows: [Shadow(blurRadius: 4)]),
         ),
       ],
+    );
+  }
+
+  /// Public or private test, chosen before the live. Fixed once live.
+  Widget _audience() {
+    Widget seg(String label, IconData icon, bool test) {
+      final on = _test == test;
+      return GestureDetector(
+        onTap: () async {
+          setState(() => _test = test);
+          (await SharedPreferences.getInstance()).setBool('live_test', test);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: on ? (test ? _amber : Colors.white) : Colors.transparent, borderRadius: BorderRadius.circular(30)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return _glass(
+      padding: const EdgeInsets.all(4),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [seg('Public', Icons.public_rounded, false), seg('Private test', Icons.lock_outline_rounded, true)]),
     );
   }
 
@@ -1001,13 +1050,33 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(color: live ? _red : const Color(0xCC6B5B48), borderRadius: BorderRadius.circular(8)),
-          child: Text(
-            live ? 'LIVE  $label' : label,
-            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.4, fontFeatures: [FontFeature.tabularFigures()]),
-          ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: live ? (_test ? _amber : _red) : const Color(0xCC6B5B48), borderRadius: BorderRadius.circular(8)),
+              child: Text(
+                live ? '${_test ? 'TEST' : 'LIVE'}  $label' : label,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.4, fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+            ),
+            const SizedBox(height: 6),
+            _glass(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
+                  const SizedBox(width: 5),
+                  Text(
+                    _test ? 'Private test · Page admins only' : 'Public · everyone',
+                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         Expanded(
           child: Align(

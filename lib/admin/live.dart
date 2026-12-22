@@ -169,13 +169,18 @@ class LiveService {
   /// [videoUrl] is set when the website knows the live's Facebook link.
   String videoUrl = '';
 
-  Future<String> streamUrl(LiveSettings s, {String title = ''}) async {
+  /// [test]: ask Facebook for an unpublished live that only Page admins can see.
+  Future<String> streamUrl(LiveSettings s, {String title = '', bool test = false}) async {
     var key = s.localKey;
     var server = s.server;
     videoUrl = '';
     if (s.fromServer) {
       try {
-        final r = await api.get('/api/admin/live?withKey=1&title=${Uri.encodeQueryComponent(title)}');
+        final r = await api.get('/api/admin/live?withKey=1&title=${Uri.encodeQueryComponent(title)}${test ? '&test=1' : ''}');
+        // Never risk a public live when a private test was asked for: the website must confirm it.
+        if (test && r['test'] != true) {
+          throw AdminApiException('${r['testMessage'] ?? 'A private test is not possible yet: the website must first be updated to create unpublished lives on Facebook. Nothing was sent.'}');
+        }
         key = '${r['key'] ?? ''}';
         videoUrl = '${r['videoUrl'] ?? ''}';
         if ('${r['server'] ?? ''}'.isNotEmpty) server = '${r['server']}';
@@ -184,6 +189,7 @@ class LiveService {
         rethrow;
       }
     }
+    if (test && !s.fromServer) throw AdminApiException('A private test needs the website\'s live settings. Nothing was sent.');
     key = key.trim();
     if (key.isEmpty) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
     if (key.startsWith('rtmp')) return key;
@@ -236,13 +242,25 @@ class LiveService {
 
   /// Tells the website the live started or ended (it shows the live and sends the notification).
   /// Returns false when the website does not have this yet.
-  Future<bool> status(String state, {String title = '', bool showOnSite = true, bool notify = false, LiveOverlay? overlay, String? reason, bool portrait = false, String? videoUrl}) async {
+  /// [test]: a private test: only Page admins see it on Facebook, nothing shows in our app, nobody is notified.
+  Future<bool> status(
+    String state, {
+    String title = '',
+    bool showOnSite = true,
+    bool notify = false,
+    LiveOverlay? overlay,
+    String? reason,
+    bool portrait = false,
+    String? videoUrl,
+    bool test = false,
+  }) async {
     try {
       await api.post('/api/admin/live/status', {
         'state': state,
         'title': title,
-        'showOnSite': showOnSite,
-        'notify': notify,
+        'showOnSite': showOnSite && !test,
+        'notify': notify && !test,
+        if (test) 'test': true,
         if (state == 'live') 'startedAt': DateTime.now().toUtc().toIso8601String(),
         if (state == 'live') 'orientation': portrait ? 'portrait' : 'landscape',
         if (overlay != null) ...overlay.toJson(),
