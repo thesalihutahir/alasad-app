@@ -6,6 +6,7 @@ import '../../ui/theme.dart';
 import '../auth.dart';
 import '../data.dart';
 import '../schema.dart';
+import 'about_screen.dart';
 import 'content_screen.dart';
 import 'editor_screen.dart';
 import 'kit.dart';
@@ -57,6 +58,8 @@ class MoreScreen extends StatelessWidget {
                 EditorScreen(def: e.value, id: e.key),
                 cap: 'settings.read',
               ),
+            item(Icons.info_outline_rounded, 'About the foundation', const AboutEditorScreen(), cap: 'settings.read'),
+            item(Icons.handshake_outlined, 'Partners', const PartnersScreen(), cap: 'settings.read'),
             item(Icons.groups_outlined, 'Media team', DirectoryScreen(def: collections['team_members']!), cap: 'directory.read'),
             item(Icons.workspace_premium_outlined, 'Leadership', DirectoryScreen(def: collections['leadership_members']!), cap: 'directory.read'),
           ],

@@ -1,0 +1,559 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/theme.dart';
+import '../api.dart' show serverTime;
+import '../uploads.dart';
+import 'about_defaults.dart';
+import 'kit.dart';
+import 'scope.dart';
+
+// Same documents as the website (general_settings/about and /partners).
+// Saved through /api/admin/write; the server checks settings.write and the lengths.
+
+const _langs = [('en', 'English'), ('ha', 'Hausa'), ('ar', 'العربية')];
+const _textKeys = [
+  ('tagline', 'Tagline', 1),
+  ('summary', 'Summary (homepage "Who we are")', 4),
+  ('story', 'Our story (blank line between paragraphs)', 8),
+  ('mission', 'Mission', 3),
+  ('vision', 'Vision', 3),
+  ('closing', 'Closing line', 2),
+];
+
+Map<String, dynamic> _copy(Map m) => Map<String, dynamic>.from(m.map((k, v) => MapEntry('$k', v is Map ? _copy(v) : (v is List ? [for (final e in v) e is Map ? _copy(e) : e] : v))));
+
+/// Super Admins edit the About page, homepage summary, mission and vision, in three languages.
+class AboutEditorScreen extends StatefulWidget {
+  const AboutEditorScreen({super.key});
+  @override
+  State<AboutEditorScreen> createState() => _AboutEditorScreenState();
+}
+
+class _AboutEditorScreenState extends State<AboutEditorScreen> {
+  Map<String, dynamic>? _doc;
+  String? _error;
+  int _lang = 0;
+  bool _saving = false;
+  bool _dirty = false;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final d = await AdminScope.read(context).doc('general_settings/about');
+      final out = _copy(defaultAbout);
+      if (d != null) {
+        for (final k in ['established', 'location', 'registration', 'photos']) {
+          if (d[k] != null && '${d[k]}'.isNotEmpty) out[k] = d[k] is List ? [for (final e in d[k] as List) e is Map ? _copy(e) : e] : d[k];
+        }
+        for (final (l, _) in _langs) {
+          final saved = d[l];
+          if (saved is! Map) continue;
+          final lang = out[l] as Map<String, dynamic>;
+          saved.forEach((k, v) {
+            if (v is String && v.trim().isNotEmpty) lang['$k'] = v;
+            if (v is List && v.isNotEmpty) lang['$k'] = [for (final e in v) e is Map ? _copy(e) : e];
+          });
+        }
+      }
+      if (mounted) setState(() => _doc = out);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load the About text. $e');
+    }
+  }
+
+  void _changed(VoidCallback f) => setState(() {
+    f();
+    _dirty = true;
+  });
+
+  Future<void> _save() async {
+    final data = AdminScope.read(context);
+    setState(() => _saving = true);
+    try {
+      final body = _copy(_doc!)..['updatedAt'] = serverTime;
+      await data.api.set('general_settings/about', body, merge: true);
+      if (mounted) {
+        setState(() => _dirty = false);
+        toast(context, 'Saved. The website and apps show it now.');
+      }
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _addPhoto() async {
+    final data = AdminScope.read(context);
+    final photos = (_doc!['photos'] as List?) ?? [];
+    if (photos.length >= 12) return toast(context, 'Up to 12 photos.');
+    try {
+      final files = await Uploads.pick(PickKind.image);
+      if (files.isEmpty) return;
+      setState(() => _progress = 0);
+      final url = await data.uploads.upload(files.first, 'settings/about', onProgress: (p) => mounted ? setState(() => _progress = p) : null);
+      _changed(
+        () => _doc!['photos'] = [
+          ...photos,
+          {'url': url, 'caption': ''},
+        ],
+      );
+    } on UploadException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = AdminScope.of(context);
+    final canWrite = data.can('settings.write');
+    final doc = _doc;
+    final code = _langs[_lang].$1;
+    final rtl = code == 'ar';
+    final lang = doc == null ? null : doc[code] as Map<String, dynamic>;
+    final pillars = (lang?['pillars'] as List?) ?? [];
+    final photos = (doc?['photos'] as List?) ?? [];
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (popped, _) async {
+        if (popped) return;
+        if (await confirm(context, title: 'Leave without saving?', message: 'Your changes to the About text will be lost.', action: 'Leave', danger: true)) {
+          if (context.mounted) Navigator.pop(context);
+        }
+      },
+      child: AdminPage(
+        title: 'About the foundation',
+        padBottom: 30,
+        bottom: canWrite && doc != null
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: GoldButton(_dirty ? 'Save changes' : 'Saved', icon: Icons.check_rounded, busy: _saving, onTap: _dirty ? _save : null),
+              )
+            : null,
+        children: [
+          if (_error != null)
+            ErrorPanel(_error!, onRetry: _load)
+          else if (doc == null)
+            const SkeletonCard(rows: 5)
+          else ...[
+            if (!canWrite) const _Note('Only Super Admins can change this. You can read it here.'),
+            const Eyebrow('Shown in every language'),
+            _Input(label: 'Established', value: '${doc['established'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['established'] = v)),
+            _Input(label: 'Location', value: '${doc['location'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['location'] = v)),
+            _Input(label: 'Registration', value: '${doc['registration'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['registration'] = v)),
+
+            const Eyebrow('Text'),
+            SubTabs(labels: [for (final l in _langs) l.$2], selected: _lang, onSelect: (i) => setState(() => _lang = i)),
+            const SizedBox(height: 6),
+            if (code != 'en') _Note('Leave a field empty to show the English text instead. Please have a native speaker check ${_langs[_lang].$2} before publishing.'),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Column(
+                key: ValueKey(code),
+                children: [
+                  for (final (k, label, lines) in _textKeys) _Input(label: label, value: '${lang![k] ?? ''}', lines: lines, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang[k] = v)),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'What we do',
+                          style: TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                        ),
+                      ),
+                      if (canWrite && pillars.length < 6)
+                        LinkText(
+                          '+ Add',
+                          onTap: () => _changed(
+                            () => lang!['pillars'] = [
+                              ...pillars,
+                              {'title': '', 'text': ''},
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < pillars.length; i++)
+                    Container(
+                      key: ValueKey('$code-p$i-${pillars.length}'),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                      decoration: BoxDecoration(color: Brand.beige.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)),
+                      child: Column(
+                        children: [
+                          _Input(label: 'Title', value: '${pillars[i]['title'] ?? ''}', rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => pillars[i]['title'] = v)),
+                          _Input(label: 'Text', value: '${pillars[i]['text'] ?? ''}', lines: 3, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => pillars[i]['text'] = v)),
+                          if (canWrite)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () => _changed(() => lang!['pillars'] = [...pillars]..removeAt(i)),
+                                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                label: const Text('Remove'),
+                                style: TextButton.styleFrom(foregroundColor: const Color(0xFFB54A2A)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            Eyebrow('Photos · ${photos.length}/12', trailing: canWrite && photos.length < 12 ? LinkText('+ Add photo', onTap: () => _progress == null ? _addPhoto() : null) : null),
+            if (_progress != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: LinearProgressIndicator(value: _progress, color: Brand.gold, backgroundColor: Brand.beige),
+              ),
+            if (photos.isEmpty)
+              const EmptyPanel('No photos yet. The About page shows its usual picture.', icon: Icons.photo_outlined)
+            else
+              for (var i = 0; i < photos.length; i++)
+                FadeSlideIn(
+                  index: i,
+                  key: ValueKey('${photos[i]['url']}'),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: SizedBox(
+                            width: 78,
+                            height: 60,
+                            child: CachedNetworkImage(
+                              imageUrl: '${photos[i]['url']}',
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => const ColoredBox(color: Brand.beige),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            initialValue: '${photos[i]['caption'] ?? ''}',
+                            enabled: canWrite,
+                            onChanged: (v) => _changed(() => photos[i]['caption'] = v),
+                            style: const TextStyle(fontSize: 14, color: Brand.brownDark),
+                            decoration: const InputDecoration(hintText: 'Caption (optional)', isDense: true, border: InputBorder.none),
+                          ),
+                        ),
+                        if (canWrite)
+                          IconButton(
+                            tooltip: 'Remove photo',
+                            onPressed: () => _changed(() => doc['photos'] = [...photos]..removeAt(i)),
+                            icon: const Icon(Icons.close_rounded, color: Brand.muted),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Super Admins add partners (with an optional logo). Nothing shows publicly until one is visible.
+class PartnersScreen extends StatefulWidget {
+  const PartnersScreen({super.key});
+  @override
+  State<PartnersScreen> createState() => _PartnersScreenState();
+}
+
+class _PartnersScreenState extends State<PartnersScreen> {
+  List<Map<String, dynamic>>? _items;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final d = await AdminScope.read(context).doc('general_settings/partners');
+      final list = [
+        for (final e in (d?['items'] as List?) ?? const [])
+          if (e is Map) _copy(e),
+      ];
+      list.sort((a, b) => ((a['order'] as num?) ?? 0).compareTo((b['order'] as num?) ?? 0));
+      if (mounted) setState(() => _items = list);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load partners. $e');
+    }
+  }
+
+  Future<bool> _store(List<Map<String, dynamic>> items) async {
+    final data = AdminScope.read(context);
+    for (var i = 0; i < items.length; i++) {
+      items[i]['order'] = i;
+    }
+    try {
+      await data.api.set('general_settings/partners', {'items': items, 'updatedAt': serverTime}, merge: true);
+      if (mounted) setState(() => _items = items);
+      return true;
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+      return false;
+    }
+  }
+
+  Future<void> _edit([int? index]) async {
+    final items = [..._items!];
+    final cur = index == null ? <String, dynamic>{'id': 'p${DateTime.now().millisecondsSinceEpoch}', 'name': '', 'logo': '', 'url': '', 'description': '', 'visible': true} : _copy(items[index]);
+    final result = await showAdminSheet<Map<String, dynamic>?>(
+      context,
+      (c) => AdminScope(
+        data: AdminScope.read(context),
+        child: _PartnerForm(item: cur, isNew: index == null),
+      ),
+    );
+    if (result == null) return;
+    if (result['__delete'] == true) {
+      if (index != null) items.removeAt(index);
+    } else if (index == null) {
+      items.add(result);
+    } else {
+      items[index] = result;
+    }
+    if (await _store(items) && mounted) toast(context, result['__delete'] == true ? 'Partner removed.' : 'Saved.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = AdminScope.of(context);
+    final canWrite = data.can('settings.write');
+    final items = _items;
+    return AdminPage(
+      title: 'Partners',
+      padBottom: 100,
+      onRefresh: _load,
+      fab: canWrite && items != null && items.length < 60 ? FabPill(label: 'Add partner', onTap: () => _edit()) : null,
+      children: [
+        const _Note('Partners appear on the website and apps only when at least one is set to visible. Logos are optional.'),
+        if (_error != null)
+          ErrorPanel(_error!, onRetry: _load)
+        else if (items == null)
+          const SkeletonCard(rows: 3)
+        else if (items.isEmpty)
+          const EmptyPanel('No partners yet. Nothing shows publicly.', icon: Icons.handshake_outlined)
+        else
+          CardList(
+            spaced: true,
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Row2(
+                  leading: ThumbImage('${items[i]['logo'] ?? ''}', icon: Icons.handshake_outlined, size: 52),
+                  title: '${items[i]['name'] ?? ''}',
+                  subtitle: '${items[i]['url'] ?? items[i]['description'] ?? ''}',
+                  locked: !canWrite,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      StatusPill(items[i]['visible'] == false ? 'Hidden' : 'Visible'),
+                      if (canWrite && items.length > 1)
+                        IconButton(
+                          tooltip: 'Move up',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: i == 0
+                              ? null
+                              : () => _store(
+                                  [...items]
+                                    ..insert(i - 1, items[i])
+                                    ..removeAt(i + 1),
+                                ),
+                          icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                        ),
+                    ],
+                  ),
+                  onTap: canWrite ? () => _edit(i) : null,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _PartnerForm extends StatefulWidget {
+  const _PartnerForm({required this.item, required this.isNew});
+  final Map<String, dynamic> item;
+  final bool isNew;
+  @override
+  State<_PartnerForm> createState() => _PartnerFormState();
+}
+
+class _PartnerFormState extends State<_PartnerForm> {
+  late final Map<String, dynamic> _p = widget.item;
+  double? _progress;
+
+  Future<void> _logo() async {
+    final data = AdminScope.read(context);
+    try {
+      final files = await Uploads.pick(PickKind.image);
+      if (files.isEmpty) return;
+      setState(() => _progress = 0);
+      final url = await data.uploads.upload(files.first, 'settings/partners', onProgress: (p) => mounted ? setState(() => _progress = p) : null);
+      setState(() => _p['logo'] = url);
+    } on UploadException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.isNew ? 'Add partner' : 'Edit partner',
+            style: const TextStyle(fontFamily: 'Agency', fontSize: 26, color: Brand.brownDark),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              ThumbImage('${_p['logo'] ?? ''}', icon: Icons.add_photo_alternate_outlined, size: 64),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _progress != null
+                    ? LinearProgressIndicator(value: _progress, color: Brand.gold, backgroundColor: Brand.beige)
+                    : Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton(onPressed: _logo, child: Text('${_p['logo'] ?? ''}'.isEmpty ? 'Add logo' : 'Change logo')),
+                          if ('${_p['logo'] ?? ''}'.isNotEmpty) TextButton(onPressed: () => setState(() => _p['logo'] = ''), child: const Text('Remove')),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Input(label: 'Name *', value: '${_p['name'] ?? ''}', onChanged: (v) => _p['name'] = v),
+          _Input(label: 'Website link', value: '${_p['url'] ?? ''}', onChanged: (v) => _p['url'] = v.trim()),
+          _Input(label: 'Short description', value: '${_p['description'] ?? ''}', lines: 2, onChanged: (v) => _p['description'] = v),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _p['visible'] != false,
+            activeThumbColor: Brand.gold,
+            title: const Text(
+              'Show publicly',
+              style: TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+            ),
+            onChanged: (v) => setState(() => _p['visible'] = v),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (!widget.isNew) ...[
+                Expanded(
+                  child: GoldButton(
+                    'Remove',
+                    outline: true,
+                    danger: true,
+                    onTap: () async {
+                      if (await confirm(context, title: 'Remove this partner?', action: 'Remove', danger: true) && context.mounted) {
+                        Navigator.pop(context, {'__delete': true});
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: GoldButton(
+                  'Save',
+                  onTap: _progress != null
+                      ? null
+                      : () {
+                          if ('${_p['name'] ?? ''}'.trim().isEmpty) return toast(context, 'Please enter the partner\'s name.');
+                          Navigator.pop(context, _p);
+                        },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Input extends StatelessWidget {
+  const _Input({required this.label, required this.value, required this.onChanged, this.lines = 1, this.rtl = false, this.enabled = true});
+  final String label;
+  final String value;
+  final ValueChanged<String> onChanged;
+  final int lines;
+  final bool rtl;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Brand.muted),
+        ),
+        TextFormField(
+          initialValue: value,
+          enabled: enabled,
+          onChanged: onChanged,
+          minLines: lines,
+          maxLines: lines == 1 ? 1 : null,
+          textDirection: rtl ? TextDirection.rtl : null,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.45, fontFamily: rtl ? 'Tajawal' : null),
+          decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.only(top: 4)),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: const Color(0xFFFDF0DE), borderRadius: BorderRadius.circular(16)),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFFB86600)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: const TextStyle(fontSize: 12.5, height: 1.45, color: Brand.brown)),
+        ),
+      ],
+    ),
+  );
+}
