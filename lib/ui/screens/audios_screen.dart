@@ -153,7 +153,7 @@ class AudioRow extends StatelessWidget {
         tag: audio.category,
         size: audio.fileSize,
         date: slashDate(audio.date),
-        highlight: player.current?.id == audio.id,
+        playingId: audio.id,
         onTap: () => pushFull(context, AudioPlayScreen(id: audio.id, queue: queue)),
         trailing: DownloadButton(saveKey: audio.saveKey, onStart: () => downloads.download(audio)),
       ),

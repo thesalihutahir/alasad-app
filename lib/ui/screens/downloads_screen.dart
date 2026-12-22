@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../format.dart';
 import '../router.dart';
 import '../site.dart';
+import '../widgets/media_row.dart';
 import '../theme.dart';
 import '../widgets/smart_text.dart';
 import 'audio_play_screen.dart';
@@ -435,7 +436,9 @@ class _SavedRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (showKind)
+                  if (audio != null && p.current?.id == audio.id)
+                    const Padding(padding: EdgeInsets.only(bottom: 3), child: NowPlayingTag())
+                  else if (showKind)
                     Text(
                       kind,
                       style: const TextStyle(fontSize: 10, color: Brand.gold, fontWeight: FontWeight.w700, letterSpacing: 1.2),

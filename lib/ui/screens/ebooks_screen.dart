@@ -138,7 +138,7 @@ class EbooksScreen extends StatefulWidget {
 }
 
 class _EbooksScreenState extends State<EbooksScreen> {
-  String _lang = 'English';
+  String _lang = 'All';
   String _access = 'All Access';
   String _publisher = 'All Publishers';
   int _visible = 10;
@@ -157,14 +157,14 @@ class _EbooksScreenState extends State<EbooksScreen> {
       builder: (context, _) {
         final all = c.list('ebooks');
         final books = all.where((b) {
-          if (b.s('language') != _lang) return false;
+          if (_lang != 'All' && b.s('language') != _lang) return false;
           if (_access == 'Free Books' && b.s('access') != 'Free') return false;
           if (_access == 'Members Only' && b.s('access') != 'Members Only') return false;
           if (_publisher == 'Al-Asad Foundation' && b.s('publisher') != foundation) return false;
           if (_publisher == 'External' && b.s('publisher') == foundation) return false;
           return true;
         }).toList();
-        final cols = c.list('ebook_collections').where((x) => x.s('category') == _lang).toList();
+        final cols = c.list('ebook_collections').where((x) => _lang == 'All' || x.s('category') == _lang).toList();
         final shown = books.take(_visible).toList();
         return SitePage(
           background: Brand.sand,
@@ -174,7 +174,7 @@ class _EbooksScreenState extends State<EbooksScreen> {
             const LightHero(
               image: 'assets/images/heroes/media-ebooks-hero.webp',
               title: 'eBooks & Publications',
-              subtitle: 'Read and download scholarly articles, books, and pamphlets. Build your digital Islamic library today.',
+              subtitle: 'Read and download books, papers and pamphlets, free.',
             ),
             const SizedBox(height: 24),
             Padding(
@@ -188,7 +188,7 @@ class _EbooksScreenState extends State<EbooksScreen> {
                 ),
                 child: Row(
                   children: [
-                    for (final l in languages)
+                    for (final l in ['All', ...languages])
                       Expanded(
                         child: GestureDetector(
                           onTap: () => setState(() {
@@ -213,7 +213,7 @@ class _EbooksScreenState extends State<EbooksScreen> {
             ),
             if (cols.isNotEmpty) ...[
               const SizedBox(height: 40),
-              const SectionTitle('Featured Collections', divider: false),
+              const SectionTitle('Collections', divider: false),
               const SizedBox(height: 8),
               CoverRow(
                 items: [
@@ -229,16 +229,27 @@ class _EbooksScreenState extends State<EbooksScreen> {
               ),
             ],
             const SizedBox(height: 36),
-            FilterPills(options: const ['All Access', 'Free Books', 'Members Only'], selected: _access, onSelected: (v) => setState(() => _access = v), label: 'Access'),
-            const SizedBox(height: 18),
-            FilterPills(options: const ['All Publishers', 'Al-Asad Foundation', 'External'], selected: _publisher, onSelected: (v) => setState(() => _publisher = v), label: 'Publisher'),
-            const SizedBox(height: 36),
-            SectionTitle('$_lang Books', divider: false),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Text(_lang == 'All' ? 'All books' : '$_lang books', style: agencyStyle(23)),
+                  ),
+                  _FilterSelect(icon: Icons.lock_outline_rounded, value: _access, options: const ['All Access', 'Free Books', 'Members Only'], onChanged: (v) => setState(() => _access = v)),
+                  _FilterSelect(icon: Icons.apartment_rounded, value: _publisher, options: const ['All Publishers', 'Al-Asad Foundation', 'External'], onChanged: (v) => setState(() => _publisher = v)),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
             if (!c.has('ebooks'))
               const SkeletonGrid()
             else if (books.isEmpty)
-              const EmptyNote('No books found', icon: Icons.menu_book_outlined)
+              const EmptyNote('No books found. Try another filter, or choose All.', icon: Icons.menu_book_outlined)
             else ...[
               BookGrid(books: shown),
               if (shown.length < books.length) LoadMore(onTap: () => setState(() => _visible += 10)),
@@ -247,6 +258,52 @@ class _EbooksScreenState extends State<EbooksScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+/// A compact dropdown pill, like the website's CustomFilterSelect.
+class _FilterSelect extends StatelessWidget {
+  const _FilterSelect({required this.icon, required this.value, required this.options, required this.onChanged});
+  final IconData icon;
+  final String value;
+  final List<String> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = value != options.first;
+    return PopupMenuButton<String>(
+      initialValue: value,
+      onSelected: onChanged,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      itemBuilder: (_) => [
+        for (final o in options)
+          PopupMenuItem(
+            value: o,
+            child: Text(o, style: TextStyle(fontSize: 13.5, fontWeight: o == value ? FontWeight.w700 : FontWeight.w400, color: o == value ? Brand.gold : Brand.brownDark)),
+          ),
+      ],
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? Brand.brownDark : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: active ? Brand.brownDark : const Color(0xFFEBE6DF)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: active ? Colors.white : Brand.gold),
+            const SizedBox(width: 6),
+            Text(value, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: active ? Colors.white : Brand.brownDark)),
+            const SizedBox(width: 4),
+            Icon(Icons.expand_more_rounded, size: 16, color: active ? Colors.white : Brand.muted),
+          ],
+        ),
+      ),
     );
   }
 }

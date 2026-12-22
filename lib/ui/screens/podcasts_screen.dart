@@ -47,6 +47,7 @@ class EpisodeRow extends StatelessWidget {
       tag: ep.s('category'),
       date: slashDate(ep.d('date') ?? ep.d('createdAt')),
       subtitle: ep.s('show').isEmpty ? null : ep.s('show'),
+      playingId: audio?.id,
       onTap: () => push(context, PodcastPlayScreen(id: ep.id)),
       trailing: audio == null ? const Icon(Icons.play_circle_outline_rounded, color: Brand.gold, size: 30) : DownloadButton(saveKey: audio.saveKey, onStart: () => downloads.download(audio)),
     );
