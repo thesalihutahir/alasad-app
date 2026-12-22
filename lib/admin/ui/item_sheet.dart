@@ -254,7 +254,10 @@ class _ItemSheet extends StatelessWidget {
                           longText.replaceAll(RegExp(r'[#*_>`]'), '').trim(),
                           maxLines: 8,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, height: 1.55, color: Brand.gray),
+                          textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(longText) ? TextDirection.rtl : null,
+                          style: RegExp(r'[\u0600-\u06FF]').hasMatch(longText)
+                              ? const TextStyle(fontFamily: 'Amiri', fontSize: 16, height: 1.8, color: Brand.gray)
+                              : const TextStyle(fontSize: 13, height: 1.55, color: Brand.gray),
                         ),
                       ],
                     ),

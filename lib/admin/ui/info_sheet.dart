@@ -222,7 +222,9 @@ class InfoSheet extends StatelessWidget {
                     child: SelectableText(
                       description.trim(),
                       textDirection: _arabic.hasMatch(description) ? TextDirection.rtl : null,
-                      style: const TextStyle(fontSize: 13.5, height: 1.6, color: Brand.gray),
+                      style: _arabic.hasMatch(description)
+                          ? const TextStyle(fontFamily: 'Amiri', fontSize: 16, height: 1.8, color: Brand.gray)
+                          : const TextStyle(fontSize: 13.5, height: 1.6, color: Brand.gray),
                     ),
                   ),
                 ],

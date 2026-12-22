@@ -513,21 +513,33 @@ class _EditorScreenState extends State<EditorScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _Label(f.label + (f.required ? ' *' : '')),
-              TextField(
-                controller: _text[f.key],
-                enabled: enabled,
-                keyboardType: f.type == F.number ? TextInputType.number : (f.type == F.youtube ? TextInputType.url : (multi ? TextInputType.multiline : TextInputType.text)),
-                minLines: f.type == F.markdown ? 8 : (multi ? 3 : 1),
-                maxLines: multi ? null : 1,
-                textCapitalization: f.type == F.youtube ? TextCapitalization.none : TextCapitalization.sentences,
-                style: const TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.4),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: f.hint.isNotEmpty ? f.hint : (f.type == F.markdown ? 'Write here. **bold**, *italic*, # headings and - lists work.' : null),
-                  hintStyle: const TextStyle(color: Color(0xFFBCAE9A), fontSize: 14),
-                  contentPadding: const EdgeInsets.only(top: 4),
-                ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _text.putIfAbsent(f.key, () => TextEditingController(text: '${_v[f.key] ?? ''}')),
+                builder: (context, v, _) {
+                  // Arabic: right to left; Amiri for long text, Tajawal for short lines (owner's rule).
+                  final ar = RegExp(r'[\u0600-\u06FF]').hasMatch(v.text);
+                  return TextField(
+                    controller: _text[f.key],
+                    enabled: enabled,
+                    keyboardType: f.type == F.number ? TextInputType.number : (f.type == F.youtube ? TextInputType.url : (multi ? TextInputType.multiline : TextInputType.text)),
+                    minLines: f.type == F.markdown ? 8 : (multi ? 3 : 1),
+                    maxLines: multi ? null : 1,
+                    textCapitalization: f.type == F.youtube ? TextCapitalization.none : TextCapitalization.sentences,
+                    textDirection: ar ? TextDirection.rtl : null,
+                    style: ar
+                        ? (multi
+                              ? const TextStyle(fontFamily: 'Amiri', fontSize: 17, height: 1.8, color: Brand.brownDark)
+                              : const TextStyle(fontFamily: 'Tajawal', fontSize: 15, height: 1.4, color: Brand.brownDark))
+                        : const TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.4),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: f.hint.isNotEmpty ? f.hint : (f.type == F.markdown ? 'Write here. **bold**, *italic*, # headings and - lists work.' : null),
+                      hintStyle: const TextStyle(color: Color(0xFFBCAE9A), fontSize: 14),
+                      contentPadding: const EdgeInsets.only(top: 4),
+                    ),
+                  );
+                },
               ),
             ],
           ),

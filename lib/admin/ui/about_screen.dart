@@ -288,8 +288,15 @@ const _chairmanDefaults = <String, dynamic>{
     'quote': 'Islamic education is not merely the transfer of information, it is the cultivation of hearts, minds and conduct.',
     'message': 'Al-Asad Education Foundation was established with the conviction that true reform begins with sound knowledge, sincere intention and consistent action. Our efforts have remained focused on teaching Islam with depth, balance and relevance, while addressing the real needs of people and communities.\n\nEducation should inspire responsibility, humility and service, not arrogance or division. Our work is a trust, and we remain committed to fulfilling it with integrity and excellence, seeking the pleasure of Allah above all.',
   },
-  'ha': {'quote': '', 'message': ''},
-  'ar': {'quote': '', 'message': ''},
+  // Hausa and Arabic: draft translations (22 Dec 2026), same as the website; a fluent speaker should check them.
+  'ha': {
+    'quote': 'Ilimin Musulunci ba isar da bayanai kawai ba ne, gina zukata ne, da tunani, da kuma halaye.',
+    'message': 'An kafa Gidauniyar Ilimi ta Al-Asad ne bisa yakinin cewa gyara na gaskiya yana farawa ne da ingantaccen ilimi, da kyakkyawar niyya, da kuma aiki mai dorewa. Ayyukanmu sun ci gaba da mai da hankali kan koyar da Musulunci cikin zurfi, da daidaito, da dacewa da rayuwar yau, tare da biyan hakikanin bukatun mutane da al’ummomi.\n\nYa kamata ilimi ya cusa sanin nauyi, da tawali’u, da son hidima, ba girman kai ko rarrabuwa ba. Aikinmu amana ne, kuma mun dukufa wajen sauke ta cikin gaskiya da kwarewa, muna neman yardar Allah sama da komai.',
+  },
+  'ar': {
+    'quote': 'ليس التعليم الإسلامي مجرد نقلٍ للمعلومات، بل هو تهذيبٌ للقلوب والعقول والسلوك.',
+    'message': 'تأسست مؤسسة الأسد التعليمية انطلاقًا من قناعةٍ راسخة بأن الإصلاح الحقيقي يبدأ بالعلم الصحيح، والنية الصادقة، والعمل المتواصل. وقد ظلت جهودنا منصبّةً على تعليم الإسلام بعمقٍ واتزانٍ وصلةٍ بالواقع، مع العناية بالاحتياجات الحقيقية للناس والمجتمعات.\n\nينبغي للتعليم أن يغرس المسؤولية والتواضع وروح الخدمة، لا الكِبر ولا الفُرقة. إن عملنا أمانة، ونحن ماضون في أدائها بإخلاصٍ وإتقان، ابتغاءَ مرضاة الله قبل كل شيء.',
+  },
 };
 
 /// Super Admins edit the chairman's message, in three languages.
@@ -385,17 +392,18 @@ class _ChairmanEditorScreenState extends State<ChairmanEditorScreen> {
     }
   }
 
-  Future<void> _restoreEnglish() async {
+  Future<void> _restoreOriginal() async {
+    final code = _langs[_lang].$1;
     if (!await confirm(
       context,
       title: 'Restore the original message?',
-      message: 'This puts the original English quote and message back in the form. Nothing changes until you save.',
+      message: 'This puts the original ${_langs[_lang].$2} quote and message back in the form. Nothing changes until you save.',
       action: 'Restore',
     )) {
       return;
     }
     _changed(() {
-      _doc!['en'] = _copy(_chairmanDefaults['en'] as Map);
+      _doc![code] = _copy(_chairmanDefaults[code] as Map);
       _reset++;
     });
   }
@@ -482,10 +490,10 @@ class _ChairmanEditorScreenState extends State<ChairmanEditorScreen> {
             _Input(label: 'Title', max: 60, value: '${doc['role'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['role'] = v)),
             _Input(label: 'Signature in Arabic (optional)', max: 60, rtl: true, value: '${doc['signature'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['signature'] = v)),
 
-            Eyebrow('Message', trailing: canWrite && code == 'en' ? LinkText('Original text', onTap: _restoreEnglish) : null),
+            Eyebrow('Message', trailing: canWrite ? LinkText('Original text', onTap: _restoreOriginal) : null),
             SubTabs(labels: [for (final l in _langs) l.$2], selected: _lang, onSelect: (i) => setState(() => _lang = i)),
             const SizedBox(height: 6),
-            if (code != 'en') const _Note('Optional. Leave both fields empty to show the English message in this language.'),
+            if (code != 'en') _Note('${_langs[_lang].$2} is a draft translation: please have a fluent speaker check it. Leave both fields empty to show the English message instead.'),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               child: Column(
@@ -816,7 +824,11 @@ class _Input extends StatelessWidget {
           maxLines: lines == 1 ? 1 : null,
           textDirection: rtl ? TextDirection.rtl : null,
           textCapitalization: TextCapitalization.sentences,
-          style: TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.45, fontFamily: rtl ? 'Tajawal' : null),
+          style: rtl
+              ? (lines > 1
+                    ? const TextStyle(fontFamily: 'Amiri', fontSize: 17, height: 1.8, color: Brand.brownDark)
+                    : const TextStyle(fontFamily: 'Tajawal', fontSize: 15, height: 1.45, color: Brand.brownDark))
+              : const TextStyle(fontSize: 15, color: Brand.brownDark, height: 1.45),
           decoration: InputDecoration(isDense: true, border: InputBorder.none, contentPadding: const EdgeInsets.only(top: 4), counterText: max != null && max! >= 300 ? null : ''),
         ),
       ],
