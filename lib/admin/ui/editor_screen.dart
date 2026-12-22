@@ -54,6 +54,17 @@ class _EditorScreenState extends State<EditorScreen> {
   /// An older video or episode that still plays from YouTube (no new YouTube links: owner, 22 Dec).
   bool _ytLegacy = false;
 
+  /// The item's status when the form opened, and whether the notify switch was touched.
+  String _origStatus = '';
+  bool _notifyTouched = false;
+
+  /// What the form held when it opened, to ask before leaving with unsaved changes.
+  String _snap = '';
+  String _snapshot() => [_v.toString(), for (final e in _text.entries) '${e.key}=${e.value.text}', _files.keys.join(','), _batch.keys.join(','), _status, '$_publishAt'].join('|');
+  bool get _dirty => !_loading && _error == null && _snap.isNotEmpty && _snapshot() != _snap;
+
+  static const _groups = {'audio_series', 'video_playlists', 'podcast_shows', 'ebook_collections', 'gallery_albums', 'gallery_photos'};
+
   bool get _hasVideo => def.fields.any((f) => f.type == F.video);
 
   static const _textTypes = {F.text, F.multiline, F.markdown, F.number, F.youtube, F.tags};
@@ -62,7 +73,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void initState() {
     super.initState();
     // On for new content; off for groups and photos, and when editing (agreed with the website).
-    _notify = creating && pushPresetFor(def.id) != null && !const {'audio_series', 'video_playlists', 'podcast_shows', 'ebook_collections', 'gallery_albums', 'gallery_photos'}.contains(def.id);
+    _notify = creating && pushPresetFor(def.id) != null && !_groups.contains(def.id);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -111,7 +122,11 @@ class _EditorScreenState extends State<EditorScreen> {
       for (final f in def.fields.where((f) => f.type == F.relation)) {
         _parents[f.relation] = await data.list(f.relation).catchError((_) => <Map<String, dynamic>>[]);
       }
-      if (mounted) setState(() => _loading = false);
+      _origStatus = creating ? '' : _status;
+      if (mounted) {
+        setState(() => _loading = false);
+        _snap = _snapshot();
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -356,12 +371,18 @@ class _EditorScreenState extends State<EditorScreen> {
     final canWrite = data.can(def.writeCap);
     final title = def.settings ? def.label : (creating ? 'New ${def.label.toLowerCase()}' : 'Edit ${def.label.toLowerCase()}');
     return PopScope(
-      canPop: !_videoBusy,
+      // Back and Close ask first while a video uploads or when there are unsaved changes (as on the website).
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final leave = await confirm(context, title: 'Stop the video upload?', message: 'The video is still being prepared or uploaded. Leaving stops it.', action: 'Leave', danger: true);
+        var leave = true;
+        if (_videoBusy) {
+          leave = await confirm(context, title: 'Stop the video upload?', message: 'The video is still being prepared or uploaded. Leaving stops it.', action: 'Leave', danger: true);
+        } else if (_dirty) {
+          leave = await confirm(context, title: 'Leave without saving?', message: 'Your changes on this page will be lost.', action: 'Leave', danger: true);
+        }
         if (leave && context.mounted) {
-          setState(() => _videoBusy = false);
+          if (_videoBusy) setState(() => _videoBusy = false);
           Navigator.pop(context);
         }
       },
@@ -399,21 +420,13 @@ class _EditorScreenState extends State<EditorScreen> {
                           ),
                         ],
                       )
-                    else if (creating && def.publish && canWrite)
-                      TextButton(
-                        onPressed: _saving ? null : () => _save(draft: true),
-                        child: const Text(
-                          'Save draft',
-                          style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
-                        ),
-                      )
                     else
                       const SizedBox(width: 44),
                   ],
                 ),
               ),
               Expanded(child: _body(canWrite)),
-              if (!_loading && _error == null && canWrite) _bottomBar(),
+              if (!_loading && _error == null && canWrite) ListenableBuilder(listenable: Listenable.merge(_text.values.toList()), builder: (_, _) => _bottomBar()),
             ],
           ),
         ),
@@ -491,19 +504,34 @@ class _EditorScreenState extends State<EditorScreen> {
     return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 30), children: children);
   }
 
-  /// "Notify app users": on for new items; sends to everyone with the app once published.
+  bool _editPush = false;
+
+  /// "Notify app users", worded and coloured like the website's Admin.
   Widget _notifyCard(PushPreset preset) {
-    final title = _str(def.titleField).isEmpty ? def.label : _str(def.titleField);
+    final title = _str(def.titleField).isEmpty ? 'The title appears here' : _str(def.titleField);
     final auto = preset.message({..._v, def.titleField: title, 'id': widget.id ?? ''}, def);
     final msg = {'title': _pushTitle.text.trim().isEmpty ? auto['title'] : _pushTitle.text.trim(), 'body': _pushBody.text.trim().isEmpty ? auto['body'] : _pushBody.text.trim()};
-    final willSend = _status == 'Published';
-    return _Box(
+    final sub = !_notify
+        ? 'No notification will be sent.'
+        : switch (_status) {
+            'Draft' => 'Sent when you publish it.',
+            'Scheduled' => 'Send it after it goes live, from its details.',
+            _ => 'Sent to everyone as soon as you publish.',
+          };
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(22)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const IconBubble(Icons.notifications_active_outlined, size: 40),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), shape: BoxShape.circle),
+                child: const Icon(Icons.notifications_active_outlined, size: 20, color: Brand.gold),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -511,17 +539,21 @@ class _EditorScreenState extends State<EditorScreen> {
                   children: [
                     const Text(
                       'Notify app users',
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                      style: TextStyle(fontFamily: 'Agency', fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      !_notify ? 'No notification will be sent' : (willSend ? 'Everyone with the app, when you publish' : 'Sent only when published, not for ${_status.toLowerCase()}s'),
-                      style: const TextStyle(fontSize: 12, color: Brand.muted),
-                    ),
+                    Text(sub, style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.65))),
                   ],
                 ),
               ),
-              Switch(value: _notify, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: (v) => setState(() => _notify = v)),
+              Switch(
+                value: _notify,
+                activeThumbColor: Colors.white,
+                activeTrackColor: Brand.gold,
+                onChanged: (v) => setState(() {
+                  _notify = v;
+                  _notifyTouched = true;
+                }),
+              ),
             ],
           ),
           AnimatedSize(
@@ -529,54 +561,78 @@ class _EditorScreenState extends State<EditorScreen> {
             alignment: Alignment.topCenter,
             child: !_notify
                 ? const SizedBox(width: double.infinity)
-                : Column(
-                    children: [
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(top: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(14)),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(color: Brand.brownDark, borderRadius: BorderRadius.circular(8)),
-                              child: CustomPaint(painter: LionPainter(draw: 1, fill: 1, strokeColor: Brand.sand)),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Al-Asad Platform · now', style: TextStyle(fontSize: 10.5, color: Brand.muted)),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${msg['title']}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                : Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                    child: _editPush
+                        ? Column(
+                            children: [
+                              _pushInput('Title', _pushTitle, '${auto['title']}', pushLimits.title),
+                              const SizedBox(height: 8),
+                              _pushInput('Message', _pushBody, '${auto['body']}', pushLimits.body, lines: 2),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () => setState(() => _editPush = false),
+                                  child: const Text(
+                                    'Done',
+                                    style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700),
                                   ),
-                                  if ('${msg['body']}'.isNotEmpty)
-                                    Text(
-                                      '${msg['body']}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12, color: Brand.muted, height: 1.3),
-                                    ),
-                                ],
+                                ),
                               ),
+                            ],
+                          )
+                        : GestureDetector(
+                            onTap: () => setState(() => _editPush = true),
+                            child: Column(
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      padding: const EdgeInsets.all(5),
+                                      decoration: const BoxDecoration(color: Brand.gold, shape: BoxShape.circle),
+                                      child: CustomPaint(
+                                        painter: LionPainter(draw: 1, fill: 1, fillColor: Colors.white, strokeColor: Colors.white),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('Al-Asad · now', style: TextStyle(fontSize: 10.5, color: Brand.muted)),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${msg['title']}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                                          ),
+                                          if ('${msg['body']}'.isNotEmpty)
+                                            Text(
+                                              '${msg['body']}',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12, color: Brand.muted, height: 1.3),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Tap to change the text',
+                                  style: TextStyle(fontSize: 12, color: Brand.gold, fontWeight: FontWeight.w700),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      _pushInput('Notification title', _pushTitle, '${auto['title']}', pushLimits.title),
-                      const SizedBox(height: 8),
-                      _pushInput('Message', _pushBody, '${auto['body']}', pushLimits.body, lines: 2),
-                    ],
+                          ),
                   ),
           ),
         ],
@@ -919,53 +975,88 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// Publish: Now / Later / Draft, worded like the website's Admin.
   Widget _publishing(bool enabled) {
+    const opts = [('Published', 'Now', Icons.public_rounded), ('Scheduled', 'Later', Icons.event_outlined), ('Draft', 'Draft', Icons.visibility_off_outlined)];
+    final help = switch (_status) {
+      'Scheduled' => 'It goes live by itself at the time you choose.',
+      'Draft' => 'Only administrators can see it.',
+      _ => 'Everyone can see it.',
+    };
     return _Box(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _Label('Publishing'),
+          const Text(
+            'Publish',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Brand.brownDark),
+          ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              for (final s in ['Published', 'Draft', 'Scheduled']) ...[
-                Expanded(
-                  child: GestureDetector(
-                    onTap: enabled
-                        ? () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _status = s);
-                          }
-                        : null,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      height: 38,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: _status == s ? Brand.brownDark : Brand.sand, borderRadius: BorderRadius.circular(12)),
-                      child: Text(
-                        s,
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _status == s ? Colors.white : Brand.muted),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(14)),
+            child: Row(
+              children: [
+                for (final (value, label, icon) in opts)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: enabled
+                          ? () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                // A draft published for the first time notifies by default (as on the website).
+                                if (value == 'Published' && _origStatus == 'Draft' && !_notifyTouched && pushPresetFor(def.id) != null && !_groups.contains(def.id)) _notify = true;
+                                _status = value;
+                              });
+                            }
+                          : null,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: _status == value ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                          boxShadow: _status == value ? const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))] : null,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(icon, size: 16, color: _status == value ? Brand.gold : Brand.muted),
+                            const SizedBox(width: 6),
+                            Text(
+                              label,
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _status == value ? Brand.brownDark : Brand.muted),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (s != 'Scheduled') const SizedBox(width: 6),
               ],
-            ],
+            ),
           ),
+          const SizedBox(height: 8),
+          Text(help, style: const TextStyle(fontSize: 12, color: Brand.muted)),
           if (_status == 'Scheduled') ...[
             const SizedBox(height: 10),
             GestureDetector(
               onTap: enabled ? _pickPublishAt : null,
-              child: Row(
-                children: [
-                  const Icon(Icons.event_available_outlined, size: 18, color: Brand.gold),
-                  const SizedBox(width: 8),
-                  Text(
-                    _publishAt == null ? 'Choose date and time' : '${_ymd(_publishAt!)} at ${_publishAt!.hour.toString().padLeft(2, '0')}:${_publishAt!.minute.toString().padLeft(2, '0')}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
-                  ),
-                ],
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Brand.line),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.event_available_outlined, size: 18, color: Brand.gold),
+                    const SizedBox(width: 8),
+                    Text(
+                      _publishAt == null ? 'Choose date and time' : '${_ymd(_publishAt!)} at ${_publishAt!.hour.toString().padLeft(2, '0')}:${_publishAt!.minute.toString().padLeft(2, '0')}',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: _publishAt == null ? Brand.muted : Brand.brownDark),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -983,12 +1074,66 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() => _publishAt = DateTime(d.year, d.month, d.day, t.hour, t.minute));
   }
 
+  /// What is still missing before the item can be saved (shown above the button, as on the website).
+  List<String> _missing() {
+    final out = <String>[];
+    for (final f in def.fields) {
+      if (f.required && !_has(f)) out.add('a ${f.label.toLowerCase().replaceAll(' *', '')}');
+    }
+    if (_hasVideo && def.fields.any((f) => f.type == F.video) && _v['videoFile'] is! Map && !_ytLegacy) out.add('a video');
+    return out;
+  }
+
   Widget _bottomBar() {
-    final label = !def.publish ? (creating ? 'Create' : 'Save changes') : (_status == 'Scheduled' ? 'Schedule' : (_status == 'Draft' ? 'Save draft' : (creating ? 'Publish' : 'Save changes')));
+    final sends = _notify && pushPresetFor(def.id) != null && AdminScope.read(context).can('push.send');
+    final label = !def.publish
+        ? (creating ? (sends ? 'Create and notify' : 'Create') : (sends ? 'Save and notify' : 'Save changes'))
+        : switch (_status) {
+            'Scheduled' => 'Schedule',
+            'Draft' => 'Save draft',
+            _ => creating || _origStatus == 'Draft' ? (sends ? 'Publish and notify' : 'Publish') : (sends ? 'Save and notify' : 'Save changes'),
+          };
+    final missing = _missing();
+    final note = _videoBusy ? 'Waiting for the video to finish uploading' : (missing.isNotEmpty ? 'Still needed: ${missing.join(', ')}' : (_dirty ? 'Not saved yet' : ''));
+    final showDraft = def.publish && _status != 'Draft' && (creating || _origStatus == 'Draft');
     return Container(
-      padding: EdgeInsets.fromLTRB(20, 10, 20, 12 + MediaQuery.paddingOf(context).bottom * 0),
+      padding: EdgeInsets.fromLTRB(20, note.isEmpty ? 10 : 6, 20, 12),
       color: Brand.sand,
-      child: GoldButton(label, busy: _saving, onTap: () => _save()),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (note.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(note, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+            ),
+          Row(
+            children: [
+              if (showDraft) ...[
+                SizedBox(
+                  height: 52,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                    ),
+                    onPressed: _saving ? null : () => _save(draft: true),
+                    child: const Text(
+                      'Save draft',
+                      style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: GoldButton(label, icon: sends ? Icons.send_rounded : null, busy: _saving, onTap: () => _save()),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
