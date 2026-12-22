@@ -384,38 +384,45 @@ class _VideoFileFieldState extends State<VideoFileField> {
           ],
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 4,
+        Row(
           children: [
-            TextButton.icon(
-              onPressed: () => _watch('${v['key']}'),
-              icon: const Icon(Icons.play_circle_outline_rounded, size: 18, color: Brand.gold),
-              label: const Text(
-                'Watch',
-                style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700),
-              ),
-            ),
-            if (widget.enabled)
-              TextButton.icon(
-                onPressed: _coverBusy ? null : _pickCover,
-                icon: const Icon(Icons.image_outlined, size: 18, color: Brand.gold),
-                label: const Text(
-                  'Change cover',
-                  style: TextStyle(color: Brand.gold, fontWeight: FontWeight.w700),
-                ),
-              ),
-            if (widget.enabled)
-              TextButton.icon(
-                onPressed: _coverBusy ? null : _remove,
-                icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFB54A2A)),
-                label: const Text(
-                  'Remove',
-                  style: TextStyle(color: Color(0xFFB54A2A), fontWeight: FontWeight.w700),
-                ),
-              ),
+            _action(Icons.play_circle_outline_rounded, 'Watch', () => _watch('${v['key']}')),
+            if (widget.enabled) _action(Icons.image_outlined, 'Cover', _coverBusy ? null : _pickCover),
+            if (widget.enabled) _action(Icons.delete_outline_rounded, 'Remove', _coverBusy ? null : _remove, danger: true),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _action(IconData icon, String label, VoidCallback? onTap, {bool danger = false}) {
+    final c = danger ? const Color(0xFFB54A2A) : Brand.gold;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Material(
+          color: danger ? const Color(0xFFFBEDE8) : Brand.sand,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 17, color: c),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
