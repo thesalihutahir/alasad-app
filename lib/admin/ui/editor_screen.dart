@@ -263,12 +263,14 @@ class _EditorScreenState extends State<EditorScreen> {
 
       // Optional push to the app's users.
       final preset = pushPresetFor(def.id);
+      var notified = false;
       if (_notify && preset != null && status == 'Published' && id.isNotEmpty && data.can('push.send')) {
         try {
           final m = preset.message({...payload, 'id': id}, def);
           if (_pushTitle.text.trim().isNotEmpty) m['title'] = _pushTitle.text.trim();
           if (_pushBody.text.trim().isNotEmpty) m['body'] = _pushBody.text.trim();
           await data.api.post('/api/admin/push', m);
+          notified = true;
         } catch (e) {
           if (mounted) toast(context, 'Saved, but the notification was not sent: $e');
         }
@@ -276,7 +278,19 @@ class _EditorScreenState extends State<EditorScreen> {
       data.invalidate(def.id);
       if (_hasVideo) await VideoUploader.clearRecord();
       if (!mounted) return;
-      toast(context, status == 'Draft' ? 'Draft saved.' : (status == 'Scheduled' ? 'Scheduled.' : (creating ? 'Published.' : 'Changes saved.')));
+      if (creating) {
+        // As on the website: a confirmation with "Add another" and "Done".
+        _saving = false;
+        final again = await _savedSheet(status, notified);
+        if (!mounted) return;
+        if (again) {
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => EditorScreen(def: def)));
+        } else {
+          Navigator.pop(context, true);
+        }
+        return;
+      }
+      toast(context, status == 'Draft' ? 'Draft saved.' : (status == 'Scheduled' ? 'Scheduled.' : 'Changes saved.'));
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) toast(context, e is String ? e : '$e');
@@ -288,6 +302,75 @@ class _EditorScreenState extends State<EditorScreen> {
         });
       }
     }
+  }
+
+  Future<bool> _savedSheet(String status, bool notified) async {
+    final name = def.label;
+    final (title, text) = switch (status) {
+      'Draft' => ('Draft saved', 'Only administrators can see it until you publish it.'),
+      'Scheduled' => ('$name scheduled', 'It goes live by itself at the time you chose.'),
+      _ => ('$name published', 'It is now on the website and in the app.${notified ? ' App users have been notified.' : ''}'),
+    };
+    final r = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.white,
+      isDismissible: false,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
+              ),
+              const SizedBox(height: 22),
+              const IconBubble(Icons.check_rounded, size: 60),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontFamily: 'Agency', fontSize: 26, fontWeight: FontWeight.w700, color: Brand.brownDark),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: Brand.muted, height: 1.45),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          backgroundColor: Brand.sand,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                        ),
+                        onPressed: () => Navigator.pop(c, true),
+                        child: const Text(
+                          'Add another',
+                          style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: GoldButton('Done', onTap: () => Navigator.pop(c, false))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return r ?? false;
   }
 
   Future<String> _upload(AdminData data, FieldDef f, PickedFile file, {int index = 0, int total = 0}) async {
@@ -475,34 +558,106 @@ class _EditorScreenState extends State<EditorScreen> {
       );
     }
     if (_progress != null) children.add(_progressCard());
-    for (var i = 0; i < fields.length; i++) {
-      final f = fields[i];
-      if (f.half && i + 1 < fields.length && fields[i + 1].half) {
-        children.add(
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: _field(f, canWrite)),
-              const SizedBox(width: 10),
-              Expanded(child: _field(fields[i + 1], canWrite)),
-            ],
-          ),
-        );
-        i++;
-      } else {
-        children.add(_field(f, canWrite));
+    // Sections in the website's order: file, details, cover, when, organise, publish, notify, search.
+    final groups = <String, List<FieldDef>>{};
+    for (final f in fields) {
+      groups.putIfAbsent(_sectionOf(f), () => []).add(f);
+    }
+    List<Widget> rows(List<FieldDef> list) {
+      final out = <Widget>[];
+      for (var i = 0; i < list.length; i++) {
+        final f = list[i];
+        if (out.isNotEmpty) out.add(const SizedBox(height: 14));
+        if (f.half && i + 1 < list.length && list[i + 1].half && !_segmented(f) && !_segmented(list[i + 1])) {
+          out.add(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _field(f, canWrite)),
+                const SizedBox(width: 10),
+                Expanded(child: _field(list[i + 1], canWrite)),
+              ],
+            ),
+          );
+          i++;
+        } else {
+          out.add(_field(f, canWrite));
+        }
       }
-      children.add(const SizedBox(height: 10));
+      return out;
+    }
+
+    Widget? section(String key) {
+      final list = groups[key];
+      if (list == null || list.isEmpty) return null;
+      final (title, icon, note) = _sectionHead(key, list);
+      return FormSection(title: title, icon: icon, note: note, children: rows(list));
+    }
+
+    for (final k in ['file', 'details', 'listen', 'cover', 'when', 'organise']) {
+      final w = section(k);
+      if (w != null) children.add(w);
     }
     if (def.publish) children.add(_publishing(canWrite));
     final preset = pushPresetFor(def.id);
     if (preset != null && canWrite && AdminScope.read(context).can('push.send')) {
-      children.add(const SizedBox(height: 10));
       final t = _text[def.titleField];
       children.add(t == null ? _notifyCard(preset) : ListenableBuilder(listenable: t, builder: (_, _) => _notifyCard(preset)));
+      children.add(const SizedBox(height: 14));
     }
+    final seo = section('search');
+    if (seo != null) children.add(seo);
     return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 30), children: children);
   }
+
+  /// Fields shown inside section cards, so a file field needs no label of its own.
+  bool get _sectioned => !def.settings;
+
+  bool get _hasFile => def.fields.any((f) => f.type == F.video || f.type == F.audio || f.type == F.pdf);
+
+  bool _segmented(FieldDef f) =>
+      f.type == F.select && f.options.isNotEmpty && f.options.length <= 3 && f.options.every((o) => o.length <= 12) && (('${_v[f.key] ?? ''}').isEmpty || f.options.contains('${_v[f.key]}'));
+
+  String _sectionOf(FieldDef f) {
+    if (def.settings) return 'details';
+    if (f.key.startsWith('seo')) return 'search';
+    switch (f.type) {
+      case F.audio when def.fields.any((x) => x.type == F.video):
+        return 'listen';
+      case F.video || F.audio || F.pdf || F.youtube:
+        return 'file';
+      case F.image:
+        return _hasFile
+            ? 'cover'
+            : (def.fields.where((x) => x.type == F.image).length == 1 && f.key != 'cover' && f.key != 'coverImage' && f.key != 'featuredImage' && f.key != 'coverUrl' ? 'file' : 'cover');
+      case F.time:
+        return 'when';
+      case F.date when f.key == 'eventDate':
+        return 'when';
+      case F.select || F.relation || F.date || F.tags || F.multiSelect:
+        return 'organise';
+      default:
+        return f.key == 'author' || f.key == 'imageAlt' ? 'organise' : 'details';
+    }
+  }
+
+  (String, IconData, String?) _sectionHead(String key, List<FieldDef> list) => switch (key) {
+    'file' => switch (list.first.type) {
+      F.video || F.youtube => ('Video', Icons.movie_outlined, null),
+      F.audio => ('Audio', Icons.graphic_eq_rounded, null),
+      F.pdf => ('File', Icons.picture_as_pdf_outlined, null),
+      _ => ('Photo', Icons.image_outlined, null),
+    },
+    'cover' =>
+      def.fields.any((f) => f.type == F.video)
+          ? ('Cover picture', Icons.image_outlined, 'Taken from the video. You can choose another.')
+          : (_hasFile ? 'Cover picture' : 'Picture', Icons.image_outlined, null),
+    'listen' => ('Audio version', Icons.mic_none_rounded, 'Optional. For people who prefer to listen.'),
+    'when' => ('When', Icons.calendar_today_outlined, null),
+    'organise' => ('Organise', Icons.folder_open_outlined, null),
+    'search' => ('Search and sharing', Icons.search_rounded, 'Optional. For Google and WhatsApp.'),
+    _ => (def.settings ? def.label : 'Details', Icons.description_outlined, null),
+  };
 
   bool _editPush = false;
 
@@ -748,10 +903,11 @@ class _EditorScreenState extends State<EditorScreen> {
       case F.markdown:
         final multi = f.type == F.multiline || f.type == F.markdown;
         return _Box(
+          label: f.label,
+          required: f.required,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Label(f.label + (f.required ? ' *' : '')),
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _text.putIfAbsent(f.key, () => TextEditingController(text: '${_v[f.key] ?? ''}')),
                 builder: (context, v, _) {
@@ -775,7 +931,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       border: InputBorder.none,
                       hintText: f.hint.isNotEmpty ? f.hint : (f.type == F.markdown ? 'Write here. **bold**, *italic*, # headings and - lists work.' : null),
                       hintStyle: const TextStyle(color: Color(0xFFBCAE9A), fontSize: 14),
-                      contentPadding: const EdgeInsets.only(top: 4),
+                      contentPadding: EdgeInsets.zero,
                     ),
                   );
                 },
@@ -787,6 +943,14 @@ class _EditorScreenState extends State<EditorScreen> {
         final opts = [...f.options];
         final cur = '${_v[f.key] ?? ''}';
         if (cur.isNotEmpty && !opts.contains(cur)) opts.insert(0, cur);
+        if (_segmented(f)) {
+          return _Box(
+            label: f.label,
+            required: f.required,
+            plain: true,
+            child: Segmented(options: [for (final o in opts) (o, o, null)], value: cur, enabled: enabled, onChanged: (v) => setState(() => _v[f.key] = v)),
+          );
+        }
         return _Tap(
           label: f.label,
           value: cur.isEmpty ? 'Choose' : cur,
@@ -870,11 +1034,11 @@ class _EditorScreenState extends State<EditorScreen> {
       case F.multiSelect:
         final cur = (_v[f.key] as List<String>?) ?? <String>[];
         return _Box(
+          label: f.label,
+          plain: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Label(f.label),
-              const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -941,7 +1105,29 @@ class _EditorScreenState extends State<EditorScreen> {
     final detail = pending != null
         ? pending.sizeLabel
         : (current.isEmpty ? (isImage ? 'JPG, PNG or WEBP · up to 10 MB' : (f.type == F.audio ? 'MP3, M4A, WAV… · up to 50 MB' : 'PDF · up to 60 MB')) : '${_v['fileSize'] ?? 'Uploaded'}');
+    if (current.isEmpty && pending == null && (batch == null || batch.isEmpty) && _sectioned) {
+      return DropArea(
+        icon: switch (f.type) {
+          F.audio => Icons.graphic_eq_rounded,
+          F.pdf => Icons.picture_as_pdf_outlined,
+          _ => Icons.add_photo_alternate_outlined,
+        },
+        title: switch (f.type) {
+          F.audio => 'Choose an audio file',
+          F.pdf => 'Choose a PDF',
+          _ => 'Choose a picture',
+        },
+        note: switch (f.type) {
+          F.audio => 'MP3, M4A, WAV and others. It is made smaller before upload.',
+          F.pdf => 'Up to 60 MB.',
+          _ => 'JPG, PNG or WEBP, up to 10 MB.',
+        },
+        onTap: enabled && !_saving ? () => _pick(f) : null,
+      );
+    }
     return _Box(
+      label: _sectioned ? null : f.label,
+      required: f.required,
       child: Row(
         children: [
           preview,
@@ -950,8 +1136,6 @@ class _EditorScreenState extends State<EditorScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Label(f.label + (f.required ? ' *' : '')),
-                const SizedBox(height: 3),
                 Text(
                   name,
                   maxLines: 2,
@@ -983,85 +1167,45 @@ class _EditorScreenState extends State<EditorScreen> {
       'Draft' => 'Only administrators can see it.',
       _ => 'Everyone can see it.',
     };
-    return _Box(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Publish',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Brand.brownDark),
-          ),
+    return FormSection(
+      title: 'Publish',
+      children: [
+        Segmented(
+          options: opts,
+          value: _status,
+          enabled: enabled,
+          onChanged: (value) => setState(() {
+            // A draft published for the first time notifies by default (as on the website).
+            if (value == 'Published' && _origStatus == 'Draft' && !_notifyTouched && pushPresetFor(def.id) != null && !_groups.contains(def.id)) _notify = true;
+            _status = value;
+          }),
+        ),
+        const SizedBox(height: 8),
+        Text(help, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+        if (_status == 'Scheduled') ...[
           const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(14)),
-            child: Row(
-              children: [
-                for (final (value, label, icon) in opts)
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: enabled
-                          ? () {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                // A draft published for the first time notifies by default (as on the website).
-                                if (value == 'Published' && _origStatus == 'Draft' && !_notifyTouched && pushPresetFor(def.id) != null && !_groups.contains(def.id)) _notify = true;
-                                _status = value;
-                              });
-                            }
-                          : null,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: _status == value ? Colors.white : Colors.transparent,
-                          borderRadius: BorderRadius.circular(11),
-                          boxShadow: _status == value ? const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))] : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(icon, size: 16, color: _status == value ? Brand.gold : Brand.muted),
-                            const SizedBox(width: 6),
-                            Text(
-                              label,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _status == value ? Brand.brownDark : Brand.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+          GestureDetector(
+            onTap: enabled ? _pickPublishAt : null,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Brand.line),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.event_available_outlined, size: 18, color: Brand.gold),
+                  const SizedBox(width: 8),
+                  Text(
+                    _publishAt == null ? 'Choose date and time' : '${_ymd(_publishAt!)} at ${_publishAt!.hour.toString().padLeft(2, '0')}:${_publishAt!.minute.toString().padLeft(2, '0')}',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: _publishAt == null ? Brand.muted : Brand.brownDark),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(help, style: const TextStyle(fontSize: 12, color: Brand.muted)),
-          if (_status == 'Scheduled') ...[
-            const SizedBox(height: 10),
-            GestureDetector(
-              onTap: enabled ? _pickPublishAt : null,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Brand.line),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.event_available_outlined, size: 18, color: Brand.gold),
-                    const SizedBox(width: 8),
-                    Text(
-                      _publishAt == null ? 'Choose date and time' : '${_ymd(_publishAt!)} at ${_publishAt!.hour.toString().padLeft(2, '0')}:${_publishAt!.minute.toString().padLeft(2, '0')}',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: _publishAt == null ? Brand.muted : Brand.brownDark),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -1189,33 +1333,72 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 
+/// One input, with its label above it (as on the website's Admin).
 class _Box extends StatelessWidget {
-  const _Box({required this.child});
+  const _Box({required this.child, this.label, this.required = false, this.plain = false});
   final Widget child;
+  final String? label;
+  final bool required;
+
+  /// No input border (segmented buttons, chips).
+  final bool plain;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Brand.line),
-    ),
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    final box = plain
+        ? child
+        : Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Brand.line),
+            ),
+            child: child,
+          );
+    if (label == null) return box;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Label(label!, required: required),
+        const SizedBox(height: 7),
+        box,
+      ],
+    );
+  }
 }
 
 class _Label extends StatelessWidget {
-  const _Label(this.text);
+  const _Label(this.text, {this.required = false});
   final String text;
+  final bool required;
   @override
-  Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: const TextStyle(fontSize: 11, color: Brand.muted, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-  );
+  Widget build(BuildContext context) {
+    final m = RegExp(r'^(.*?)\s*(\((?:optional|for screen readers)\))\s*$', caseSensitive: false).firstMatch(text);
+    final main = m?.group(1) ?? text;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: main),
+          if (m != null)
+            TextSpan(
+              text: ' ${m.group(2)}',
+              style: const TextStyle(fontWeight: FontWeight.w400, color: Brand.muted),
+            ),
+          if (required)
+            const TextSpan(
+              text: ' *',
+              style: TextStyle(color: Color(0xFFC0392B)),
+            ),
+        ],
+      ),
+      style: const TextStyle(fontSize: 13.5, color: Brand.brownDark, fontWeight: FontWeight.w700),
+    );
+  }
 }
 
 class _Tap extends StatelessWidget {
-  const _Tap({required this.label, required this.value, required this.onTap, this.icon = Icons.chevron_right_rounded, this.enabled = true, this.muted = false});
+  const _Tap({required this.label, required this.value, required this.onTap, this.icon = Icons.expand_more_rounded, this.enabled = true, this.muted = false});
   final String label;
   final String value;
   final VoidCallback onTap;
@@ -1226,26 +1409,68 @@ class _Tap extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
     onTap: enabled ? onTap : null,
     child: _Box(
+      label: label,
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Label(label),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, color: muted ? Brand.muted : Brand.brownDark),
-                ),
-              ],
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15, color: muted ? Brand.muted : Brand.brownDark),
             ),
           ),
           Icon(icon, size: 18, color: const Color(0xFFC9BBA6)),
         ],
       ),
+    ),
+  );
+}
+
+/// English / Hausa / Arabic style buttons in one row.
+class Segmented extends StatelessWidget {
+  const Segmented({super.key, required this.options, required this.value, required this.onChanged, this.enabled = true});
+  final List<(String, String, IconData?)> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(14)),
+    child: Row(
+      children: [
+        for (final (v, label, icon) in options)
+          Expanded(
+            child: GestureDetector(
+              onTap: enabled
+                  ? () {
+                      HapticFeedback.selectionClick();
+                      onChanged(v);
+                    }
+                  : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: v == value ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
+                  boxShadow: v == value ? const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))] : null,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[Icon(icon, size: 16, color: v == value ? Brand.gold : Brand.muted), const SizedBox(width: 6)],
+                    Text(
+                      label,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: v == value ? Brand.brownDark : Brand.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     ),
   );
 }

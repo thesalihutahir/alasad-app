@@ -221,6 +221,7 @@ final Map<String, CollectionDef> collections = {
       FieldDef('title', 'Title', required: true),
       FieldDef('category', 'Language', type: F.select, options: languages, initial: 'English'),
       FieldDef('description', 'Description', type: F.multiline),
+      FieldDef('thumbnail', 'Cover picture', type: F.image, folder: 'video_thumbnails'),
     ],
   ),
 
@@ -246,6 +247,7 @@ final Map<String, CollectionDef> collections = {
       FieldDef('date', 'Date', type: F.date, half: true),
       FieldDef('audioUrl', 'Audio file (optional, for downloads)', type: F.audio, folder: 'podcast_audios'),
       FieldDef('description', 'Description', type: F.multiline),
+      FieldDef('thumbnail', 'Cover picture', type: F.image, folder: 'video_thumbnails'),
     ],
   ),
   'podcast_shows': CollectionDef(

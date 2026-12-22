@@ -864,3 +864,101 @@ String ago(DateTime? d) {
 
 /// Opens a page over the whole app, hiding the nav bar (editors, details).
 Future<T?> pushFull<T>(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page));
+
+/// The website's dashed "choose a file" area: an icon, a line and a short note.
+class DropArea extends StatelessWidget {
+  const DropArea({super.key, required this.icon, required this.title, this.note, this.onTap});
+  final IconData icon;
+  final String title;
+  final String? note;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: CustomPaint(
+      painter: _DashPainter(),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+        decoration: BoxDecoration(color: const Color(0xFFFCFAF6), borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          children: [
+            IconBubble(icon, size: 44),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark),
+            ),
+            if (note != null) ...[
+              const SizedBox(height: 3),
+              Text(
+                note!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11.5, color: Brand.muted, height: 1.35),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _DashPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFE5D6BF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16)));
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, d + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// A white section card with an icon and a heading (Video, Details, Organise...), as on the website.
+class FormSection extends StatelessWidget {
+  const FormSection({super.key, required this.title, required this.children, this.icon, this.note});
+  final String title;
+  final IconData? icon;
+  final String? note;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (icon != null) ...[IconBubble(icon!, size: 36), const SizedBox(width: 12)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontFamily: 'Agency', fontSize: 21, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.1),
+                  ),
+                  if (note != null) Text(note!, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        ...children,
+      ],
+    ),
+  );
+}

@@ -213,13 +213,10 @@ class _VideoFileFieldState extends State<VideoFileField> {
   @override
   Widget build(BuildContext context) {
     final v = widget.value;
+    final empty = _stage.isEmpty && !(v != null && '${v['key'] ?? ''}'.isNotEmpty);
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Brand.line),
-      ),
+      padding: empty ? EdgeInsets.zero : const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: empty ? null : BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(16)),
       child: AnimatedSize(
         duration: const Duration(milliseconds: 200),
         alignment: Alignment.topCenter,
@@ -228,54 +225,54 @@ class _VideoFileFieldState extends State<VideoFileField> {
     );
   }
 
-  Widget _label(String t) => Text(
-    t.toUpperCase(),
-    style: const TextStyle(fontSize: 11, color: Brand.muted, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-  );
-
   Widget _empty() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('Video file'),
-        const SizedBox(height: 4),
-        const Text('Choose a video from this phone. It is made smaller first, then uploaded, and keeps going if you lock the phone.', style: TextStyle(fontSize: 12, color: Brand.muted, height: 1.35)),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            for (final q in videoQualities) ...[
-              Expanded(
-                child: GestureDetector(
-                  onTap: widget.enabled
-                      ? () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _quality = q.id);
-                        }
-                      : null,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
-                    decoration: BoxDecoration(color: _quality == q.id ? Brand.brownDark : Brand.sand, borderRadius: BorderRadius.circular(12)),
+        for (final q in videoQualities)
+          GestureDetector(
+            onTap: widget.enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _quality = q.id);
+                  }
+                : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+              decoration: BoxDecoration(
+                color: _quality == q.id ? const Color(0xFFFDF3E4) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _quality == q.id ? Brand.gold : Brand.line, width: _quality == q.id ? 1.5 : 1),
+              ),
+              child: Row(
+                children: [
+                  Icon(_quality == q.id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: _quality == q.id ? Brand.gold : const Color(0xFFC9BBA6)),
+                  const SizedBox(width: 10),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           q.label,
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _quality == q.id ? Colors.white : Brand.brownDark),
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
                         ),
-                        const SizedBox(height: 2),
-                        Text(q.note, style: TextStyle(fontSize: 10.5, color: _quality == q.id ? Colors.white70 : Brand.muted)),
+                        Text(q.note, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
-              if (q != videoQualities.last) const SizedBox(width: 8),
-            ],
-          ],
+            ),
+          ),
+        const SizedBox(height: 4),
+        DropArea(
+          icon: Icons.movie_outlined,
+          title: 'Choose a video',
+          note: 'It is made smaller on this phone, then uploaded. It keeps going if you lock the phone.',
+          onTap: widget.enabled ? _start : null,
         ),
-        const SizedBox(height: 10),
-        GoldButton('Choose video', icon: Icons.video_file_outlined, onTap: widget.enabled ? _start : null),
       ],
     );
   }
@@ -286,8 +283,6 @@ class _VideoFileFieldState extends State<VideoFileField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('Video file'),
-        const SizedBox(height: 8),
         Row(
           children: [
             IconBubble(_stage == 'prepare' ? Icons.compress_rounded : Icons.cloud_upload_outlined, dark: true),
@@ -337,8 +332,6 @@ class _VideoFileFieldState extends State<VideoFileField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _label('Video file'),
-        const SizedBox(height: 8),
         Row(
           children: [
             SizedBox(
