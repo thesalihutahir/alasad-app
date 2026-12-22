@@ -171,7 +171,10 @@ class NowPlayingCard extends StatelessWidget {
 
 /// Like (counted once per phone) and share buttons.
 class LikeShareRow extends StatefulWidget {
-  const LikeShareRow({super.key, required this.collection, required this.id, required this.likes, required this.title, required this.webPath});
+  const LikeShareRow({super.key, required this.collection, required this.id, required this.likes, required this.title, required this.webPath, this.compact = false});
+
+  /// Inside an InfoStrip: no outer padding, smaller pills, share in dark brown.
+  final bool compact;
   final String collection;
   final String id;
   final int likes;
@@ -215,6 +218,17 @@ class _LikeShareRowState extends State<LikeShareRow> {
   @override
   Widget build(BuildContext context) {
     final count = widget.likes + _bonus;
+    void share() => SharePlus.instance.share(ShareParams(text: '${widget.title}\n${AppConfig.siteUrl}${widget.webPath}'));
+    if (widget.compact) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: '$count', active: _liked, onTap: _like, small: true),
+          const SizedBox(width: 8),
+          _Pill(icon: Icons.share_outlined, label: 'Share', onTap: share, small: true, dark: true),
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       child: Row(
@@ -233,7 +247,9 @@ class _LikeShareRowState extends State<LikeShareRow> {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.label, required this.onTap, this.active = false});
+  const _Pill({required this.icon, required this.label, required this.onTap, this.active = false, this.small = false, this.dark = false});
+  final bool small;
+  final bool dark;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -241,21 +257,23 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = dark ? Colors.white : (active ? (small ? const Color(0xFFEF4444) : Brand.gold) : Brand.brown);
     return Material(
-      color: active ? const Color(0xFFFDF0E3) : Brand.sand,
+      color: dark ? Brand.brownDark : (active ? (small ? const Color(0xFFFEF2F2) : const Color(0xFFFDF0E3)) : Brand.sand),
       shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: small ? 13 : 16, vertical: small ? 8 : 10),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 17, color: active ? Brand.gold : Brand.brown),
+              Icon(icon, size: small ? 15 : 17, color: fg),
               const SizedBox(width: 6),
               Text(
                 label,
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: active ? Brand.gold : Brand.brown),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: small ? 12 : 13, color: fg),
               ),
             ],
           ),

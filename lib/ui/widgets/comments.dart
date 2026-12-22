@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/content.dart';
 import '../app_scope.dart';
 import '../format.dart';
-import '../site.dart';
 import '../theme.dart';
 import 'skeleton.dart';
+import 'kit.dart';
 import 'smart_text.dart';
 
 /// The website's "Discussion" box: read comments and post one (needs internet).
@@ -76,47 +76,32 @@ class _CommentsSectionState extends State<CommentsSection> {
       hintText: hint,
       hintStyle: const TextStyle(color: Brand.lightGray, fontSize: 14),
       filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
-      ),
+      fillColor: Brand.sand,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Brand.gold.withValues(alpha: 0.4))),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+    return Panel(
+      title: 'Discussion',
+      icon: Icons.chat_bubble_outline_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.chat_bubble_outline_rounded, color: Brand.gold, size: 20),
-              const SizedBox(width: 8),
-              Text('Discussion', style: agencyStyle(26)),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(color: const Color(0xFFF9FAFB), borderRadius: BorderRadius.circular(20)),
-            child: Column(
+          Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(controller: _name, decoration: deco('Your Name'), maxLength: 60, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 TextField(controller: _text, decoration: deco('Join the conversation...'), minLines: 3, maxLines: 6),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13)),
+                    style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12)),
                     onPressed: _posting ? null : _post,
                     icon: _posting ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded, size: 15),
-                    label: const Text('POST COMMENT', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                    label: const Text('Post comment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ),
                 ),
                 if (_msg != null)
@@ -125,9 +110,8 @@ class _CommentsSectionState extends State<CommentsSection> {
                     child: Text(_msg!, style: const TextStyle(color: Colors.redAccent, fontSize: 12.5)),
                   ),
               ],
-            ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           if (_comments == null && !_failed)
             const Padding(padding: EdgeInsets.all(16), child: SkeletonList(count: 2))
           else if (_failed)
@@ -137,13 +121,9 @@ class _CommentsSectionState extends State<CommentsSection> {
           else
             for (final c in _comments!)
               Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF3F4F6)),
-                ),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(16)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

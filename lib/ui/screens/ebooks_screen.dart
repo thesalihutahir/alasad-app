@@ -12,7 +12,7 @@ import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/comments.dart';
-import '../widgets/download_button.dart';
+import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/smart_text.dart';
 import 'audios_screen.dart' show languages, CollectionHeader;
@@ -30,8 +30,7 @@ class BookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final downloads = AppScope.of(context).downloads;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
+    return Pressable(
       onTap: () => push(context, EbookScreen(id: book.id)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,23 +40,17 @@ class BookCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, 6))],
-                  ),
-                  child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Img(book.opt('coverUrl'))),
-                ),
+                ClipRRect(borderRadius: BorderRadius.circular(16), child: Img(book.opt('coverUrl'))),
                 if (book.s('language').isNotEmpty)
                   Positioned(
                     top: 8,
                     left: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(5)),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(20)),
                       child: Text(
-                        book.s('language').toUpperCase(),
-                        style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: Brand.brownDark, letterSpacing: 0.8),
+                        book.s('language'),
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white),
                       ),
                     ),
                   ),
@@ -129,7 +122,7 @@ class BookGrid extends StatelessWidget {
             for (final b in books)
               SizedBox(
                 width: w,
-                child: BookCard(book: b),
+                child: Reveal(child: BookCard(book: b)),
               ),
           ],
         );
@@ -306,166 +299,87 @@ class EbookScreen extends StatelessWidget {
         }
         final arabic = book.s('language') == 'Arabic' || isArabic(book.s('title'));
         final related = c.list('ebooks').where((b) => b.id != id && b.s('language') == book.s('language')).take(4).toList();
+        final fmt = (book.s('fileFormat').isEmpty ? 'PDF' : book.s('fileFormat')).toUpperCase();
         return SitePage(
           children: [
-            Container(
-              color: Brand.brownDark,
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 36),
-              child: Column(
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(foregroundColor: Colors.white70, padding: EdgeInsets.zero),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                      label: const Text('BACK TO LIBRARY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.6)),
+            DetailHeader(
+              title: book.s('title'),
+              cover: book.opt('coverUrl'),
+              shape: CoverShape.book,
+              backLabel: 'Library',
+              onBack: () => Navigator.of(context).maybePop(),
+              chips: [book.s('language'), book.s('access').isEmpty ? 'Free' : book.s('access'), if (book.s('year').isNotEmpty) book.s('year')],
+              subtitle: book.s('author').isEmpty ? null : 'by ${book.s('author')}',
+              meta: book.s('publisher'),
+              child: ListenableBuilder(
+                listenable: scope.downloads,
+                builder: (context, _) {
+                  final local = scope.downloads.localPath(ebookKey(id));
+                  final url = book.s('fileUrl');
+                  final state = scope.downloads.stateOf(ebookKey(id));
+                  final progress = scope.downloads.progressOf(ebookKey(id));
+                  return ActionPair(
+                    PrimaryAction(
+                      label: local != null ? 'Read offline' : 'Read online',
+                      icon: Icons.chrome_reader_mode_outlined,
+                      onTap: (local == null && url.isEmpty)
+                          ? null
+                          : () => pushFull(context, ReaderScreen(title: book.s('title'), path: local, url: url, bookId: id, author: book.s('author'))),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: 170,
-                    child: AspectRatio(
-                      aspectRatio: 2 / 3,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
-                          border: Border(left: BorderSide(color: Colors.white.withValues(alpha: 0.2), width: 4)),
-                          boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 24, offset: Offset(0, 12))],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
-                          child: Img(book.opt('coverUrl')),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      if (book.s('language').isNotEmpty) _Badge(book.s('language'), color: Brand.gold, icon: Icons.public_rounded),
-                      if (book.s('year').isNotEmpty) _Badge(book.s('year'), color: Colors.white.withValues(alpha: 0.12), icon: Icons.calendar_today_outlined),
-                      _Badge(book.s('access').isEmpty ? 'Free' : book.s('access'), color: book.s('access') == 'Members Only' ? const Color(0xCCEF4444) : const Color(0xCC16A34A)),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  SmartText(
-                    book.s('title'),
-                    textAlign: TextAlign.center,
-                    style: arabic ? const TextStyle(fontFamily: 'Tajawal', fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white) : agencyStyle(32, color: Colors.white),
-                  ),
-                  const SizedBox(height: 10),
-                  if (book.s('author').isNotEmpty)
-                    Text(
-                      'AUTHOR: ${book.s('author').toUpperCase()}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontWeight: FontWeight.w700, fontSize: 12.5, letterSpacing: 0.6),
-                    ),
-                  if (book.s('publisher').isNotEmpty) ...[const SizedBox(height: 4), Text(book.s('publisher'), style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12))],
-                  const SizedBox(height: 24),
-                  ListenableBuilder(
-                    listenable: scope.downloads,
-                    builder: (context, _) {
-                      final local = scope.downloads.localPath(ebookKey(id));
-                      final url = book.s('fileUrl');
-                      return Column(
-                        children: [
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: Brand.brownDark,
-                                shape: const StadiumBorder(),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              onPressed: (local == null && url.isEmpty)
-                                  ? null
-                                  : () => pushFull(context, ReaderScreen(title: book.s('title'), path: local, url: url, bookId: id, author: book.s('author'))),
-                              icon: const Icon(Icons.visibility_outlined, size: 18),
-                              label: Text(local != null ? 'READ (OFFLINE COPY)' : 'READ ONLINE', style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1)),
-                            ),
+                    url.isEmpty && local == null
+                        ? null
+                        : SecondaryAction(
+                            label: switch (state) {
+                              DownloadState.done => 'Saved',
+                              DownloadState.running => 'Saving ${(progress * 100).round()}%',
+                              DownloadState.queued => 'Waiting…',
+                              _ => 'Download $fmt',
+                            },
+                            icon: state == DownloadState.done ? Icons.download_done_rounded : Icons.download_rounded,
+                            active: state == DownloadState.done,
+                            onTap: state == DownloadState.none || state == DownloadState.failed ? () => scope.downloads.downloadEbook(book) : null,
                           ),
-                          const SizedBox(height: 12),
-                          if (url.isNotEmpty)
-                            DownloadButton(
-                              saveKey: ebookKey(id),
-                              onStart: () => scope.downloads.downloadEbook(book),
-                              light: true,
-                              label: 'DOWNLOAD (${(book.s('fileFormat').isEmpty ? 'PDF' : book.s('fileFormat')).toUpperCase()})',
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                  );
+                },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_today_outlined, size: 14, color: Brand.gold),
-                  const SizedBox(width: 6),
-                  Text(
-                    upperDate(book.d('createdAt')),
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.gray, letterSpacing: 0.8),
-                  ),
-                  const SizedBox(width: 18),
-                  if (book.s('fileSize').isNotEmpty) ...[
-                    const Icon(Icons.description_outlined, size: 14, color: Brand.gold),
-                    const SizedBox(width: 6),
-                    Text(
-                      book.s('fileSize'),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.gray),
-                    ),
-                  ],
-                ],
-              ),
+            InfoStrip(
+              facts: [
+                (icon: Icons.calendar_today_outlined, label: shortDate(book.d('createdAt'))),
+                (icon: Icons.description_outlined, label: [fmt, book.s('fileSize')].where((x) => x.isNotEmpty).join(' · ')),
+                if (book.s('collection').isNotEmpty) (icon: Icons.collections_bookmark_outlined, label: book.s('collection')),
+              ],
+              trailing: LikeShareRow(collection: 'ebooks', id: id, likes: book.n('likes'), title: book.s('title'), webPath: '/media/ebooks/read/$id', compact: true),
             ),
-            LikeShareRow(collection: 'ebooks', id: id, likes: book.n('likes'), title: book.s('title'), webPath: '/media/ebooks/read/$id'),
-            if (book.s('description').isNotEmpty) ...[
-              const SizedBox(height: 28),
-              SectionTitle(arabic ? 'حول الكتاب' : 'About this Book', divider: false, size: 24),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                child: SmartText(book.s('description'), style: const TextStyle(fontSize: 15, height: 1.75, color: Brand.brown)),
+            if (book.s('description').isNotEmpty)
+              Panel(
+                title: arabic ? 'حول الكتاب' : 'About this book',
+                icon: Icons.menu_book_outlined,
+                child: Prose(book.s('description')),
               ),
-            ],
-            const SizedBox(height: 32),
             CommentsSection(parentPath: 'ebooks/$id'),
-            if (related.isNotEmpty) ...[const SizedBox(height: 40), const SectionTitle('You may also like', divider: false, size: 24), const SizedBox(height: 16), BookGrid(books: related)],
+            if (related.isNotEmpty)
+              Panel(
+                title: 'You may also like',
+                child: Column(
+                  children: [
+                    for (final b in related)
+                      RelatedRow(
+                        title: b.s('title'),
+                        image: b.opt('coverUrl'),
+                        shape: CoverShape.book,
+                        meta: [b.s('author'), b.s('language')].where((x) => x.isNotEmpty).join(' · '),
+                        onTap: () => push(context, EbookScreen(id: b.id)),
+                      ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 40),
           ],
         );
       },
     );
   }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge(this.text, {required this.color, this.icon});
-  final String text;
-  final Color color;
-  final IconData? icon;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[Icon(icon, size: 11, color: Colors.white), const SizedBox(width: 4)],
-        Text(
-          text.toUpperCase(),
-          style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1.2),
-        ),
-      ],
-    ),
-  );
 }
 
 /// Full-screen PDF reader. Uses the saved copy when there is one, reopens at

@@ -8,7 +8,7 @@ import 'app_scope.dart';
 import 'router.dart';
 import 'shell.dart';
 import 'theme.dart';
-import 'widgets/smart_text.dart';
+import 'widgets/kit.dart';
 
 const agency = 'Agency';
 
@@ -284,14 +284,15 @@ class DarkHero extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-      child: ClipRRect(
+      child: Reveal(
+        child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: height),
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Positioned.fill(child: Img(image)),
+              Positioned.fill(child: _SlowZoom(child: Img(image))),
               Positioned.fill(child: Container(color: const Color(0xFF432E16).withValues(alpha: 0.82))),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
@@ -338,11 +339,29 @@ class DarkHero extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
 
-/// Light hero that fades into white, used on eBooks and Gallery.
+/// The hero photo settles from 106% to 100% (website: ui-zoom).
+class _SlowZoom extends StatelessWidget {
+  const _SlowZoom({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => reduceMotion(context)
+      ? child
+      : TweenAnimationBuilder<double>(
+          tween: Tween(begin: 1.06, end: 1),
+          duration: const Duration(milliseconds: 1400),
+          curve: const Cubic(0.2, 0.7, 0.2, 1),
+          child: child,
+          builder: (context, v, child) => Transform.scale(scale: v, child: child),
+        );
+}
+
+
+/// Former light hero: every page now uses the one hero card (as on the website), so this forwards to DarkHero.
 class LightHero extends StatelessWidget {
   const LightHero({super.key, required this.image, required this.title, this.subtitle});
 
@@ -351,47 +370,10 @@ class LightHero extends StatelessWidget {
   final String? subtitle;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        SizedBox(
-          height: 190,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Img(image),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00F8F6F2), Color(0x66F8F6F2), Brand.sand], stops: [0, 0.45, 1]),
-                ),
-              ),
-              Align(
-                alignment: const Alignment(0, 0.75),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(title, textAlign: TextAlign.center, style: agencyStyle(40, height: 1.0)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          width: 64,
-          height: 4,
-          decoration: BoxDecoration(color: Brand.gold, borderRadius: BorderRadius.circular(4)),
-        ),
-        if (subtitle != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(32, 18, 32, 8),
-            child: Text(
-              subtitle!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF4B5563), fontSize: 13.5, height: 1.6),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8, bottom: 6),
+    child: DarkHero(image: image, title: title, subtitle: subtitle, height: 200),
+  );
 }
 
 /// Section heading with optional small eyebrow, "View All" link and underline.
@@ -631,31 +613,29 @@ class FilterPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (label != null) Padding(padding: const EdgeInsets.fromLTRB(24, 0, 24, 12), child: MicroLabel(label!)),
-        SingleChildScrollView(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+        child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Row(
             children: [
               for (final o in options)
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Pressable(
                     onTap: () => onSelected(o),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: o == selected ? Brand.brownDark : Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: o == selected ? Brand.brownDark : const Color(0xFFF3F4F6)),
-                      ),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 36,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(color: o == selected ? Brand.brownDark : Brand.sand, borderRadius: BorderRadius.circular(30)),
                       child: Text(
                         o,
-                        style: TextStyle(fontSize: 12.5, fontWeight: o == selected ? FontWeight.w700 : FontWeight.w400, color: o == selected ? Colors.white : const Color(0xFF4B5563)),
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: o == selected ? Colors.white : Brand.brownDark),
                       ),
                     ),
                   ),
@@ -663,7 +643,7 @@ class FilterPills extends StatelessWidget {
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -691,61 +671,17 @@ class CoverRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 172,
+      height: 226,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, i) {
           final it = items[i];
-          return GestureDetector(
-            onTap: it.onTap,
-            child: SizedBox(
-              width: 158,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      height: 118,
-                      width: 158,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Img(it.image),
-                          Positioned(
-                            right: 8,
-                            bottom: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4)),
-                              child: Row(
-                                children: [
-                                  Icon(it.icon, size: 11, color: Colors.white),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${it.count}',
-                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SmartText(
-                    it.title,
-                    maxLines: 2,
-                    style: const TextStyle(fontSize: 13.5, color: Brand.brownDark, fontWeight: FontWeight.w600, height: 1.25),
-                  ),
-                ],
-              ),
-            ),
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ShelfCard(title: it.title, image: it.image, count: it.count, countIcon: it.icon, onTap: it.onTap),
           );
         },
       ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/downloads.dart';
 import '../app_scope.dart';
+import 'kit.dart';
 import '../theme.dart';
 
 /// Round download button with progress, matching the website's circular
@@ -113,5 +114,45 @@ class DownloadButton extends StatelessWidget {
       ),
     );
     if (ok == true) await downloads.remove(saveKey);
+  }
+}
+
+/// Download pill for the dark header (website: SecondaryAction). Tap again to cancel a running download.
+class DownloadAction extends StatelessWidget {
+  const DownloadAction({super.key, required this.saveKey, required this.onStart, this.label = 'Download'});
+  final String saveKey;
+  final VoidCallback onStart;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final downloads = AppScope.of(context).downloads;
+    return ListenableBuilder(
+      listenable: downloads,
+      builder: (context, _) {
+        final state = downloads.stateOf(saveKey);
+        final p = downloads.progressOf(saveKey);
+        return SecondaryAction(
+          label: switch (state) {
+            DownloadState.done => 'Saved offline',
+            DownloadState.running => 'Saving ${(p * 100).round()}%',
+            DownloadState.queued => 'Waiting…',
+            DownloadState.failed => 'Try again',
+            DownloadState.none => label,
+          },
+          icon: switch (state) {
+            DownloadState.done => Icons.download_done_rounded,
+            DownloadState.running || DownloadState.queued => Icons.close_rounded,
+            _ => Icons.download_rounded,
+          },
+          active: state == DownloadState.done,
+          onTap: switch (state) {
+            DownloadState.done => null,
+            DownloadState.running || DownloadState.queued => () => downloads.cancel(saveKey),
+            _ => onStart,
+          },
+        );
+      },
+    );
   }
 }

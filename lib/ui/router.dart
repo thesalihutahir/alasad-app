@@ -102,6 +102,11 @@ void push(BuildContext context, Widget page) {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 }
 
+/// Replaces the current page (e.g. one video to the next) so Back doesn't walk through every item.
+void pushReplace(BuildContext context, Widget page) {
+  Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => page));
+}
+
 /// Opens a page over the whole app, hiding the nav bar (player, reader, photos).
 void pushFull(BuildContext context, Widget page) {
   Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => page));

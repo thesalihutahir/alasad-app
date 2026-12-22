@@ -9,6 +9,7 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 import '../widgets/comments.dart';
+import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/smart_text.dart';
@@ -291,52 +292,54 @@ class PostRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = post;
-    return InkWell(
-      onTap: () => openPost(context, p),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                width: 92,
-                height: 92,
-                child: p.image == null && p.kind == BlogKind.research
-                    ? Container(
-                        color: BlogKind.research.color.withValues(alpha: 0.08),
-                        child: Icon(Icons.description_outlined, color: BlogKind.research.color, size: 32),
-                      )
-                    : Img(p.image),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 5, 20, 5),
+      child: Reveal(
+        offset: 10,
+        child: Pressable(
+          onTap: () => openPost(context, p),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 76,
+                    height: 76,
+                    child: p.image == null && p.kind == BlogKind.research
+                        ? Container(
+                            color: BlogKind.research.color.withValues(alpha: 0.08),
+                            child: Icon(Icons.description_outlined, color: BlogKind.research.color, size: 28),
+                          )
+                        : Img(p.image),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (showKind) ...[_KindBadge(kind: p.kind), const SizedBox(width: 6)],
-                      if (p.language.isNotEmpty) Tag(p.language, color: Brand.brown),
+                      Row(
+                        children: [
+                          if (showKind) ...[_KindBadge(kind: p.kind), const SizedBox(width: 6)],
+                          if (p.language.isNotEmpty) Tag(p.language, color: Brand.brown),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      SmartText(p.title, maxLines: 2, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.28)),
+                      const SizedBox(height: 3),
+                      Text(
+                        [shortDate(p.date), if (p.kind != BlogKind.news && p.body.isNotEmpty) p.readTime].where((e) => e.isNotEmpty).join('  ·  '),
+                        style: const TextStyle(fontSize: 11, color: Brand.lightGray),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  SmartText(
-                    p.title,
-                    maxLines: 2,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.25),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    [shortDate(p.date), if (p.kind != BlogKind.news && p.body.isNotEmpty) p.readTime].where((e) => e.isNotEmpty).join('  •  '),
-                    style: const TextStyle(fontSize: 11.5, color: Brand.gray),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -455,200 +458,75 @@ class _BlogReadScreenState extends State<BlogReadScreen> {
         final dir = p.arabic ? TextDirection.rtl : TextDirection.ltr;
         final related = p.kind == BlogKind.news ? postsOf(c, BlogKind.news).where((x) => x.id != p.id).take(3).toList() : const <Post>[];
         final webPath = '/blogs/read/${p.id}';
+        final research = p.kind == BlogKind.research;
+        final pdf = p.doc.s('pdfUrl');
+        final doi = p.doc.s('doi');
         return SitePage(
           title: p.kind.title,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      p.image == null && p.kind == BlogKind.research
-                          ? Container(
-                              color: BlogKind.research.color.withValues(alpha: 0.08),
-                              child: Icon(Icons.description_outlined, color: BlogKind.research.color, size: 64),
+            DetailHeader(
+              title: p.title,
+              cover: research ? null : (p.image ?? 'assets/images/fallback.webp'),
+              backdrop: research ? null : p.image,
+              shape: research ? CoverShape.none : CoverShape.wide,
+              chips: [
+                research ? (p.doc.s('researchType').isEmpty ? 'Research' : p.doc.s('researchType')) : (p.kind == BlogKind.news ? 'News' : (p.doc.s('category').isEmpty ? 'Article' : p.doc.s('category'))),
+                p.language,
+              ],
+              subtitle: p.author,
+              child: !research || (pdf.isEmpty && doi.isEmpty)
+                  ? null
+                  : ActionPair(
+                      pdf.isNotEmpty
+                          ? PrimaryAction(
+                              label: p.arabic ? 'اقرأ' : 'Read online',
+                              icon: Icons.menu_book_rounded,
+                              onTap: () => pushFull(context, ReaderScreen(title: p.title, url: pdf, bookId: 'research_${p.id}', author: p.author)),
                             )
-                          : Img(p.image),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x99000000)]),
-                        ),
-                      ),
-                      Positioned(
-                        left: 14,
-                        bottom: 14,
-                        child: Row(
-                          children: [
-                            _KindBadge(kind: p.kind, solid: true),
-                            for (final t in [p.doc.s('category'), p.language, p.doc.s('researchType')].where((e) => e.isNotEmpty)) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(6)),
-                                child: Text(
-                                  t.toUpperCase(),
-                                  style: const TextStyle(color: Brand.brownDark, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
+                          : PrimaryAction(label: 'DOI link', icon: Icons.link_rounded, onTap: () => openExternal(doi)),
+                      pdf.isNotEmpty && doi.isNotEmpty ? SecondaryAction(label: 'DOI link', icon: Icons.link_rounded, onTap: () => openExternal(doi)) : null,
+                    ),
+            ),
+            InfoStrip(
+              facts: [
+                (icon: Icons.calendar_today_outlined, label: longDate(p.date)),
+                if (p.kind == BlogKind.article && p.body.isNotEmpty) (icon: Icons.schedule_rounded, label: p.readTime),
+              ],
+              trailing: LikeShareRow(collection: p.kind.collection, id: p.id, likes: p.doc.n('likes'), title: p.title, webPath: webPath, compact: true),
+            ),
+            if (p.kind != BlogKind.article && p.excerpt.isNotEmpty)
+              Panel(
+                title: research ? (p.arabic ? 'الملخص' : 'Abstract') : null,
+                child: Directionality(
+                  textDirection: dir,
+                  child: Text(
+                    p.excerpt,
+                    style: TextStyle(fontSize: 14.5, height: 1.7, color: const Color(0xFF4B5563), fontStyle: p.arabic || research ? FontStyle.normal : FontStyle.italic, fontFamily: p.arabic ? 'Amiri' : null),
                   ),
                 ),
               ),
-            ),
-            Directionality(
-              textDirection: dir,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+            if (p.body.isNotEmpty)
+              Panel(
+                child: Directionality(textDirection: dir, child: PostBody(markdown: p.body, arabic: p.arabic)),
+              ),
+            CommentsSection(parentPath: '${p.kind.collection}/${p.id}'),
+            if (related.isNotEmpty)
+              Panel(
+                title: p.arabic ? 'أحدث الأخبار' : 'More news',
+                icon: Icons.calendar_today_outlined,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      p.title,
-                      style: p.arabic ? const TextStyle(fontFamily: 'Tajawal', fontSize: 26, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.35) : agencyStyle(32, height: 1.05),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: 56,
-                      height: 4,
-                      decoration: BoxDecoration(color: Brand.gold, borderRadius: BorderRadius.circular(4)),
-                    ),
-                    const SizedBox(height: 16),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Wrap(
-                        spacing: 14,
-                        runSpacing: 6,
-                        children: [
-                          _Meta(Icons.person_outline_rounded, p.author),
-                          _Meta(Icons.calendar_today_outlined, longDate(p.date)),
-                          if (p.kind == BlogKind.article && p.body.isNotEmpty) _Meta(Icons.schedule_rounded, p.readTime),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    if (p.kind != BlogKind.article && p.excerpt.isNotEmpty)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 20),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: BorderDirectional(start: BorderSide(color: p.kind == BlogKind.research ? BlogKind.research.color : Brand.gold, width: 4)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (p.kind == BlogKind.research) ...[
-                              Text(
-                                p.arabic ? 'الملخص' : 'ABSTRACT',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: Brand.brownDark),
-                              ),
-                              const SizedBox(height: 6),
-                            ],
-                            Text(
-                              p.excerpt,
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.6,
-                                color: const Color(0xFF4B5563),
-                                fontStyle: p.arabic ? FontStyle.normal : FontStyle.italic,
-                                fontFamily: p.arabic ? 'Amiri' : null,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (p.body.isNotEmpty) PostBody(markdown: p.body, arabic: p.arabic),
-                    if (p.kind == BlogKind.research) ...[
-                      const SizedBox(height: 8),
-                      if (p.doc.opt('pdfUrl') != null)
-                        _WideButton(
-                          icon: Icons.menu_book_rounded,
-                          label: p.arabic ? 'اقرأ البحث' : 'Read the paper',
-                          filled: true,
-                          onTap: () => pushFull(context, ReaderScreen(title: p.title, url: p.doc.s('pdfUrl'), bookId: 'research_${p.id}', author: p.author)),
-                        ),
-                      if (p.doc.opt('doi') != null) _WideButton(icon: Icons.link_rounded, label: 'DOI link', onTap: () => openExternal(p.doc.s('doi'))),
-                    ],
+                    for (final r in related)
+                      RelatedRow(title: r.title, image: r.image, meta: shortDate(r.date), onTap: () => pushReplace(context, BlogReadScreen(id: r.id, kind: r.kind))),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            LikeShareRow(collection: p.kind.collection, id: p.id, likes: p.doc.n('likes'), title: p.title, webPath: webPath),
-            if (related.isNotEmpty) ...[
-              const SizedBox(height: 28),
-              SectionTitle(p.arabic ? 'أحدث الأخبار' : 'Latest Updates', size: 24),
-              const SizedBox(height: 8),
-              for (final r in related) PostRow(post: r),
-            ],
-            const SizedBox(height: 20),
-            CommentsSection(parentPath: '${p.kind.collection}/${p.id}'),
+            const SizedBox(height: 32),
           ],
         );
       },
     );
   }
-}
-
-class _Meta extends StatelessWidget {
-  const _Meta(this.icon, this.text);
-  final IconData icon;
-  final String text;
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 15, color: Brand.gold),
-      const SizedBox(width: 5),
-      Text(text, style: const TextStyle(fontSize: 12.5, color: Brand.gray)),
-    ],
-  );
-}
-
-class _WideButton extends StatelessWidget {
-  const _WideButton({required this.icon, required this.label, required this.onTap, this.filled = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool filled;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: filled
-          ? FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Brand.brownDark,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: onTap,
-              icon: Icon(icon, size: 20),
-              label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-            )
-          : OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Brand.brownDark,
-                side: const BorderSide(color: Color(0xFFE5E7EB)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: onTap,
-              icon: Icon(icon, size: 18),
-              label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-    ),
-  );
 }
 
 /// Post body: the admin writes Markdown, as on the website.
