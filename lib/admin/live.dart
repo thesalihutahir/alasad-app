@@ -74,6 +74,9 @@ class LiveSettings {
     required this.fromServer,
     this.localKey = '',
     this.mode = 'key',
+    this.logo = '',
+    this.logoChip = true,
+    this.logoRev = 0,
     this.allowed = const [],
     this.admins = const [],
   });
@@ -90,6 +93,13 @@ class LiveSettings {
   /// one-time key, the title and the link). "key": the persistent stream key.
   String mode;
   List<String> allowed;
+
+  /// The broadcast logo: an uploaded picture as a data: URL, or empty for the foundation's logo.
+  String logo;
+  int logoRev;
+
+  /// Draw the white rounded chip behind the logo (off for logos with their own background).
+  bool logoChip;
 
   bool get pageMode => mode == 'page';
   bool get ready => keySet || pageMode;
@@ -125,6 +135,9 @@ class LiveService {
         canManage: r['canManage'] == true,
         fromServer: true,
         mode: '${r['mode'] ?? 'key'}',
+        logo: r['logo'] is Map ? '${(r['logo'] as Map)['dataUrl'] ?? ''}' : '',
+        logoChip: r['logo'] is Map ? (r['logo'] as Map)['chip'] != false : true,
+        logoRev: r['logo'] is Map ? ((r['logo'] as Map)['rev'] as num?)?.toInt() ?? 0 : 0,
         allowed: [for (final u in (r['allowed'] as List? ?? const [])) '$u'],
         admins: [for (final a in (r['admins'] as List? ?? const [])) (a as Map).cast<String, dynamic>()],
       );
@@ -137,7 +150,18 @@ class LiveService {
       speakers = [for (final s in (jsonDecode(prefs.getString(_speakersName) ?? '[]') as List)) LiveSpeaker.from(s as Map)];
     } catch (_) {}
     final key = _super ? (await _storage.read(key: _keyName) ?? '') : '';
-    return LiveSettings(keySet: key.isNotEmpty, keyHint: LiveSettings.hintOf(key), localKey: key, server: facebookServer, speakers: speakers, canGoLive: _super, canManage: _super, fromServer: false);
+    return LiveSettings(
+      keySet: key.isNotEmpty,
+      keyHint: LiveSettings.hintOf(key),
+      localKey: key,
+      server: facebookServer,
+      speakers: speakers,
+      canGoLive: _super,
+      canManage: _super,
+      fromServer: false,
+      logo: prefs.getString('live_logo') ?? '',
+      logoChip: prefs.getBool('live_logo_chip') ?? true,
+    );
   }
 
   /// The full address to send the live to, asked for just before connecting (the website logs it).
@@ -187,6 +211,22 @@ class LiveService {
       await prefs.setString(_speakersName, jsonEncode([for (final x in speakers) x.toJson()]));
     }
     s.speakers = speakers;
+  }
+
+  /// [dataUrl] (data:image/png;base64,…) empty goes back to the foundation's logo.
+  Future<void> saveLogo(LiveSettings s, String dataUrl, bool chip) async {
+    if (s.fromServer) {
+      await api.put('/api/admin/live', {
+        'logo': dataUrl.isEmpty ? null : {'dataUrl': dataUrl, 'chip': chip},
+      });
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('live_logo', dataUrl);
+      await prefs.setBool('live_logo_chip', chip);
+    }
+    s.logo = dataUrl;
+    s.logoChip = chip;
+    OverlayPainter.setLogo(dataUrl, chip);
   }
 
   Future<void> saveAllowed(LiveSettings s, List<String> uids) async {
@@ -251,7 +291,8 @@ class LiveEngine {
   Future<bool> permissions() async => await _ch.invokeMethod<bool>('permissions') ?? false;
 
   /// Starts the camera preview; returns the Flutter texture and the size the phone records at.
-  Future<({int texture, int recordHeight})> open({bool portrait = false}) async {
+  /// Starts the camera the way the screen is turned now (portrait or landscape).
+  Future<({int texture, int recordHeight, bool portrait})> open() async {
     final r = (await _ch.invokeMethod<Map>('open', {
       'width': liveWidth,
       'height': liveHeight,
@@ -260,9 +301,8 @@ class LiveEngine {
       'recordWidth': recordWidth,
       'recordHeight': recordHeight,
       'recordBitrate': recordBitrate,
-      'portrait': portrait,
     }))!;
-    return (texture: (r['textureId'] as num).toInt(), recordHeight: (r['recordHeight'] as num?)?.toInt() ?? liveHeight);
+    return (texture: (r['textureId'] as num).toInt(), recordHeight: (r['recordHeight'] as num?)?.toInt() ?? liveHeight, portrait: r['portrait'] == true);
   }
 
   Future<void> overlay(Uint8List? png) => _ch.invokeMethod('overlay', {'png': png});
@@ -273,6 +313,12 @@ class LiveEngine {
   }
 
   Future<void> flip() => _ch.invokeMethod('flip');
+
+  /// sensor: the screen turns with the phone even with rotation lock on; lock: stays as it is; free: normal.
+  Future<void> orientation(String mode) => _ch.invokeMethod('orientation', {'mode': mode}).catchError((Object _) {});
+
+  /// The "You are live" notification that keeps the live going in the background.
+  Future<void> foreground(bool on, [String text = '']) => _ch.invokeMethod('foreground', {'on': on, 'text': text}).catchError((Object _) {});
   Future<void> mute(bool on) => _ch.invokeMethod('mute', {'on': on});
   Future<void> keepScreenOn(bool on) => _ch.invokeMethod('keepScreenOn', {'on': on}).catchError((Object _) {});
   Future<void> close() => _ch.invokeMethod('close').catchError((Object _) {});
@@ -299,11 +345,26 @@ class LiveEngine {
 /// as a transparent picture the size of the live frame.
 class OverlayPainter {
   static ui.Image? _logo;
+  static String _logoUrl = '';
+  static bool _chip = true;
+
+  /// Uses an uploaded logo (a data: URL) instead of the foundation's; empty goes back to it.
+  static void setLogo(String url, bool chip) {
+    if (url != _logoUrl) _logo = null;
+    _logoUrl = url;
+    _chip = chip;
+  }
 
   static Future<ui.Image> _loadLogo() async {
     if (_logo != null) return _logo!;
-    final bytes = await rootBundle.load('assets/images/logo.png');
-    final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List());
+    Uint8List? bytes;
+    if (_logoUrl.startsWith('data:')) {
+      try {
+        bytes = base64Decode(_logoUrl.substring(_logoUrl.indexOf(',') + 1));
+      } catch (_) {}
+    }
+    bytes ??= (await rootBundle.load('assets/images/logo.png')).buffer.asUint8List();
+    final codec = await ui.instantiateImageCodec(bytes);
     return _logo = (await codec.getNextFrame()).image;
   }
 
@@ -314,11 +375,15 @@ class OverlayPainter {
     final portrait = height > width;
     if (o.showLogo) {
       final logo = await _loadLogo();
-      final lh = 50 * u;
-      final lw = logo.width * lh / logo.height;
+      var lh = 50 * u;
+      var lw = logo.width * lh / logo.height;
+      if (lw > width * 0.32) {
+        lw = width * 0.32;
+        lh = logo.height * lw / logo.width;
+      }
       final pad = 12 * u;
       final box = RRect.fromRectAndRadius(Rect.fromLTWH(width - 28 * u - lw - pad * 2, 26 * u, lw + pad * 2, lh + pad * 1.4), Radius.circular(14 * u));
-      c.drawRRect(box, Paint()..color = const Color(0xF2FFFFFF));
+      if (_chip) c.drawRRect(box, Paint()..color = const Color(0xF2FFFFFF));
       paintImage(canvas: c, rect: Rect.fromLTWH(box.left + pad, box.top + pad * 0.7, lw, lh), image: logo, filterQuality: FilterQuality.high);
     }
     if (o.showLower && o.name.trim().isNotEmpty) {

@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,33 +13,42 @@ import '../../ui/theme.dart';
 import '../api.dart';
 import '../live.dart';
 import '../schema.dart';
+import '../uploads.dart';
 import '../video_upload.dart';
 import 'editor_screen.dart';
 import 'kit.dart';
 import 'scope.dart';
 
 const _red = Color(0xFFD7372B);
-const _green = Color(0xFF2F7A45);
+const _scrim = Color(0x8C140F09);
 
 const _langs = [('en', 'English', null), ('ha', 'Hausa', null), ('ar', 'العربية', null)];
 
-/// Go live: set up (preview, title, lower third), on air (landscape), then the recording.
+/// Go live, in the way of PRISM Live: the camera fills the screen from the start, the
+/// screen turns with the phone (even with rotation lock on) so the shape of the live
+/// follows the phone, and it locks the moment the live starts. Controls float on the
+/// picture: close, the Facebook state and settings at the top; flip, mic, lower third,
+/// logo and Studio down the side; the title and the red Go live button at the bottom.
+/// After the live: the summary and Save to website.
 class LiveScreen extends StatefulWidget {
   const LiveScreen({super.key});
   @override
   State<LiveScreen> createState() => _LiveScreenState();
 }
 
-enum _Phase { loading, setup, onAir, ended }
+enum _Phase { loading, ready, onAir, ending, ended }
 
-class _LiveScreenState extends State<LiveScreen> {
+class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   final _engine = LiveEngine();
   late final LiveService _svc = LiveService(AdminScope.read(context));
   LiveSettings? _s;
   _Phase _phase = _Phase.loading;
   String? _error;
+  bool _needsPermission = false;
   int? _texture;
   int _recordHeight = liveHeight;
+  bool _portrait = false;
+  bool _reopening = false;
 
   final _title = TextEditingController();
   final _name = TextEditingController();
@@ -47,7 +60,6 @@ class _LiveScreenState extends State<LiveScreen> {
   bool _showOnSite = true;
   bool _notify = true;
   bool _record = true;
-  bool _portrait = false;
   int _free = -1;
   bool _starting = false;
 
@@ -67,6 +79,8 @@ class _LiveScreenState extends State<LiveScreen> {
   LiveOverlay _shown = const LiveOverlay();
   Timer? _overlayDebounce;
   String _lastEditor = '';
+  bool _statusOpen = false;
+  Orientation? _lastOrientation;
 
   // After the live
   String? _path;
@@ -79,6 +93,9 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _engine.orientation('sensor');
     WidgetsBinding.instance.addPostFrameCallback((_) => _init());
     for (final c in [_name, _topic]) {
       c.addListener(_overlayChanged);
@@ -87,14 +104,19 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _clock?.cancel();
     _poll?.cancel();
     _overlayDebounce?.cancel();
-    if (_phase == _Phase.onAir) _engine.stop();
+    if (_phase == _Phase.onAir) {
+      _engine.stop();
+      _svc.status('ended', title: _title.text.trim()).catchError((Object _) => false);
+    }
+    _engine.foreground(false);
     _engine.close();
     _engine.keepScreenOn(false);
-    SystemChrome.setPreferredOrientations(const []);
+    _engine.orientation('free');
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     for (final c in [_title, _name, _topic, _videoUrl]) {
       c.dispose();
@@ -102,76 +124,102 @@ class _LiveScreenState extends State<LiveScreen> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Before the live the camera is let go when the app is left, and taken again on return.
+    // During the live the "You are live" service keeps camera, microphone and stream going.
+    if (_phase != _Phase.ready) return;
+    if (state == AppLifecycleState.paused) {
+      _engine.close();
+      if (mounted) setState(() => _texture = null);
+    } else if (state == AppLifecycleState.resumed && _texture == null && !_needsPermission && _error == null) {
+      _openCamera();
+    }
+  }
+
   Future<void> _init() async {
     try {
       final s = await _svc.load();
+      OverlayPainter.setLogo(s.logo, s.logoChip);
       final prefs = await SharedPreferences.getInstance();
       _record = prefs.getBool('live_record') ?? true;
-      _portrait = prefs.getBool('live_portrait') ?? false;
-      if (!s.canGoLive) {
-        setState(() {
-          _s = s;
-          _phase = _Phase.setup;
-          _error = 'Only Super Admins, and the admins they allow, can go live.';
-        });
-        return;
+      final last = prefs.getString('live_last');
+      if (last != null) {
+        final parts = last.split('\u0001');
+        if (parts.length == 4) {
+          _title.text = parts[0];
+          _name.text = parts[1];
+          _topic.text = parts[2];
+          _lang = const ['en', 'ha', 'ar'].contains(parts[3]) ? parts[3] : 'en';
+        }
+      } else if (s.speakers.isNotEmpty) {
+        _useSpeaker(s.speakers.first);
       }
-      if (s.speakers.isNotEmpty) _useSpeaker(s.speakers.first);
-      if (!await _engine.permissions()) {
-        setState(() {
-          _s = s;
-          _phase = _Phase.setup;
-          _error = 'The app needs the camera and microphone to go live. Allow them in the phone\'s Settings, then open Go live again.';
-        });
-        return;
-      }
-      final r = await _engine.open(portrait: _portrait);
-      _sub = _engine.events.listen(_onEvent);
-      final dir = await LiveEngine.recordDir();
-      _free = await LiveEngine.freeSpace(dir.path);
       if (!mounted) return;
       setState(() {
         _s = s;
-        _texture = r.texture;
-        _recordHeight = r.recordHeight;
-        _phase = _Phase.setup;
+        _phase = _Phase.ready;
       });
-      _overlayChanged(now: true);
+      if (!s.canGoLive) {
+        setState(() => _error = 'Only Super Admins, and the admins they allow, can go live.');
+        return;
+      }
+      if (!await _engine.permissions()) {
+        setState(() => _needsPermission = true);
+        return;
+      }
+      _sub = _engine.events.listen(_onEvent);
+      final dir = await LiveEngine.recordDir();
+      _free = await LiveEngine.freeSpace(dir.path);
+      await _openCamera();
     } catch (e) {
       if (mounted) {
         setState(() {
-          _phase = _Phase.setup;
-          _error = '$e';
+          _phase = _Phase.ready;
+          _error = e is AdminApiException ? e.message : '$e';
         });
       }
     }
   }
 
-  /// Landscape (16:9, the default) or portrait (9:16): the camera restarts at the new shape.
-  Future<void> _setPortrait(bool v) async {
-    if (v == _portrait) return;
-    setState(() {
-      _portrait = v;
-      _texture = null;
-    });
-    (await SharedPreferences.getInstance()).setBool('live_portrait', v);
+  Future<void> _openCamera() async {
+    if (_reopening) return;
+    _reopening = true;
     try {
-      final r = await _engine.open(portrait: v);
+      final r = await _engine.open();
       if (!mounted) return;
       setState(() {
         _texture = r.texture;
         _recordHeight = r.recordHeight;
+        _portrait = r.portrait;
       });
       _overlayChanged(now: true);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
+    } finally {
+      _reopening = false;
     }
+  }
+
+  /// The phone was turned before the live: start the camera again in the new shape.
+  void _orientationChanged(Orientation o) {
+    if (_lastOrientation == o) return;
+    final first = _lastOrientation == null;
+    _lastOrientation = o;
+    if (first || _phase != _Phase.ready || _texture == null) return;
+    final portrait = o == Orientation.portrait;
+    if (portrait == _portrait) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Wait a moment so the screen has finished turning.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (mounted && _phase == _Phase.ready) _openCamera();
+    });
   }
 
   void _useSpeaker(LiveSpeaker sp) {
     _name.text = sp.name;
     _topic.text = sp.topic;
-    setState(() => _lang = sp.lang);
+    if (mounted) setState(() => _lang = sp.lang);
     _overlayChanged();
   }
 
@@ -199,6 +247,7 @@ class _LiveScreenState extends State<LiveScreen> {
       case 'connecting':
         setState(() => _conn = _conn == 'live' ? 'retrying' : 'connecting');
       case 'connected':
+        HapticFeedback.mediumImpact();
         setState(() {
           _conn = 'live';
           _startedAt ??= DateTime.now();
@@ -212,10 +261,8 @@ class _LiveScreenState extends State<LiveScreen> {
       case 'auth':
         setState(() {
           _conn = 'failed';
-          _reason = e['type'] == 'auth' ? 'Facebook did not accept the stream key.' : '${e['reason'] ?? ''}';
+          _reason = e['type'] == 'auth' ? 'Facebook did not accept the stream key.' : _plain('${e['reason'] ?? ''}');
         });
-        // The phone tried for about two minutes: tell the website the live is over.
-        _svc.status('ended', title: _title.text.trim(), reason: 'lost').catchError((Object _) => false);
       case 'stats':
         setState(() {
           _bps = (e['bps'] as num?)?.toInt() ?? 0;
@@ -227,20 +274,30 @@ class _LiveScreenState extends State<LiveScreen> {
     }
   }
 
+  /// Network errors in plain words.
+  String _plain(String r) {
+    final l = r.toLowerCase();
+    if (l.contains('timeout') || l.contains('timed out')) return 'The connection is too slow or has dropped.';
+    if (l.contains('unknownhost') || l.contains('unable to resolve') || l.contains('network is unreachable')) return 'There is no internet connection.';
+    if (l.contains('refused') || l.contains('reset') || l.contains('broken pipe') || l.contains('socket')) return 'Facebook closed the connection.';
+    return r;
+  }
+
   Future<void> _goLive() async {
     final s = _s;
-    if (s == null || _starting) return;
+    if (s == null || _starting || _texture == null) return;
     if (_title.text.trim().isEmpty) {
-      toast(context, 'Please add a title first.');
-      return;
+      await _editTitle();
+      if (_title.text.trim().isEmpty) return;
     }
+    if (!mounted) return;
     setState(() => _starting = true);
     final data = AdminScope.read(context);
     try {
-      final url = await _svc.streamUrl(s, title: _title.text.trim());
       String? recordPath;
       if (_record) {
         final dir = await LiveEngine.recordDir();
+        _free = await LiveEngine.freeSpace(dir.path);
         if (_free >= 0 && _free < 1024 * 1024 * 1024) {
           if (!mounted) return;
           final go = await confirm(
@@ -255,10 +312,14 @@ class _LiveScreenState extends State<LiveScreen> {
         String two(int n) => n.toString().padLeft(2, '0');
         recordPath = '${dir.path}/live_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}.mp4';
       }
-      await SystemChrome.setPreferredOrientations(_portrait ? [DeviceOrientation.portraitUp] : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      final url = await _svc.streamUrl(s, title: _title.text.trim());
+      // From here the shape of the live is fixed: lock the screen as it is.
+      await _engine.orientation('lock');
       await _engine.keepScreenOn(true);
-      HapticFeedback.mediumImpact();
+      await _engine.foreground(true, _title.text.trim());
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('live_last', [_title.text.trim(), _name.text.trim(), _topic.text.trim(), _lang].join('\u0001'));
+      if (!mounted) return;
       setState(() {
         _phase = _Phase.onAir;
         _conn = 'connecting';
@@ -271,7 +332,7 @@ class _LiveScreenState extends State<LiveScreen> {
       });
       await _engine.start(url, recordPath);
       _path = recordPath;
-      // Tell the website (it shows the live and sends the notification).
+      if (_svc.videoUrl.isNotEmpty) _videoUrl.text = _svc.videoUrl;
       _svc
           .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: _notify, overlay: _overlay, portrait: _portrait)
           .then((ok) async {
@@ -283,12 +344,31 @@ class _LiveScreenState extends State<LiveScreen> {
             }
           })
           .catchError((Object e) {
-            if (mounted) toast(context, 'The website could not be told about the live: $e');
+            if (mounted) toast(context, 'The app could not be told about the live: $e');
           });
     } catch (e) {
-      if (mounted) toast(context, e is AdminApiException ? e.message : 'Could not go live: $e');
+      _clock?.cancel();
+      if (_phase == _Phase.onAir) await _engine.stop();
+      await _engine.orientation('sensor');
+      await _engine.foreground(false);
+      await _engine.keepScreenOn(false);
+      if (mounted) {
+        setState(() => _phase = _Phase.ready);
+        toast(context, e is AdminApiException ? e.message : 'Could not go live: $e');
+      }
     } finally {
       if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  Future<void> _retry() async {
+    try {
+      final url = await _svc.streamUrl(_s!, title: _title.text.trim());
+      setState(() => _conn = 'connecting');
+      await _engine.start(url, null);
+      _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait).catchError((Object _) => false);
+    } catch (e) {
+      if (mounted) toast(context, e is AdminApiException ? e.message : '$e');
     }
   }
 
@@ -298,19 +378,30 @@ class _LiveScreenState extends State<LiveScreen> {
       try {
         final st = await _svc.state();
         if (st == null || !mounted) return;
-        if (st['state'] == 'idle' && _phase == _Phase.onAir && _conn != 'connecting') {
+        if (st['state'] == 'idle' && _phase == _Phase.onAir) {
           // Another admin ended the live (web admin or another phone): stop sending, keep the recording.
           await _finish(remote: true);
           if (mounted) toast(context, 'The live was ended by ${st['updatedByName'] ?? 'another admin'}.');
           return;
         }
+        final logoRev = (st['logoRev'] as num?)?.toInt() ?? 0;
+        if (_s != null && logoRev != _s!.logoRev) {
+          // A new logo was saved (web admin or another phone): load it and redraw.
+          final fresh = await _svc.load().catchError((Object _) => _s!);
+          _s!
+            ..logo = fresh.logo
+            ..logoChip = fresh.logoChip
+            ..logoRev = logoRev;
+          OverlayPainter.setLogo(fresh.logo, fresh.logoChip);
+          await _draw(_overlay);
+        }
         final rev = (st['rev'] as num?)?.toInt() ?? 0;
         if (rev == _rev) return;
         _rev = rev;
         final o = LiveOverlay.from(st);
-        _lastEditor = '${st['updatedByName'] ?? st['updatedBy'] ?? ''}';
+        _lastEditor = '${st['updatedByName'] ?? ''}';
         if (!o.same(_shown)) {
-          // Changed on another phone (Live control).
+          // Changed on another phone or the web admin (Live control).
           _name.removeListener(_overlayChanged);
           _topic.removeListener(_overlayChanged);
           _name.text = o.name;
@@ -329,24 +420,18 @@ class _LiveScreenState extends State<LiveScreen> {
     });
   }
 
-  /// A change made on this phone while live: show it and share it with Live control.
+  /// A change made on this phone: show it, and share it with Live control while live.
   Future<void> _localChange() async {
     final o = _overlay;
     await _draw(o);
-    if (_serverOk) {
-      final st = await _svc.patchState(o.toJson()).catchError((Object _) => null);
+    if (_phase == _Phase.onAir && _serverOk) {
+      final st = await _svc.patchState({...o.toJson(), 'title': _title.text.trim()}).catchError((Object _) => null);
       if (st != null) _rev = (st['rev'] as num?)?.toInt() ?? _rev;
     }
   }
 
   Future<void> _end() async {
-    final ok = await confirm(
-      context,
-      title: 'End the live for everyone?',
-      message: 'Facebook viewers will see that the live has ended. Your recording is kept on the phone.',
-      action: 'End live',
-      danger: true,
-    );
+    final ok = await confirm(context, title: 'End the live for everyone?', message: 'Viewers will see that the live has ended. Your recording is kept on the phone.', action: 'End live', danger: true);
     if (!ok) return;
     await _finish();
   }
@@ -354,13 +439,15 @@ class _LiveScreenState extends State<LiveScreen> {
   /// Ends the live. [remote]: another admin ended it (web admin or another phone).
   Future<void> _finish({bool remote = false}) async {
     if (_phase != _Phase.onAir) return;
+    setState(() => _phase = _Phase.ending);
     _poll?.cancel();
     _clock?.cancel();
     final r = await _engine.stop();
     if (!remote) _svc.status('ended', title: _title.text.trim()).catchError((Object _) => false);
+    await _engine.foreground(false);
     await _engine.keepScreenOn(false);
     await _engine.close();
-    await SystemChrome.setPreferredOrientations(const []);
+    await _engine.orientation('free');
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     final length = _startedAt == null ? Duration.zero : DateTime.now().difference(_startedAt!);
     if (!mounted) return;
@@ -399,10 +486,10 @@ class _LiveScreenState extends State<LiveScreen> {
     if (mounted) setState(() => _opened = true);
   }
 
-  Future<void> _keepOnPhone({bool close = true}) async {
+  Future<void> _keepOnPhone() async {
     final path = _path;
     if (path == null || !File(path).existsSync()) {
-      if (close && mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context);
       return;
     }
     setState(() => _moving = true);
@@ -410,7 +497,7 @@ class _LiveScreenState extends State<LiveScreen> {
       final where = await _engine.toGallery(path, _title.text.trim().isEmpty ? 'Al-Asad Live' : _title.text.trim());
       if (!mounted) return;
       toast(context, 'Saved in $where');
-      if (close) Navigator.pop(context);
+      Navigator.pop(context);
     } catch (e) {
       if (mounted) toast(context, 'Could not move it to the Gallery: $e');
     } finally {
@@ -427,222 +514,559 @@ class _LiveScreenState extends State<LiveScreen> {
     if (mounted) Navigator.pop(context);
   }
 
-  // ---- screens ------------------------------------------------------------------------
+  // ---- sheets -------------------------------------------------------------------------
+
+  Future<void> _editTitle() async {
+    final c = TextEditingController(text: _title.text);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Title of the live'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: 'For example: Tafsir Surah Al-Kahf · Session 13'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (v == null) return;
+    setState(() => _title.text = v);
+    if (_phase == _Phase.onAir) _localChange();
+  }
+
+  /// Studio: the lower third (speaker, topic, language), the logo, and the live's options.
+  Future<void> _studio() async {
+    final s = _s;
+    if (s == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Brand.sand,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (c) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
+        child: StatefulBuilder(
+          builder: (c, set) {
+            void both(VoidCallback f) {
+              setState(f);
+              set(() {});
+            }
+
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.86),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)),
+                      ),
+                    ),
+                    FormSection(
+                      title: 'Lower third',
+                      note: 'The speaker\'s name and the topic at the bottom of the picture.',
+                      children: [
+                        if (s.speakers.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final sp in s.speakers)
+                                ChoiceChip(
+                                  label: Text(sp.name, style: const TextStyle(fontSize: 12.5)),
+                                  selected: _name.text == sp.name,
+                                  selectedColor: const Color(0xFFFDF3E4),
+                                  onSelected: (_) => both(() => _useSpeaker(sp)),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        _input(_name, 'Speaker\'s name', rtl: _lang == 'ar'),
+                        const SizedBox(height: 8),
+                        _input(_topic, 'Topic (optional)', rtl: _lang == 'ar'),
+                        const SizedBox(height: 10),
+                        Segmented(
+                          options: _langs,
+                          value: _lang,
+                          onChanged: (v) {
+                            both(() => _lang = v);
+                            _overlayChanged(now: true);
+                          },
+                        ),
+                        _switch('Show the lower third', _showLower, (v) {
+                          both(() => _showLower = v);
+                          _overlayChanged(now: true);
+                        }),
+                      ],
+                    ),
+                    FormSection(
+                      title: 'Logo',
+                      children: [
+                        _switch('Show the logo (top right)', _showLogo, (v) {
+                          both(() => _showLogo = v);
+                          _overlayChanged(now: true);
+                        }),
+                        LogoPicker(
+                          service: _svc,
+                          settings: s,
+                          onChanged: () {
+                            set(() {});
+                            _overlayChanged(now: true);
+                          },
+                        ),
+                      ],
+                    ),
+                    if (_phase == _Phase.ready)
+                      FormSection(
+                        title: 'This live',
+                        children: [
+                          _switch('Show the live in our app', _showOnSite, (v) => both(() => _showOnSite = v)),
+                          _switch('Notify app users when we go live', _notify, (v) => both(() => _notify = v)),
+                          _switch('Save a copy on this phone', _record, (v) async {
+                            both(() => _record = v);
+                            (await SharedPreferences.getInstance()).setBool('live_record', v);
+                          }),
+                        ],
+                      ),
+                    if (_phase == _Phase.onAir && _serverOk && !s.pageMode)
+                      FormSection(
+                        title: 'Facebook link (optional)',
+                        note: 'Paste the live\'s Facebook link so people can watch it inside our app.',
+                        children: [
+                          _input(_videoUrl, 'https://www.facebook.com/…/videos/…'),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () async {
+                                final ok = await _svc
+                                    .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, portrait: _portrait, videoUrl: _videoUrl.text.trim())
+                                    .catchError((Object _) => false);
+                                if (c.mounted) toast(c, ok ? 'Link saved. The app can play the live now.' : 'The link could not be saved.');
+                              },
+                              child: const Text('Save link'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    GoldButton('Done', onTap: () => Navigator.pop(c)),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    _localChange();
+  }
+
+  // ---- build --------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _phase != _Phase.onAir,
+      canPop: _phase != _Phase.onAir && _phase != _Phase.ending,
       onPopInvokedWithResult: (did, _) {
         if (!did && _phase == _Phase.onAir) _end();
       },
       child: switch (_phase) {
         _Phase.loading => const Scaffold(
-          backgroundColor: Brand.sand,
+          backgroundColor: Colors.black,
           body: Center(child: CircularProgressIndicator(color: Brand.gold)),
         ),
-        _Phase.setup => _setup(),
-        _Phase.onAir => _onAir(),
+        _Phase.ready || _Phase.onAir || _Phase.ending => _stage(),
         _Phase.ended => _ended(),
       },
     );
   }
 
-  Widget _header(String title, {Widget? trailing}) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-    child: Row(
-      children: [
-        RoundButton(icon: Icons.close_rounded, onTap: () => Navigator.maybePop(context)),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: 'Agency', fontSize: 26, color: Brand.brownDark),
-          ),
-        ),
-        trailing ?? const SizedBox(width: 44),
-      ],
-    ),
-  );
-
-  Widget _setup() {
+  /// The camera screen, before and during the live.
+  Widget _stage() {
     final s = _s;
-    final data = AdminScope.of(context);
+    final onAir = _phase == _Phase.onAir || _phase == _Phase.ending;
     return Scaffold(
-      backgroundColor: Brand.sand,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _header(
-              'Go live',
-              trailing: s != null && s.canManage
-                  ? RoundButton(
-                      icon: Icons.settings_outlined,
-                      tooltip: 'Live settings',
-                      onTap: () async {
-                        await pushFull(context, LiveSettingsScreen(service: _svc, settings: s));
-                        if (mounted) setState(() {});
-                      },
-                    )
-                  : null,
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                children: [
-                  if (_error != null) ...[ErrorPanel(_error!), const SizedBox(height: 14)],
-                  if (_texture != null)
-                    Center(
-                      child: SizedBox(
-                        width: _portrait ? 220 : double.infinity,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: AspectRatio(
-                            aspectRatio: _portrait ? 9 / 16 : 16 / 9,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                const ColoredBox(color: Colors.black),
-                                Texture(textureId: _texture!),
-                                Positioned(left: 12, top: 12, child: _chip('PREVIEW', const Color(0xCC2A2116))),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (_texture != null) ...[
-                    const SizedBox(height: 12),
-                    Segmented(
-                      options: const [('landscape', 'Landscape', Icons.stay_current_landscape_rounded), ('portrait', 'Portrait', Icons.stay_current_portrait_rounded)],
-                      value: _portrait ? 'portrait' : 'landscape',
-                      onChanged: (v) => _setPortrait(v == 'portrait'),
-                    ),
-                  ],
-                  if (_texture != null && s != null) ...[
-                    const SizedBox(height: 14),
-                    FormSection(
-                      title: 'Title',
-                      note: 'Shown in our app, in the notification and on the recording. Facebook uses the Page\'s own post text.',
-                      children: [_input(_title, 'For example: Tafsir Surah Al-Kahf · Session 13')],
-                    ),
-                    _lowerThirdCard(s),
-                    FormSection(
-                      title: 'Facebook Page',
-                      icon: Icons.live_tv_outlined,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s.pageMode ? 'Connected to the Page: each live is made on Facebook with this title' : (s.keySet ? 'Stream key saved ${s.keyHint}' : 'No stream key yet'),
-                                style: const TextStyle(color: Brand.brown, fontSize: 13.5),
-                              ),
-                            ),
-                            _chip(s.ready ? 'Ready' : 'Needs key', s.ready ? _green : _red),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        _switch('Show the live in our app', _showOnSite, (v) => setState(() => _showOnSite = v)),
-                        _switch('Notify app users when we go live', _notify, (v) => setState(() => _notify = v)),
-                        _switch('Save a copy on this phone', _record, (v) async {
-                          setState(() => _record = v);
-                          (await SharedPreferences.getInstance()).setBool('live_record', v);
-                        }),
-                      ],
-                    ),
-                    Text.rich(
-                      TextSpan(
-                        style: const TextStyle(fontSize: 12.5, color: Brand.muted, height: 1.5),
-                        children: [
-                          const TextSpan(
-                            text: 'Plug the phone in',
-                            style: TextStyle(fontWeight: FontWeight.w700, color: Brand.brown),
-                          ),
-                          TextSpan(
-                            text: _portrait ? ' before going live. Portrait suits phone viewers; landscape suits lectures. ' : ' before going live. The live screen turns sideways (landscape). ',
-                          ),
-                          if (_record) TextSpan(text: 'The copy is ${_recordHeight}p with the logo and lower third, about ${_recordHeight >= 1080 ? '2.2' : '1.4'} GB an hour. '),
-                          if (_free >= 0) TextSpan(text: 'Free space: ${fmtSize(_free)}.'),
-                        ],
-                      ),
-                    ),
-                    if (!s.fromServer)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 10),
-                        child: Text('Test build: the stream key and speakers are kept on this phone until the website update is published.', style: TextStyle(fontSize: 12, color: Brand.gold)),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            if (_texture != null && s != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 58,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder()),
-                    onPressed: s.ready && !_starting ? _goLive : null,
-                    icon: _starting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.circle, size: 14),
-                    label: Text(
-                      s.keySet ? 'Go live' : (s.canManage ? 'Add the stream key in settings first' : 'A Super Admin must add the stream key'),
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                    ),
+      backgroundColor: Colors.black,
+      resizeToAvoidBottomInset: false,
+      body: OrientationBuilder(
+        builder: (context, o) {
+          _orientationChanged(o);
+          final land = o == Orientation.landscape;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // The picture fills the screen, as viewers will see it.
+              if (_texture != null)
+                Center(
+                  child: AspectRatio(
+                    aspectRatio: _portrait ? 9 / 16 : 16 / 9,
+                    child: Texture(textureId: _texture!),
+                  ),
+                )
+              else
+                const Center(child: CircularProgressIndicator(color: Brand.gold)),
+              // Top and bottom shading so the controls read on any picture.
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: 110,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x99000000), Color(0x00000000)]),
                   ),
                 ),
               ),
-            if (data.profile == null) const SizedBox.shrink(),
-          ],
-        ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 150,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0x99000000), Color(0x00000000)]),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                  child: Stack(
+                    children: [
+                      Align(alignment: Alignment.topCenter, child: onAir ? _liveTopBar() : _readyTopBar(s)),
+                      Align(
+                        alignment: land ? Alignment.centerRight : Alignment(1, 0.1),
+                        child: _rail(onAir, compact: land),
+                      ),
+                      Align(alignment: Alignment.bottomCenter, child: onAir ? _liveBottom(land) : _readyBottom(s, land)),
+                      if (_error != null || _needsPermission) Center(child: _problem()),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _lowerThirdCard(LiveSettings s) => FormSection(
-    title: 'Lower third',
-    note: 'The speaker\'s name and the topic, at the bottom of the picture.',
-    children: [
-      if (s.speakers.isNotEmpty) ...[
-        SizedBox(
-          height: 38,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
+  Widget _problem() => Container(
+    constraints: const BoxConstraints(maxWidth: 380),
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          _needsPermission ? 'The app needs the camera and microphone to go live.' : _error!,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Brand.brownDark, fontSize: 14.5, height: 1.4),
+        ),
+        const SizedBox(height: 8),
+        if (_needsPermission)
+          TextButton(
+            onPressed: () async {
+              if (await _engine.permissions()) {
+                setState(() => _needsPermission = false);
+                _sub ??= _engine.events.listen(_onEvent);
+                await _openCamera();
+              } else if (mounted) {
+                toast(context, 'Allow the camera and microphone for Al-Asad Admin in the phone\'s Settings › Apps.');
+              }
+            },
+            child: const Text('Allow'),
+          )
+        else
+          TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Close')),
+      ],
+    ),
+  );
+
+  Widget _glass({required Widget child, EdgeInsets padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7), Color color = _scrim}) => Container(
+    padding: padding,
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(30)),
+    child: child,
+  );
+
+  Widget _circle(IconData icon, VoidCallback? onTap, {String tip = '', Color color = _scrim, double size = 46}) => Tooltip(
+    message: tip,
+    child: Material(
+      color: color,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Icon(icon, color: Colors.white, size: size * 0.48),
+        ),
+      ),
+    ),
+  );
+
+  Widget _readyTopBar(LiveSettings? s) {
+    final ready = s?.ready ?? false;
+    return Row(
+      children: [
+        _circle(Icons.close_rounded, () => Navigator.maybePop(context), tip: 'Close'),
+        const Spacer(),
+        _glass(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              for (final sp in s.speakers)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ActionChip(
-                    label: Text(sp.name, style: const TextStyle(fontSize: 12.5)),
-                    backgroundColor: _name.text == sp.name ? const Color(0xFFFDF3E4) : Colors.white,
-                    side: BorderSide(color: _name.text == sp.name ? Brand.gold : Brand.line),
-                    onPressed: () => _useSpeaker(sp),
-                  ),
-                ),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: ready ? const Color(0xFF5BD08A) : _red, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                ready ? 'Facebook Page · ready' : 'Facebook · no stream key',
+                style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const Spacer(),
+        if (s != null && s.canManage)
+          _circle(Icons.settings_outlined, () async {
+            await pushFull(context, LiveSettingsScreen(service: _svc, settings: s));
+            if (mounted) setState(() {});
+            _overlayChanged(now: true);
+          }, tip: 'Live settings')
+        else
+          const SizedBox(width: 46),
       ],
-      _input(_name, 'Speaker\'s name', rtl: _lang == 'ar'),
-      const SizedBox(height: 8),
-      _input(_topic, 'Topic (optional)', rtl: _lang == 'ar'),
-      const SizedBox(height: 10),
-      Segmented(
-        options: _langs,
-        value: _lang,
-        onChanged: (v) {
-          setState(() => _lang = v);
-          _overlayChanged(now: true);
-        },
-      ),
-      _switch('Show the lower third', _showLower, (v) {
-        setState(() => _showLower = v);
-        _overlayChanged(now: true);
-      }),
-    ],
-  );
+    );
+  }
+
+  /// The side buttons. Landscape leaves little height, so the buttons get smaller and lose their labels there.
+  Widget _rail(bool onAir, {bool compact = false}) {
+    Widget gap() => SizedBox(height: compact ? 8 : 10);
+    Widget labelled(IconData icon, String label, VoidCallback? onTap, {bool on = false, Color? color}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _circle(icon, onTap, tip: label, color: color ?? (on ? Brand.gold : _scrim), size: compact ? 42 : 46),
+        if (!compact) ...[
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 4)]),
+          ),
+        ],
+      ],
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        labelled(Icons.flip_camera_android_rounded, 'Flip', _texture == null ? null : _engine.flip),
+        gap(),
+        labelled(_muted ? Icons.mic_off_rounded : Icons.mic_none_rounded, _muted ? 'Mic off' : 'Mic', () {
+          setState(() => _muted = !_muted);
+          _engine.mute(_muted);
+        }, color: _muted ? _red : null),
+        gap(),
+        labelled(Icons.subtitles_outlined, 'Lower third', () {
+          setState(() => _showLower = !_showLower);
+          _localChange();
+        }, on: _showLower),
+        gap(),
+        labelled(Icons.branding_watermark_outlined, 'Logo', () {
+          setState(() => _showLogo = !_showLogo);
+          _localChange();
+        }, on: _showLogo),
+        gap(),
+        labelled(Icons.tune_rounded, 'Studio', _studio),
+      ],
+    );
+  }
+
+  Widget _readyBottom(LiveSettings? s, bool land) {
+    final ready = s?.ready ?? false;
+    final hint = [_portrait ? 'Portrait 720p' : 'Landscape 720p', if (_record) 'copy ${_recordHeight}p on phone', if (_free >= 0) '${fmtSize(_free)} free'].join(' · ');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onTap: _editTitle,
+          child: _glass(
+            padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    _title.text.trim().isEmpty ? 'Add a title' : _title.text.trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.edit_outlined, color: Colors.white70, size: 16),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: land ? 260 : double.infinity,
+          height: 56,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _red, disabledBackgroundColor: const Color(0x66D7372B), shape: const StadiumBorder()),
+            onPressed: ready && !_starting && _texture != null && _error == null ? _goLive : null,
+            icon: _starting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.circle, size: 13),
+            label: Text(
+              ready ? 'Go live' : ((s?.canManage ?? false) ? 'Add the stream key in settings' : 'A Super Admin must add the stream key'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '$hint\nTurn the phone to switch landscape or portrait. Plug the phone in.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35, shadows: [Shadow(blurRadius: 4)]),
+        ),
+      ],
+    );
+  }
+
+  Widget _liveTopBar() {
+    final live = _conn == 'live';
+    final label = switch (_conn) {
+      'live' => fmtClock(_elapsed),
+      'retrying' => 'Reconnecting…',
+      'failed' => 'Stopped',
+      _ => 'Connecting…',
+    };
+    final net = _bps > 0 ? '${(_bps / 1000000).toStringAsFixed(1)} Mbps' : '…';
+    final good = _throughput.isEmpty || _throughput == 'unknown' || _throughput == 'good' || _throughput == 'excellent';
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: GestureDetector(
+              onTap: () => setState(() => _statusOpen = !_statusOpen),
+              child: _glass(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.network_check_rounded, size: 15, color: good ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
+                        const SizedBox(width: 5),
+                        Text(
+                          net,
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                        if (_path != null) ...[
+                          const SizedBox(width: 10),
+                          const Icon(Icons.fiber_manual_record, size: 11, color: _red),
+                          const SizedBox(width: 3),
+                          Text(fmtSize(_recordBytes), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                        ],
+                      ],
+                    ),
+                    if (_statusOpen) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          good ? 'Upload good' : 'Upload weak: the picture is lowered by itself',
+                          if (_free >= 0) '${fmtSize((_free - _recordBytes).clamp(0, _free))} left on phone',
+                          if (_lastEditor.isNotEmpty) 'Last change: $_lastEditor',
+                        ].join('\n'),
+                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: live ? _red : const Color(0xCC6B5B48), borderRadius: BorderRadius.circular(8)),
+          child: Text(
+            live ? 'LIVE  $label' : label,
+            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.4, fontFeatures: [FontFeature.tabularFigures()]),
+          ),
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topRight,
+            child: SizedBox(
+              height: 38,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 18)),
+                onPressed: _phase == _Phase.onAir ? _end : null,
+                child: Text(
+                  _phase == _Phase.ending ? 'Ending…' : 'End',
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _liveBottom(bool land) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_conn == 'failed' || _conn == 'retrying')
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            constraints: const BoxConstraints(maxWidth: 420),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              children: [
+                Icon(_conn == 'failed' ? Icons.wifi_off_rounded : Icons.sync_rounded, color: _conn == 'failed' ? _red : Brand.gold, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _conn == 'failed' ? 'The live stopped. $_reason The phone is still recording.' : 'Reconnecting to Facebook… The phone is still recording.',
+                    style: const TextStyle(fontSize: 12.5, color: Brand.brownDark),
+                  ),
+                ),
+                if (_conn == 'failed') TextButton(onPressed: _retry, child: const Text('Try again')),
+              ],
+            ),
+          ),
+        GestureDetector(
+          onTap: _editTitle,
+          child: _glass(
+            child: Text(
+              _title.text.trim(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _input(TextEditingController c, String hint, {bool rtl = false}) => TextField(
     controller: c,
@@ -672,181 +1096,6 @@ class _LiveScreenState extends State<LiveScreen> {
       Switch(value: value, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: onChanged),
     ],
   );
-
-  Widget _chip(String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
-    child: Text(
-      text,
-      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-    ),
-  );
-
-  Widget _onAir() {
-    final live = _conn == 'live';
-    final label = switch (_conn) {
-      'live' => fmtClock(_elapsed),
-      'retrying' => 'Reconnecting…',
-      'failed' => 'Stopped',
-      _ => 'Connecting…',
-    };
-    final net = _bps > 0 ? '${(_bps / 1000000).toStringAsFixed(1)} Mbps${_throughput.isEmpty || _throughput == 'unknown' ? '' : ' · $_throughput'}' : '';
-    final status = [
-      if (net.isNotEmpty) 'Upload $net · quality adjusts by itself',
-      if (_path != null) 'Recording ${fmtSize(_recordBytes)}${_free >= 0 ? ' · ${fmtSize((_free - _recordBytes).clamp(0, _free))} left' : ''}',
-      if (_lastEditor.isNotEmpty) 'Last change: $_lastEditor',
-    ].join(' · ');
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_texture != null)
-            Center(
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Texture(textureId: _texture!),
-              ),
-            ),
-          Positioned(
-            left: 20,
-            top: 16,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [_chip('● LIVE', live ? _red : const Color(0xFF6B5B48)), const SizedBox(width: 8), _chip(label, const Color(0xB3000000))]),
-                if (status.isNotEmpty) ...[const SizedBox(height: 6), _chip(status, const Color(0x99000000))],
-                if (_conn == 'failed')
-                  Container(
-                    margin: const EdgeInsets.only(top: 10),
-                    padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                    constraints: const BoxConstraints(maxWidth: 380),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text('The live stopped. $_reason', style: const TextStyle(fontSize: 12.5, color: Brand.brownDark)),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            try {
-                              final url = await _svc.streamUrl(_s!, title: _title.text.trim());
-                              setState(() => _conn = 'connecting');
-                              await _engine.start(url, null);
-                              _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait).catchError((Object _) => false);
-                            } catch (e) {
-                              if (mounted) toast(context, '$e');
-                            }
-                          },
-                          child: const Text('Try again'),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Positioned(
-            right: 18,
-            top: 0,
-            bottom: 0,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _roundAction('Lower\nthird', _showLower ? Brand.gold : const Color(0x66FFFFFF), () {
-                  setState(() => _showLower = !_showLower);
-                  _localChange();
-                }, onLong: _editLowerThird),
-                _roundAction('Edit', const Color(0x66FFFFFF), _editLowerThird),
-                _roundAction(_muted ? 'Mic off' : 'Mic', _muted ? _red.withValues(alpha: 0.7) : const Color(0x66FFFFFF), () {
-                  setState(() => _muted = !_muted);
-                  _engine.mute(_muted);
-                }),
-                _roundAction('Flip', const Color(0x66FFFFFF), _engine.flip),
-                _roundAction('End', _red, _end),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _roundAction(String label, Color color, VoidCallback onTap, {VoidCallback? onLong}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Material(
-      color: color,
-      shape: const CircleBorder(side: BorderSide(color: Color(0x80FFFFFF))),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        onLongPress: onLong,
-        child: SizedBox(
-          width: 58,
-          height: 58,
-          child: Center(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.1),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Future<void> _editLowerThird() async {
-    final s = _s;
-    if (s == null) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Brand.sand,
-      builder: (c) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
-        child: StatefulBuilder(
-          builder: (c, set) => SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _lowerThirdCard(s),
-                if (_serverOk && !s.pageMode)
-                  FormSection(
-                    title: 'Facebook link (optional)',
-                    note: 'Paste the live\'s Facebook link so people can watch it inside our app.',
-                    children: [
-                      _input(_videoUrl, 'https://www.facebook.com/…/videos/…'),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () async {
-                            final ok = await _svc
-                                .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, portrait: _portrait, videoUrl: _videoUrl.text.trim())
-                                .catchError((Object _) => false);
-                            if (c.mounted) toast(c, ok ? 'Link saved. The app can play the live now.' : 'The link could not be saved.');
-                          },
-                          child: const Text('Save link'),
-                        ),
-                      ),
-                    ],
-                  ),
-                GoldButton(
-                  'Show on the live',
-                  onTap: () {
-                    setState(() => _showLower = true);
-                    Navigator.pop(c);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    _localChange();
-  }
 
   Widget _ended() {
     final has = _path != null && File(_path!).existsSync();
@@ -881,65 +1130,73 @@ class _LiveScreenState extends State<LiveScreen> {
     return Scaffold(
       backgroundColor: Brand.sand,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
-              child: Column(
-                children: [
-                  const Text(
-                    'Jazakumullahu khairan',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontFamily: 'Agency', fontSize: 34, color: Brand.brownDark, height: 1.05),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Jazakumullahu khairan',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontFamily: 'Agency', fontSize: 34, color: Brand.brownDark, height: 1.05),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _title.text.trim(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Brand.muted),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(children: [_stat(fmtClock(_length), 'Length'), if (has) _stat(fmtSize(_bytes), 'Saved on phone')]),
+                      if (has) ...[
+                        const SizedBox(height: 10),
+                        Text('${_recordHeight}p ${_portrait ? 'portrait' : 'landscape'}, with logo and lower third', style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _title.text.trim(),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Brand.muted),
+                ),
+                const SizedBox(height: 14),
+                if (has) ...[
+                  FormSection(
+                    title: 'Save to website',
+                    note: 'Adds it to Videos so people can watch and download it. You choose the playlist and the notification on the next page.',
+                    children: [
+                      Row(children: [option('small', 'Smaller file', '480p · about ${est(600000)}'), option('clear', 'Clearer', '720p · about ${est(1270000)}')]),
+                      if (canOriginal) Row(children: [option('original', 'Original quality', '${_recordHeight}p · ${fmtSize(_bytes)} · for special recordings')]),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  Row(children: [_stat(fmtClock(_length), 'Length'), if (has) _stat(fmtSize(_bytes), 'Saved on phone')]),
-                  if (has) ...[const SizedBox(height: 10), Text('${_recordHeight}p, with logo and lower third', style: const TextStyle(fontSize: 12.5, color: Brand.muted))],
-                ],
-              ),
+                  SizedBox(
+                    height: 56,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
+                      onPressed: _moving ? null : _saveToWebsite,
+                      child: Text(_opened ? 'Open the upload again' : 'Save to website', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _moving ? null : _keepOnPhone,
+                    child: Text(
+                      _moving ? 'Moving it to the Gallery…' : (_opened ? 'Done (move the recording to the Gallery)' : 'Not now (keep it in the Gallery)'),
+                      style: const TextStyle(color: Brand.brown),
+                    ),
+                  ),
+                  if (_opened)
+                    TextButton(
+                      onPressed: _moving ? null : _deleteRecording,
+                      child: const Text('Delete it from this phone', style: TextStyle(color: _red)),
+                    ),
+                ] else
+                  GoldButton('Done', onTap: () => Navigator.pop(context)),
+              ],
             ),
-            const SizedBox(height: 14),
-            if (has) ...[
-              FormSection(
-                title: 'Save to website',
-                note: 'Adds it to Videos so people can watch and download it. You choose the playlist and the notification on the next page.',
-                children: [
-                  Row(children: [option('small', 'Smaller file', '480p · about ${est(600000)}'), option('clear', 'Clearer', '720p · about ${est(1270000)}')]),
-                  if (canOriginal) Row(children: [option('original', 'Original quality', '${_recordHeight}p · ${fmtSize(_bytes)} · for special recordings')]),
-                ],
-              ),
-              SizedBox(
-                height: 56,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
-                  onPressed: _moving ? null : _saveToWebsite,
-                  child: Text(_opened ? 'Open the upload again' : 'Save to website', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _moving ? null : () => _keepOnPhone(),
-                child: Text(
-                  _moving ? 'Moving it to the Gallery…' : (_opened ? 'Done (move the recording to the Gallery)' : 'Not now (keep it on the phone)'),
-                  style: const TextStyle(color: Brand.brown),
-                ),
-              ),
-              if (_opened)
-                TextButton(
-                  onPressed: _moving ? null : _deleteRecording,
-                  child: const Text('Delete it from this phone', style: TextStyle(color: _red)),
-                ),
-            ] else
-              GoldButton('Done', onTap: () => Navigator.pop(context)),
-          ],
+          ),
         ),
       ),
     );
@@ -956,6 +1213,121 @@ class _LiveScreenState extends State<LiveScreen> {
       ],
     ),
   );
+}
+
+/// Choose, change or remove the broadcast logo (anyone who may go live).
+class LogoPicker extends StatefulWidget {
+  const LogoPicker({super.key, required this.service, required this.settings, required this.onChanged});
+  final LiveService service;
+  final LiveSettings settings;
+  final VoidCallback onChanged;
+  @override
+  State<LogoPicker> createState() => _LogoPickerState();
+}
+
+class _LogoPickerState extends State<LogoPicker> {
+  bool _busy = false;
+  LiveSettings get s => widget.settings;
+
+  Future<void> _run(Future<void> Function() job) async {
+    setState(() => _busy = true);
+    try {
+      await job();
+      widget.onChanged();
+    } catch (e) {
+      if (mounted) toast(context, e is AdminApiException ? e.message : (e is UploadException ? e.message : '$e'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pick() async {
+    final files = await FilePicker.pickFiles(type: FileType.image);
+    if (files.isEmpty) return;
+    final bytes = await files.first.readAsBytes();
+    await _run(() async {
+      final dataUrl = await compute(encodeLiveLogo, bytes);
+      if (dataUrl == null) throw UploadException('That picture could not be used. Try a PNG (best for a logo) or a JPG.');
+      await widget.service.saveLogo(s, dataUrl, s.logoChip);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = s.logo.isNotEmpty;
+    Widget preview;
+    if (custom) {
+      Uint8List? b;
+      try {
+        b = base64Decode(s.logo.substring(s.logo.indexOf(',') + 1));
+      } catch (_) {}
+      preview = b == null ? const SizedBox(height: 40) : Image.memory(b, height: 40);
+    } else {
+      preview = Image.asset('assets/images/logo.png', height: 34);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: s.logoChip ? Colors.white : const Color(0xFF6E6152),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Brand.line),
+          ),
+          child: Row(
+            children: [
+              preview,
+              const Spacer(),
+              Text(custom ? 'Your logo' : 'Foundation logo', style: TextStyle(color: s.logoChip ? Brand.muted : Colors.white70, fontSize: 12)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text('White box behind it', style: TextStyle(fontSize: 13.5, color: Brand.brownDark)),
+            ),
+            Switch(value: s.logoChip, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: _busy ? null : (v) => _run(() => widget.service.saveLogo(s, s.logo, v))),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.upload_rounded, size: 18), label: Text(custom ? 'Change logo' : 'Upload a logo')),
+            if (custom) TextButton(onPressed: _busy ? null : () => _run(() => widget.service.saveLogo(s, '', true)), child: const Text('Use the foundation logo')),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A logo picture as a data: URL: fitted within 800 x 300, PNG kept as PNG (see-through parts),
+/// at most 512 KB. Null when it cannot be read or stays too large.
+String? encodeLiveLogo(List<int> bytes) {
+  final src = img.decodeImage(Uint8List.fromList(bytes));
+  if (src == null) return null;
+  var im = img.bakeOrientation(src);
+  final scale = [800 / im.width, 300 / im.height, 1.0].reduce((a, b) => a < b ? a : b);
+  if (scale < 1) im = img.copyResize(im, width: (im.width * scale).round(), height: (im.height * scale).round(), interpolation: img.Interpolation.average);
+  List<int> out;
+  String mime;
+  if (im.hasAlpha) {
+    out = img.encodePng(im, level: 9);
+    mime = 'image/png';
+  } else {
+    out = img.encodeJpg(im, quality: 90);
+    mime = 'image/jpeg';
+  }
+  if (out.length > 512 * 1024) return null;
+  return 'data:$mime;base64,${base64Encode(out)}';
 }
 
 // ---- Live settings ---------------------------------------------------------------------
@@ -1100,15 +1472,7 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
         ),
         FormSection(
           title: 'Logo on the picture',
-          children: [
-            Row(
-              children: [
-                Image.asset('assets/images/logo.png', height: 34),
-                const Spacer(),
-                const Text('Top right', style: TextStyle(color: Brand.muted)),
-              ],
-            ),
-          ],
+          children: [LogoPicker(service: widget.service, settings: s, onChanged: () => setState(() {}))],
         ),
         FormSection(
           title: 'Saved speakers',

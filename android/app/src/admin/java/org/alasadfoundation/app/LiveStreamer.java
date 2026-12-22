@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -105,7 +106,7 @@ final class LiveStreamer implements ConnectChecker {
                         break;
                     case "open":
                         result.success(live.open(call.argument("width"), call.argument("height"), call.argument("fps"), call.argument("bitrate"),
-                                call.argument("recordWidth"), call.argument("recordHeight"), call.argument("recordBitrate"), Boolean.TRUE.equals(call.argument("portrait"))));
+                                call.argument("recordWidth"), call.argument("recordHeight"), call.argument("recordBitrate")));
                         break;
                     case "overlay":
                         live.setOverlay(call.argument("png"));
@@ -154,6 +155,31 @@ final class LiveStreamer implements ConnectChecker {
                         }).start();
                         break;
                     }
+                    case "orientation": {
+                        // sensor: the screen turns with the phone even when rotation lock is on;
+                        // lock: stays as it is now (once live); free: back to normal.
+                        final String mode = call.argument("mode");
+                        activity.setRequestedOrientation("sensor".equals(mode) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                                : "lock".equals(mode) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                        result.success(null);
+                        break;
+                    }
+                    case "foreground": {
+                        // Keeps the camera, microphone and stream going if the phone is locked or
+                        // another app comes to the front during the live.
+                        final Boolean on = call.argument("on");
+                        final Intent i = new Intent(activity, LiveService.class);
+                        if (Boolean.TRUE.equals(on)) {
+                            i.putExtra("text", (String) call.argument("text"));
+                            if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(i);
+                            else activity.startService(i);
+                        } else {
+                            activity.stopService(i);
+                        }
+                        result.success(null);
+                        break;
+                    }
                     case "close":
                         live.close();
                         result.success(null);
@@ -189,16 +215,20 @@ final class LiveStreamer implements ConnectChecker {
         activity.requestPermissions(wanted, 7301);
     }
 
-    private Map<String, Object> open(Integer width, Integer height, Integer fps, Integer bitrate, Integer recordWidth, Integer recordHeight, Integer recordBitrate, boolean portrait) {
+    private Map<String, Object> open(Integer width, Integer height, Integer fps, Integer bitrate, Integer recordWidth, Integer recordHeight, Integer recordBitrate) {
         close();
         recordPath = null;
         final int w = width == null ? 1280 : width, h = height == null ? 720 : height, f = fps == null ? 30 : fps;
         videoBitrate = bitrate == null ? 3_000_000 : bitrate;
         stream = new GenericStream(activity.getApplicationContext(), this);
-        stream.getGlInterface().setAutoHandleOrientation(true);
+        // The picture follows the way the screen is turned when the camera opens (the screen
+        // follows the phone, see "orientation"), and stays that way: it is re-opened on a turn
+        // before the live, and the screen is locked once live.
+        stream.getGlInterface().setAutoHandleOrientation(false);
         stream.getStreamClient().setReTries(RETRIES);
         // Portrait: the same sizes turned on their side (720x1280 to Facebook).
-        final int rotation = portrait ? 90 : 0;
+        final int rotation = com.pedro.encoder.input.video.CameraHelper.getCameraOrientation(activity);
+        final boolean portrait = rotation == 90 || rotation == 270;
         int rw = recordWidth == null ? 0 : recordWidth, rh = recordHeight == null ? 0 : recordHeight;
         final int rb = recordBitrate == null ? videoBitrate : recordBitrate;
         boolean ok = false;
@@ -234,6 +264,7 @@ final class LiveStreamer implements ConnectChecker {
         out.put("textureId", texture.id());
         out.put("recordWidth", rw);
         out.put("recordHeight", rh);
+        out.put("portrait", portrait);
         return out;
     }
 

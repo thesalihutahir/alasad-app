@@ -7,10 +7,17 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- The live keeps going with the phone locked or another app open. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <application>
         <!-- The Admin app has no audio player: use its own activity instead. -->
         <activity
             android:name="com.ryanheise.audioservice.AudioServiceActivity"
+            tools:node="remove" />
+        <!-- The public app's screen: without this the Admin app showed two icons, one that did not work. -->
+        <activity
+            android:name=".MainActivity"
             tools:node="remove" />
         <activity
             android:name=".AdminActivity"
@@ -29,6 +36,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service
+            android:name=".LiveService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
         <service
             android:name=".VideoWorkService"
             android:exported="false"
