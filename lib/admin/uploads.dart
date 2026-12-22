@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:image/image.dart' as img;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,7 +41,14 @@ class Uploads {
   Uploads(this.auth);
   final AdminAuth auth;
 
-  static const _maxMb = {PickKind.image: 10, PickKind.audio: 50, PickKind.pdf: 60};
+  // Photos may be large when picked: they are shrunk to a light JPG before upload.
+  static const _maxMb = {PickKind.image: 40, PickKind.audio: 50, PickKind.pdf: 60};
+
+  /// Same photo rule as the website's Admin: longest side at most this, never enlarged...
+  static const photoMaxSide = 2048;
+
+  /// ...saved as JPG at this quality (no visible loss, much smaller files).
+  static const photoQuality = 85;
 
   static const _mimeByExt = {
     'jpg': 'image/jpeg',
@@ -88,9 +98,29 @@ class Uploads {
       final sink = copy.openWrite();
       await sink.addStream(f.readAsByteStream());
       await sink.close();
-      out.add(PickedFile(name: f.name, file: copy, size: size, mime: mime));
+      if (kind == PickKind.image) {
+        out.add(await _toJpeg(copy, f.name));
+      } else {
+        out.add(PickedFile(name: f.name, file: copy, size: size, mime: mime));
+      }
     }
     return out;
+  }
+
+  /// Every photo is uploaded as a light JPG: rotated upright, longest side at most
+  /// [photoMaxSide], transparent parts on white, location and camera data removed.
+  static Future<PickedFile> _toJpeg(File source, String name) async {
+    final bytes = await compute(encodePhotoJpeg, (source.path, photoMaxSide, photoQuality));
+    if (bytes == null) throw UploadException('"$name" could not be read as a photo. Try a JPG or PNG.');
+    final base = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
+    final jpgName = '$base.jpg';
+    final out = File('${source.parent.path}/up_${DateTime.now().microsecondsSinceEpoch}_${safeFileName(jpgName)}');
+    await out.writeAsBytes(bytes, flush: true);
+    try {
+      await source.delete();
+    } catch (_) {}
+    if (bytes.length > 10 * 1024 * 1024) throw UploadException('"$name" is still over 10 MB after shrinking. Please choose a smaller photo.');
+    return PickedFile(name: jpgName, file: out, size: bytes.length, mime: 'image/jpeg');
   }
 
   /// Same rule as the website: ASCII letters and digits only, keeps the extension.
@@ -189,4 +219,24 @@ class Uploads {
     } catch (_) {}
     return 'https://firebasestorage.googleapis.com/v0/b/$b/o/$encoded?alt=media${dlToken.isEmpty ? '' : '&token=$dlToken'}';
   }
+}
+
+/// Runs in a background isolate: decode, upright, shrink, flatten on white, encode JPG.
+Uint8List? encodePhotoJpeg((String, int, int) args) {
+  final (path, maxSide, quality) = args;
+  var im = img.decodeImage(File(path).readAsBytesSync());
+  if (im == null) return null;
+  im = img.bakeOrientation(im);
+  final longest = im.width > im.height ? im.width : im.height;
+  if (longest > maxSide) {
+    im = im.width >= im.height ? img.copyResize(im, width: maxSide, interpolation: img.Interpolation.cubic) : img.copyResize(im, height: maxSide, interpolation: img.Interpolation.cubic);
+  }
+  if (im.hasAlpha) {
+    final bg = img.Image(width: im.width, height: im.height);
+    img.fill(bg, color: img.ColorRgb8(255, 255, 255));
+    img.compositeImage(bg, im);
+    im = bg;
+  }
+  im.exif = img.ExifData();
+  return img.encodeJpg(im, quality: quality);
 }

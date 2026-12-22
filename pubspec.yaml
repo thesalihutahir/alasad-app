@@ -43,6 +43,7 @@ dependencies:
   shared_preferences: ^2.5.6
   connectivity_plus: ^7.3.2
   cached_network_image: ^4.1.2
+  image: ^4.13.1
   youtube_player_iframe: ^6.0.4
   pdfrx: ^3.7.1
   url_launcher: ^6.3.3
