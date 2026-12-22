@@ -86,6 +86,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   int _recordBytes = 0;
   bool _muted = false;
   bool _serverOk = false;
+
+  /// Why the website was not told about the live; shown until it works.
+  String? _statusProblem;
   Timer? _poll;
   int _rev = -1;
   LiveOverlay _shown = const LiveOverlay();
@@ -362,19 +365,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       await _engine.start(url, recordPath);
       _path = recordPath;
       if (_svc.videoUrl.isNotEmpty) _videoUrl.text = _svc.videoUrl;
-      _svc
-          .status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: _notify, overlay: _overlay, portrait: _portrait, test: _test)
-          .then((ok) async {
-            _serverOk = ok;
-            if (ok) {
-              _startPolling();
-            } else if (_notify && !_test && data.can('push.send')) {
-              await data.api.post('/api/admin/push', {'title': 'We are live now', 'body': _title.text.trim(), 'path': '/'});
-            }
-          })
-          .catchError((Object e) {
-            if (mounted) toast(context, 'The app could not be told about the live: $e');
-          });
+      final ok = await _reportLive(notify: _notify);
+      if (!ok && _statusProblem == null && _notify && !_test && data.can('push.send')) {
+        // Older website without live status: send the notification directly.
+        await data.api.post('/api/admin/push', {'title': 'We are live now', 'body': _title.text.trim(), 'path': '/'}).catchError((Object _) => <String, dynamic>{});
+      }
     } catch (e) {
       _clock?.cancel();
       if (_phase == _Phase.onAir) await _engine.stop();
@@ -390,12 +385,32 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Tells the website the live has started. A refusal stays on screen (not only a toast) until it works,
+  /// because without it Live control, the app's live page and the private test check know nothing.
+  Future<bool> _reportLive({bool notify = false}) async {
+    try {
+      final ok = await _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: notify, overlay: _overlay, portrait: _portrait, test: _test);
+      if (!mounted) return ok;
+      setState(() {
+        _serverOk = ok;
+        _statusProblem = ok ? null : (_test ? 'The website does not know about this test (it has no live status yet).' : null);
+      });
+      if (ok) _startPolling();
+      return ok;
+    } catch (e) {
+      if (mounted) {
+        setState(() => _statusProblem = 'The website did not accept the live: ${e is AdminApiException ? '${e.message}${e.code.isNotEmpty ? ' (${e.code})' : ''}' : '$e'}');
+      }
+      return false;
+    }
+  }
+
   Future<void> _retry() async {
     try {
       final url = await _svc.streamUrl(_s!, title: _title.text.trim(), test: _test);
       setState(() => _conn = 'connecting');
       await _engine.start(url, null);
-      _svc.status('live', title: _title.text.trim(), showOnSite: _showOnSite, notify: false, overlay: _overlay, portrait: _portrait, test: _test).catchError((Object _) => false);
+      await _reportLive();
     } catch (e) {
       if (mounted) toast(context, e is AdminApiException ? e.message : '$e');
     }
@@ -1156,6 +1171,23 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (_statusProblem != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            constraints: const BoxConstraints(maxWidth: 460),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_rounded, color: _red, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(_statusProblem!, style: const TextStyle(fontSize: 12.5, color: Brand.brownDark)),
+                ),
+                TextButton(onPressed: () => _reportLive(), child: const Text('Try again')),
+              ],
+            ),
+          ),
         if (_conn == 'failed' || _conn == 'retrying')
           Container(
             margin: const EdgeInsets.only(bottom: 10),

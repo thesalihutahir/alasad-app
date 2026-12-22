@@ -43,7 +43,8 @@ class LiveOverlay {
 
   Map<String, dynamic> toJson() => {
     'logo': {'show': showLogo},
-    'lowerThird': {'show': showLower, 'name': name, 'topic': topic, 'lang': lang},
+    // A lower third without a name is never shown (the website refuses it).
+    'lowerThird': {'show': showLower && name.trim().isNotEmpty, 'name': name.trim(), 'topic': topic.trim(), 'lang': lang},
   };
 
   static LiveOverlay from(Map<String, dynamic> m) {

@@ -140,6 +140,8 @@ class _LiveTestPreviewState extends State<LiveTestPreview> {
       if (p['appSaidLive'] != null) p['appSaidLive'] == true ? 'app reported live' : 'app has not reported live',
     ];
     if (facts.isNotEmpty) line(facts.join(' · '));
+    if ('${p['statusError'] ?? ''}'.isNotEmpty) line('The website refused the phone\'s "live" report: ${p['statusError']}', bad: true);
+    if (p['appSaidLive'] == false) line('The phone has not told the website it is live yet.', bad: true);
     if (p['addressMatches'] == false) line('The stream address does not match this Facebook live. Stop and start the test again.', bad: true);
     if ('${p['facebookError'] ?? ''}'.isNotEmpty) line('Facebook error: ${p['facebookError']}', bad: true);
     for (final m in (p['messages'] as List? ?? const [])) {
