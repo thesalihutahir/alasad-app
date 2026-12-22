@@ -429,7 +429,7 @@ class Prose extends StatelessWidget {
   const Prose(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => SmartText(text, style: const TextStyle(fontSize: 14.5, height: 1.75, color: Color(0xFF4B5563)));
+  Widget build(BuildContext context) => SmartText(text, textAlign: TextAlign.justify, style: const TextStyle(fontSize: 14.5, height: 1.62, color: Color(0xFF4B5563)));
 }
 
 /// Compact row used for "more like this" lists inside a Panel.

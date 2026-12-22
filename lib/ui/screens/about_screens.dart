@@ -56,7 +56,7 @@ class _AboutScreenState extends State<AboutScreen> {
         final t = about.lang(_lang);
         final rtl = _lang == 'ar';
         final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
-        final body = TextStyle(fontSize: rtl ? 15.5 : 14.5, height: rtl ? 1.9 : 1.7, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
+        final body = TextStyle(fontSize: rtl ? 15.5 : 14.5, height: rtl ? 1.8 : 1.62, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
         return SitePage(
           title: 'About us',
           onRefresh: () => _load(force: true),
@@ -95,7 +95,7 @@ class _AboutScreenState extends State<AboutScreen> {
                           ],
                           const SizedBox(height: 12),
                           for (final para in t.paragraphs) ...[
-                            Text(para, style: body),
+                            Text(para, style: body, textAlign: TextAlign.justify),
                             const SizedBox(height: 10),
                           ],
                         ],
@@ -327,6 +327,7 @@ class _MvCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 text,
+                textAlign: TextAlign.justify,
                 style: TextStyle(fontSize: rtl ? 15 : 13.5, height: rtl ? 1.8 : 1.6, fontFamily: rtl ? 'Tajawal' : null, color: dark ? Colors.white.withValues(alpha: 0.82) : Brand.brown),
               ),
             ],
