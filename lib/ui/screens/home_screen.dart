@@ -158,7 +158,7 @@ class _HeroCard extends StatelessWidget {
     final image = '${hero['image'] ?? ''}'.isNotEmpty ? '${hero['image']}' : 'assets/images/heroes/home-main-hero.webp';
     final sub = '${hero['subtext'] ?? ''}';
     final headline = '${hero['headline'] ?? ''}'.trim();
-    final lines = (headline.isNotEmpty ? headline : 'Where Education\nCreates Impact').split('\n');
+    final lines = (headline.isNotEmpty ? headline : 'Knowledge that\nServes the Community').split('\n');
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       child: ClipRRect(
