@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
+import '../widgets/justified_text.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/smart_text.dart';
 
@@ -56,7 +57,7 @@ class _AboutScreenState extends State<AboutScreen> {
         final t = about.lang(_lang);
         final rtl = _lang == 'ar';
         final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
-        final body = TextStyle(fontSize: rtl ? 15.5 : 14.5, height: rtl ? 1.9 : 1.7, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
+        final body = TextStyle(fontSize: rtl ? 18 : 15, height: rtl ? 1.85 : 1.68, color: const Color(0xFF4B5563), fontFamily: rtl ? 'Tajawal' : null);
         return SitePage(
           title: 'About us',
           onRefresh: () => _load(force: true),
@@ -95,8 +96,8 @@ class _AboutScreenState extends State<AboutScreen> {
                           ],
                           const SizedBox(height: 12),
                           for (final para in t.paragraphs) ...[
-                            Text(para, style: body),
-                            const SizedBox(height: 10),
+                            JustifiedText(para, style: body, arabic: rtl),
+                            const SizedBox(height: 13),
                           ],
                         ],
                       ),
@@ -325,8 +326,9 @@ class _MvCard extends StatelessWidget {
                     : agencyStyle(22, color: dark ? Colors.white : Brand.brownDark),
               ),
               const SizedBox(height: 6),
-              Text(
+              JustifiedText(
                 text,
+                arabic: rtl,
                 style: TextStyle(fontSize: rtl ? 15 : 13.5, height: rtl ? 1.8 : 1.6, fontFamily: rtl ? 'Tajawal' : null, color: dark ? Colors.white.withValues(alpha: 0.82) : Brand.brown),
               ),
             ],

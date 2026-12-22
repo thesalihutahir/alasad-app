@@ -6,10 +6,11 @@ import 'dart:typed_data';
 import 'package:alasad_app/data/firestore_rest.dart';
 import 'package:alasad_app/data/models.dart';
 import 'package:alasad_app/services/downloads.dart';
+import 'package:alasad_app/services/audio_handler.dart';
 import 'package:alasad_app/services/player.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
 Uint8List _tone(int seconds) {
@@ -40,20 +41,16 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('audio playback shows media controls', (tester) async {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'org.alasadfoundation.app.audio',
-      androidNotificationChannelName: 'Audio playback',
-      androidNotificationOngoing: true,
-      androidNotificationIcon: 'drawable/ic_notification',
-    );
+    final audio = AudioPlayer();
+    await AefAudioHandler.start(audio);
     final api = FirestoreRest(projectId: '', apiKey: '');
     final downloads = Downloads(api);
     await downloads.init();
-    final player = Player(api, downloads);
+    final player = Player(api, downloads, audio);
 
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/tone.wav')..writeAsBytesSync(_tone(150));
-    final item = AudioItem(id: 'ci-tone', title: 'CI media check', speaker: 'Al-Asad', audioUrl: file.uri.toString());
+    final item = AudioItem(id: 'ci-tone', title: 'Day 8 - Ramadan Tafseer', speaker: 'Al-Asad Education Foundation', series: 'Ramadan Tafseer 2026', audioUrl: file.uri.toString());
     await player.playQueue([item], 0);
 
     // Keep playing while the CI script inspects the notification shade.

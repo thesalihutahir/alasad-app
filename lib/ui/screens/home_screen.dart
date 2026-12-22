@@ -66,9 +66,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   const _QuickAccess(),
                   if (show('showLectures') || show('showAudios')) _Featured(c: c, home: home),
                   if (show('showUpdates')) _LatestUpdates(c: c),
-                  _WhoWeAre(about: AboutContent.from(c.doc('general_settings/about'))),
                   _ActivePrograms(programs: _programs(c)),
                   if (show('showEvents')) _UpcomingEvents(events: _events(c)),
+                  _WhoWeAre(about: AboutContent.from(c.doc('general_settings/about'))),
                   const SizedBox(height: 8),
                 ],
         );
@@ -113,6 +113,26 @@ class _Greeting extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Row(
       children: [
+                const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'أهلاً وسهلاً',
+                textDirection: TextDirection.rtl,
+                style: TextStyle(fontFamily: 'Tajawal', fontSize: 21, height: 1.3, fontWeight: FontWeight.w700, color: Brand.brownDark),
+              ),
+            ],
+          ),
+        ),
+        RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
+        const SizedBox(width: 10),
+        ListenableBuilder(
+          listenable: Push.instance,
+          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
+        ),
+        const SizedBox(width: 10),
+        // The logo is Arabic, so it always sits on the right.
         Container(
           width: 46,
           height: 46,
@@ -123,26 +143,6 @@ class _Greeting extends StatelessWidget {
             boxShadow: [BoxShadow(color: Brand.brownDark.withValues(alpha: 0.08), blurRadius: 10)],
           ),
           child: Image.asset('assets/images/mark.png'),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Assalamu Alaikum', style: TextStyle(fontSize: 12, color: Brand.muted)),
-              Text(
-                'أهلاً وسهلاً',
-                textDirection: TextDirection.rtl,
-                style: TextStyle(fontFamily: 'Tajawal', fontSize: 18, height: 1.3, fontWeight: FontWeight.w700, color: Brand.brownDark),
-              ),
-            ],
-          ),
-        ),
-        RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
-        const SizedBox(width: 10),
-        ListenableBuilder(
-          listenable: Push.instance,
-          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
         ),
       ],
     ),

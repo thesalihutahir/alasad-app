@@ -1,4 +1,5 @@
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
@@ -9,6 +10,7 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 import '../widgets/comments.dart';
+import '../widgets/justified_text.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/skeleton.dart';
@@ -537,36 +539,64 @@ class PostBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = TextStyle(fontSize: arabic ? 18 : 15.5, height: arabic ? 1.9 : 1.75, color: const Color(0xFF374151), fontFamily: arabic ? 'Amiri' : 'Lato');
-    TextStyle h(double s) => arabic ? TextStyle(fontFamily: 'Tajawal', fontSize: s - 4, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.4) : agencyStyle(s, height: 1.15);
+    // Justified like the website: left-aligned edges for English and Hausa, right for Arabic.
+    // Flutter can't insert kashidas or hyphenate, so justification only widens spaces.
+    final base = TextStyle(fontSize: arabic ? 18 : 15, height: arabic ? 1.85 : 1.68, color: const Color(0xFF374151), fontFamily: arabic ? 'Amiri' : 'Lato');
+    TextStyle h(double s, double ar) => arabic ? TextStyle(fontFamily: 'Tajawal', fontSize: ar, fontWeight: FontWeight.w700, color: Brand.brownDark, height: 1.45) : agencyStyle(s, height: 1.2);
     return MarkdownBody(
       data: markdown,
       selectable: true,
       onTapLink: (_, href, _) {
         if (href != null) openExternal(href);
       },
+      builders: arabic ? {'p': _KashidaParagraph(base)} : const {},
       styleSheet: MarkdownStyleSheet(
         p: base,
-        listBullet: base,
-        h1: h(28),
-        h2: h(25),
-        h3: h(22),
-        h4: h(20),
+        textAlign: WrapAlignment.spaceBetween,
+        blockSpacing: 13,
+        listBullet: base.copyWith(color: Brand.gold),
+        listIndent: 20,
+        h1: h(25, 22),
+        h2: h(22, 19),
+        h3: h(19, 16.5),
+        h4: h(17, 15),
+        h5: h(16, 15),
+        h6: h(15, 14),
         a: base.copyWith(color: Brand.gold, decoration: TextDecoration.underline),
         strong: base.copyWith(fontWeight: FontWeight.w700, color: Brand.brownDark),
         blockquote: base.copyWith(fontStyle: arabic ? FontStyle.normal : FontStyle.italic, color: Brand.brown),
-        blockquoteDecoration: BoxDecoration(
-          color: Brand.beige.withValues(alpha: 0.5),
-          border: const BorderDirectional(start: BorderSide(color: Brand.gold, width: 4)),
+        blockquoteDecoration: const BoxDecoration(
+          color: Brand.sand,
+          borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(14)),
+          border: BorderDirectional(start: BorderSide(color: Brand.gold, width: 3)),
         ),
         blockquotePadding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-        pPadding: const EdgeInsets.only(bottom: 6),
-        h2Padding: const EdgeInsets.only(top: 14, bottom: 4),
-        h3Padding: const EdgeInsets.only(top: 12, bottom: 4),
+        pPadding: EdgeInsets.zero,
+        h1Padding: const EdgeInsets.only(top: 12),
+        h2Padding: const EdgeInsets.only(top: 12),
+        h3Padding: const EdgeInsets.only(top: 10),
+        h4Padding: const EdgeInsets.only(top: 8),
         horizontalRuleDecoration: BoxDecoration(
-          border: Border(top: BorderSide(color: Brand.brownDark.withValues(alpha: 0.1))),
+          border: Border(top: BorderSide(color: Color(0xFFEBE6DF))),
         ),
       ),
     );
+  }
+}
+
+/// Plain Arabic paragraphs get kashida justification; paragraphs with links or
+/// bold text keep the default rendering.
+class _KashidaParagraph extends MarkdownElementBuilder {
+  _KashidaParagraph(this.style);
+  final TextStyle style;
+
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
+    final kids = element.children ?? const [];
+    if (kids.isEmpty || kids.any((k) => k is! md.Text)) return null;
+    return JustifiedText(element.textContent, style: style, arabic: true);
   }
 }

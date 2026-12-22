@@ -94,7 +94,7 @@ class _AudiosScreenState extends State<AudiosScreen> {
               const SizedBox(height: 32),
               const Divider(color: Color(0xFFF3F4F6)),
             ],
-            const SizedBox(height: 40),
+            const SizedBox(height: 24),
             SearchBox(hint: 'Find an audio...', onChanged: (v) => setState(() => _q = v)),
             const SizedBox(height: 28),
             FilterPills(options: const ['All', ...languages], selected: _lang, onSelected: (v) => setState(() => _lang = v)),
