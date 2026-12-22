@@ -8,7 +8,7 @@ PKG=org.alasadfoundation.app
 adb install -r build/app/outputs/flutter-apk/app-public-release.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
-adb shell am start -n $PKG/com.ryanheise.audioservice.AudioServiceActivity
+adb shell am start -n $PKG/org.alasadfoundation.app.MainActivity
 found=0
 for i in $(seq 1 36); do
   sleep 5
