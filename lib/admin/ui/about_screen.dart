@@ -26,6 +26,9 @@ const _textKeys = [
   ('closing', 'Closing line', 2, 450),
 ];
 
+// Key facts per language, same defaults as the website (lib/aboutContent.js).
+const _factDefaults = [('en', 'early 2000s', 'Katsina, Katsina State'), ('ha', 'farkon shekarun 2000', 'Katsina, Jihar Katsina'), ('ar', 'أوائل الألفية الثالثة', 'كاتسينا، ولاية كاتسينا')];
+
 Map<String, dynamic> _copy(Map m) => Map<String, dynamic>.from(m.map((k, v) => MapEntry('$k', v is Map ? _copy(v) : (v is List ? [for (final e in v) e is Map ? _copy(e) : e] : v))));
 
 /// Super Admins edit the About page, homepage summary, mission and vision, in three languages.
@@ -54,7 +57,17 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
     try {
       final d = await AdminScope.read(context).doc('general_settings/about');
       final out = _copy(defaultAbout);
+      // Key facts are per language (website PR 18); defaults as on the website.
+      for (final (l, e, loc) in _factDefaults) {
+        final lang = out[l] as Map<String, dynamic>;
+        lang['established'] = e;
+        lang['location'] = loc;
+      }
       if (d != null) {
+        // Older documents keep the English facts at the top level.
+        final en = out['en'] as Map<String, dynamic>;
+        if ('${d['established'] ?? ''}'.trim().isNotEmpty) en['established'] = '${d['established']}';
+        if ('${d['location'] ?? ''}'.trim().isNotEmpty) en['location'] = '${d['location']}';
         for (final k in ['established', 'location', 'registration', 'photos']) {
           if (d[k] != null && '${d[k]}'.isNotEmpty) out[k] = d[k] is List ? [for (final e in d[k] as List) e is Map ? _copy(e) : e] : d[k];
         }
@@ -84,6 +97,10 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
     setState(() => _saving = true);
     try {
       final body = _copy(_doc!)..['updatedAt'] = serverTime;
+      // Older readers use the top-level facts: keep them in step with English.
+      final en = body['en'] as Map<String, dynamic>;
+      body['established'] = en['established'] ?? '';
+      body['location'] = en['location'] ?? '';
       await data.api.set('general_settings/about', body, merge: true);
       if (mounted) {
         setState(() => _dirty = false);
@@ -152,9 +169,7 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
             const SkeletonCard(rows: 5)
           else ...[
             if (!canWrite) const _Note('Only Super Admins can change this. You can read it here.'),
-            const Eyebrow('Shown in every language'),
-            _Input(label: 'Established', max: 60, value: '${doc['established'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['established'] = v)),
-            _Input(label: 'Location', max: 120, value: '${doc['location'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['location'] = v)),
+            const Eyebrow('Shared by every language'),
             _Input(label: 'Registration', max: 60, value: '${doc['registration'] ?? ''}', enabled: canWrite, onChanged: (v) => _changed(() => doc['registration'] = v)),
 
             const Eyebrow('Text'),
@@ -166,8 +181,10 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
               child: Column(
                 key: ValueKey(code),
                 children: [
+                  _Input(label: 'Established', max: 60, value: '${lang!['established'] ?? ''}', rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang['established'] = v)),
+                  _Input(label: 'Based in', max: 120, value: '${lang['location'] ?? ''}', rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang['location'] = v)),
                   for (final (k, label, lines, max) in _textKeys)
-                    _Input(label: label, value: '${lang![k] ?? ''}', lines: lines, max: max, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang[k] = v)),
+                    _Input(label: label, value: '${lang[k] ?? ''}', lines: lines, max: max, rtl: rtl, enabled: canWrite, onChanged: (v) => _changed(() => lang[k] = v)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -181,7 +198,7 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
                         LinkText(
                           '+ Add',
                           onTap: () => _changed(
-                            () => lang!['pillars'] = [
+                            () => lang['pillars'] = [
                               ...pillars,
                               {'title': '', 'text': ''},
                             ],
@@ -204,7 +221,7 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton.icon(
-                                onPressed: () => _changed(() => lang!['pillars'] = [...pillars]..removeAt(i)),
+                                onPressed: () => _changed(() => lang['pillars'] = [...pillars]..removeAt(i)),
                                 icon: const Icon(Icons.delete_outline_rounded, size: 18),
                                 label: const Text('Remove'),
                                 style: TextButton.styleFrom(foregroundColor: const Color(0xFFB54A2A)),
