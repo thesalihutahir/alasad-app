@@ -14,7 +14,6 @@ import { basename } from 'node:path';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
 
-export const MANIFEST_TOKEN = 'eeafe81f-f968-4b3c-bdb1-54d2c27994e4';
 
 const args = Object.fromEntries(
     process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -29,6 +28,14 @@ if (!sa.project_id) {
     process.exit(1);
 }
 initializeApp({ credential: cert(sa) });
+
+// The manifest's download token is derived from the project ID, so it stays the
+// same between runs (the apps are built with this URL). It only allows reading
+// the public release manifest, which every app user downloads anyway.
+const manifestToken = (() => {
+    const h = createHash('sha256').update(`aef-app-releases:${sa.project_id}`).digest('hex');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+})();
 
 async function findBucket() {
     const names = [process.env.FIREBASE_STORAGE_BUCKET, `${sa.project_id}.firebasestorage.app`, `${sa.project_id}.appspot.com`].filter(Boolean);
@@ -56,7 +63,7 @@ async function upload(bucket, localPath, dest, contentType) {
 const bucket = await findBucket();
 if (args['print-bucket']) {
     // The manifest URL the apps are built with; {app} becomes public or admin.
-    console.log(urlFor(bucket, 'app-releases/{app}.json', MANIFEST_TOKEN).replace('%7Bapp%7D', '{app}'));
+    console.log(urlFor(bucket, 'app-releases/{app}.json', manifestToken).replace('%7Bapp%7D', '{app}'));
     process.exit(0);
 }
 
@@ -94,7 +101,7 @@ const manifest = {
 };
 await manifestFile.save(JSON.stringify(manifest, null, 2), {
     resumable: false,
-    metadata: { contentType: 'application/json', cacheControl: 'no-cache, max-age=0', metadata: { firebaseStorageDownloadTokens: MANIFEST_TOKEN } },
+    metadata: { contentType: 'application/json', cacheControl: 'no-cache, max-age=0', metadata: { firebaseStorageDownloadTokens: manifestToken } },
 });
 console.log(`Published ${app} ${manifest.versionName} (${code}) to ${bucket}`);
 console.log(`Download (arm64): ${arm64.url}`);
