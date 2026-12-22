@@ -9,8 +9,6 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 
-const _facebookBlue = Color(0xFF1877F2);
-const _fallbackPage = 'https://www.facebook.com/';
 
 /// The website's general_settings/live, read the same way as the website:
 /// live only while `active` and started less than 8 hours ago.
@@ -94,34 +92,21 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Widget _onAir(LiveStatus live) {
-    final watch = live.videoUrl.isNotEmpty ? live.videoUrl : (_page.isNotEmpty ? _page : _fallbackPage);
-    final frame = live.videoUrl.isNotEmpty
-        ? _FacebookPlayer(key: ValueKey(live.videoUrl), url: live.videoUrl)
-        : GestureDetector(
-            onTap: () => openExternal(watch),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const Opacity(opacity: 0.45, child: Image(image: AssetImage('assets/images/sheikh2.webp'), fit: BoxFit.cover)),
-                const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xB3000000), Color(0x33000000), Color(0x66000000)]))),
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: const BoxDecoration(color: _facebookBlue, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 18)]),
-                        child: const Icon(Icons.play_circle_outline_rounded, color: Colors.white, size: 32),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text('Tap to watch live on Facebook', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
+    final pageEmbed = _page.isEmpty
+        ? ''
+        : 'https://www.facebook.com/plugins/page.php?href=${Uri.encodeComponent(_page)}&tabs=timeline&width=500&height=700&small_header=true&adapt_container_width=true&hide_cover=true';
+    final Widget frame = live.videoUrl.isNotEmpty
+        ? _FacebookPlayer(key: ValueKey(live.videoUrl), src: 'https://www.facebook.com/plugins/video.php?href=${Uri.encodeComponent(live.videoUrl)}&show_text=false&autoplay=true&mute=true&width=1280')
+        : pageEmbed.isNotEmpty
+            ? _FacebookPlayer(key: ValueKey(pageEmbed), src: pageEmbed)
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  const Opacity(opacity: 0.45, child: Image(image: AssetImage('assets/images/sheikh2.webp'), fit: BoxFit.cover)),
+                  const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xB3000000), Color(0x33000000), Color(0x66000000)]))),
+                  Center(child: Text('The live will appear here in a moment.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14, fontWeight: FontWeight.w700))),
+                ],
+              );
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: ColoredBox(
@@ -143,22 +128,13 @@ class _LiveScreenState extends State<LiveScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(live.title.isEmpty ? 'We are live' : live.title, style: agencyStyle(22, color: Colors.white, height: 1.2)),
             ),
-            if (live.portrait)
+            if (live.videoUrl.isEmpty && pageEmbed.isNotEmpty)
+              SizedBox(height: 560, child: ColoredBox(color: Colors.white, child: frame))
+            else if (live.portrait)
               Center(child: SizedBox(height: MediaQuery.sizeOf(context).height * 0.7, child: AspectRatio(aspectRatio: 9 / 16, child: ColoredBox(color: Colors.black, child: frame))))
             else
               AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: frame)),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _Pill(label: 'Watch on Facebook', icon: Icons.facebook_rounded, color: _facebookBlue, trailing: Icons.open_in_new_rounded, onTap: () => openExternal(watch)),
-                  if (live.videoUrl.isEmpty) const Text('The live is at the top of our Facebook Page.', style: TextStyle(color: Colors.white60, fontSize: 12)),
-                ],
-              ),
-            ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -180,7 +156,7 @@ class _LiveScreenState extends State<LiveScreen> {
             Text('We are not live right now', textAlign: TextAlign.center, style: agencyStyle(28)),
             const SizedBox(height: 12),
             const Text(
-              'Our lectures and programmes go live on our Facebook Page. Turn on notifications in our app to hear when we start.',
+              'When a lecture or programme goes live, you can watch it right here. Keep notifications on to hear when we start.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Brand.brown, fontSize: 14, height: 1.6),
             ),
@@ -190,7 +166,6 @@ class _LiveScreenState extends State<LiveScreen> {
               spacing: 10,
               runSpacing: 10,
               children: [
-                _Pill(label: 'Our Facebook Page', icon: Icons.facebook_rounded, color: _facebookBlue, onTap: () => openExternal(_page.isNotEmpty ? _page : _fallbackPage)),
                 _Pill(label: 'Past lectures', icon: Icons.play_circle_outline_rounded, color: Brand.brownDark, onTap: () => go(context, '/media/videos')),
               ],
             ),
@@ -233,10 +208,9 @@ class _LiveBadgeState extends State<_LiveBadge> with SingleTickerProviderStateMi
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.icon, required this.color, required this.onTap, this.trailing});
+  const _Pill({required this.label, required this.icon, required this.color, required this.onTap});
   final String label;
   final IconData icon;
-  final IconData? trailing;
   final Color color;
   final VoidCallback onTap;
 
@@ -255,7 +229,6 @@ class _Pill extends StatelessWidget {
                 Icon(icon, color: Colors.white, size: 17),
                 const SizedBox(width: 8),
                 Text(label, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-                if (trailing != null) ...[const SizedBox(width: 6), Icon(trailing, color: Colors.white70, size: 14)],
               ],
             ),
           ),
@@ -263,10 +236,10 @@ class _Pill extends StatelessWidget {
       );
 }
 
-/// Facebook's own player for the live video (needs internet).
+/// Facebook's own player (or Page feed) shown inside the app; needs internet.
 class _FacebookPlayer extends StatefulWidget {
-  const _FacebookPlayer({super.key, required this.url});
-  final String url;
+  const _FacebookPlayer({super.key, required this.src});
+  final String src;
   @override
   State<_FacebookPlayer> createState() => _FacebookPlayerState();
 }
@@ -281,7 +254,7 @@ class _FacebookPlayerState extends State<_FacebookPlayer> {
       openExternal(r.url);
       return NavigationDecision.prevent;
     }))
-    ..loadRequest(Uri.parse('https://www.facebook.com/plugins/video.php?href=${Uri.encodeComponent(widget.url)}&show_text=false&autoplay=true&mute=true&width=1280'));
+    ..loadRequest(Uri.parse(widget.src));
 
   @override
   Widget build(BuildContext context) => WebViewWidget(controller: _web);
