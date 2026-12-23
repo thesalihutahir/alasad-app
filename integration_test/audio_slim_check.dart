@@ -10,6 +10,8 @@ import 'dart:typed_data';
 
 import 'package:alasad_app/admin/admin_push.dart';
 import 'package:alasad_app/admin/live.dart';
+import 'package:alasad_app/admin/live_stage.dart';
+import 'package:image/image.dart' as img;
 import 'package:alasad_app/config.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -86,11 +88,37 @@ Future<void> _liveCheck() async {
   });
   try {
     final r = await engine.open();
-    await engine.overlay(await OverlayPainter.render(const LiveOverlay(name: 'Sheikh Test', topic: 'CI check')));
+    // The layers: imprint, tag and lower third animate in; a picture and an animated GIF; the
+    // intro at the start and the outro before stopping (all drawn into the stream and the recording).
+    final stage = LiveStage(engine);
+    await stage.attach(r.portrait, const LiveOverlay(), const []);
     final dir = await LiveEngine.recordDir();
     final path = '${dir.path}/ci_live.mp4';
     await engine.start('rtmp://10.0.2.2:1935/live/test', path);
-    await Future<void>.delayed(const Duration(seconds: 15));
+    var layers = 'ok';
+    try {
+      final introDone = stage.intro('CI check');
+      await stage.apply(const LiveOverlay(name: 'Sheikh Test', topic: 'CI check', showTag: true, tag: 'Karatun Mako'));
+      final gifFrames = img.Image(width: 64, height: 64, numChannels: 4);
+      final anim = img.Image(width: 64, height: 64, numChannels: 4);
+      img.fill(anim, color: img.ColorRgba8(209, 118, 0, 255));
+      gifFrames.addFrame(anim);
+      final gif = img.encodeGif(gifFrames);
+      await engine.layer('media_ci_gif', gif: gif, x: 70, y: 8, w: 15, h: 15 * 16 / 9, alpha: 1, z: 21);
+      await engine.layerAnim('media_ci_gif', x: 60, ms: 800, ease: 'back');
+      await introDone;
+      await stage.apply(const LiveOverlay(name: 'Another Name', topic: '', showTag: false));
+      await stage.playImprintLoop();
+    } catch (e) {
+      layers = 'failed:$e';
+    }
+    await Future<void>.delayed(const Duration(seconds: 4));
+    try {
+      await stage.outro();
+      await stage.clearTitles();
+    } catch (e) {
+      layers = 'outroFailed:$e';
+    }
     final out = await engine.stop();
     await engine.close();
     final ok = connected && out.bytes > 100000;
@@ -106,7 +134,7 @@ Future<void> _liveCheck() async {
       gallery = 'failed:$e';
     }
     // ignore: avoid_print
-    print('LIVE_RESULT ok=$ok connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} $gallery events=${events.toSet().join(',')}');
+    print('LIVE_RESULT ok=$ok layers=$layers connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} $gallery events=${events.toSet().join(',')}');
     await _restartCheck(path);
   } catch (e) {
     // ignore: avoid_print

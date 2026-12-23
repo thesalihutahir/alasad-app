@@ -508,18 +508,6 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
           if (!ready && widget.poster != null) Opacity(opacity: 0.6, child: Img(widget.poster)),
           if (ready) Center(child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c))),
           GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: (d) => _onStage(d, box.maxWidth)),
-          // Our mark, always in the corner.
-          Positioned(
-            right: full ? 18 : 12,
-            top: full ? 16 : 12,
-            child: IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: show ? 0.9 : 0.4,
-                duration: const Duration(milliseconds: 300),
-                child: SizedBox(width: full ? 34 : 26, height: full ? 38 : 30, child: CustomPaint(painter: LionPainter(draw: 0, fill: 1, fillColor: Colors.white))),
-              ),
-            ),
-          ),
           if ((!ready || waiting) && !_failed) const IgnorePointer(child: Center(child: _Loading())),
           if (_failed) _failedView(),
           if (ready && !_playing && !_failed && !_ended && !full)

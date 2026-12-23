@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../ui/theme.dart';
 import '../api.dart';
 import '../live.dart';
+import '../live_stage.dart';
 import '../recordings.dart';
 import '../uploads.dart';
 import '../video_upload.dart';
@@ -67,6 +68,19 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   /// A private test: hidden from everyone on Facebook, the Page included; nothing in our app, no notification.
   bool _test = false;
+
+  /// Recording only, with no live and no internet: the same studio, run from this phone alone.
+  bool _offline = false;
+
+  late final LiveStage _stage = LiveStage(_engine);
+  List<LiveMedia> _media = [];
+  StageSettings _st = StageSettings();
+
+  /// The picture being moved or resized on the screen, and where it started.
+  LiveMedia? _picked;
+  MediaPlace? _pickStart;
+  Timer? _pickTimer;
+  Timer? _recTicker;
 
   /// During a private test: whether Facebook receives the picture (null: not known yet).
   bool? _fbReceiving;
@@ -129,6 +143,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _clock?.cancel();
     _poll?.cancel();
     _overlayDebounce?.cancel();
+    _recTicker?.cancel();
+    _pickTimer?.cancel();
+    _stage.dispose();
     if (_phase == _Phase.onAir) {
       // Leaving during a live: the recording is closed, then copied to the Gallery like any other.
       _engine
@@ -138,7 +155,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             return Recordings.backupAll();
           })
           .catchError((Object _) {});
-      _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
+      if (!_offline) _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     }
     // After the live everything was already let go (see _finish); doing it again here would
     // close the camera of a new live opened with "Go live again".
@@ -171,10 +188,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   Future<void> _init() async {
     try {
-      final s = await _svc.load();
-      OverlayPainter.setLogo(s.logo, s.logoChip);
+      final s = await _svc.load(offlineOk: true);
+      _media = await LiveMediaStore.load();
+      _st = await StageSettings.load();
       final prefs = await SharedPreferences.getInstance();
       _test = prefs.getBool('live_test') ?? false;
+      // No internet: only an offline recording is possible (with everything kept on this phone).
+      _offline = (prefs.getBool('live_offline') ?? false) || s.offline;
       final last = prefs.getString('live_last');
       if (last != null) {
         final parts = last.split('\u0001');
@@ -193,8 +213,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _phase = _Phase.ready;
       });
       if (!s.canGoLive) {
-        setState(() => _error = 'Only Super Admins, and the admins they allow, can go live.');
-        return;
+        // Admins who may not go live can still record offline.
+        setState(() => _offline = true);
       }
       if (!await _engine.permissions()) {
         setState(() => _needsPermission = true);
@@ -225,7 +245,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _recordHeight = r.recordHeight;
         _portrait = r.portrait;
       });
-      _overlayChanged(now: true);
+      await _stage.attach(r.portrait, _overlay, _media);
+      _shown = _overlay;
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -265,9 +286,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   Future<void> _draw(LiveOverlay o) async {
     if (_texture == null) return;
     try {
-      final png = _portrait ? await OverlayPainter.render(o, width: liveHeight, height: liveWidth) : await OverlayPainter.render(o);
-      await _engine.overlay(png);
       _shown = o;
+      await _stage.apply(o);
     } catch (_) {}
   }
 
@@ -353,14 +373,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             title: 'Little space left',
             message:
                 'This phone has ${fmtSize(_free)} free: enough to record and keep about ${(_free / (2 * 2.9 * 1073741824) * 60).floor()} minutes. A longer recording stays safe in the app, but may not fit in the Gallery until you free some space. Go live anyway?',
-            action: 'Go live',
+            action: _offline ? 'Record' : 'Go live',
           );
           if (!go) return;
         }
-        _rec = await Recordings.create(title: _title.text.trim(), lang: _lang, kind: 'live', test: _test);
+        _rec = await Recordings.create(title: _title.text.trim(), lang: _lang, kind: _offline ? 'offline' : 'live', test: _test && !_offline);
         recordPath = _rec!.local.path;
       }
-      final url = await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
+      final url = _offline ? '' : await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
       // From here the shape of the live is fixed: lock the screen as it is.
       await _engine.orientation('lock');
       await _engine.keepScreenOn(true);
@@ -381,6 +401,25 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       Recordings.active = recordPath;
       await _engine.start(url, recordPath);
       _path = recordPath;
+      // The intro plays over the first seconds of the live and the recording; the imprint's
+      // animation then comes back every few minutes.
+      if (_st.intro) unawaited(_stage.intro(_title.text.trim()));
+      _stage.startLoop(_st.imprintEvery);
+      if (_offline) {
+        // No connection to wait for: the recording starts now. Its size is read from the file.
+        setState(() {
+          _conn = 'recording';
+          _startedAt = DateTime.now();
+        });
+        _recTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+          final p = _path;
+          if (p == null || !mounted) return;
+          try {
+            setState(() => _recordBytes = File(p).lengthSync());
+          } catch (_) {}
+        });
+        return;
+      }
       if (_svc.videoUrl.isNotEmpty) _videoUrl.text = _svc.videoUrl;
       final ok = await _reportLive(notify: _notify);
       if (!ok && _statusProblem == null && _notify && !_test && data.can('push.send')) {
@@ -389,13 +428,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       _clock?.cancel();
+      _recTicker?.cancel();
+      _stage.stopLoop();
       if (_phase == _Phase.onAir) await _engine.stop();
       await _engine.orientation('sensor');
       await _engine.foreground(false);
       await _engine.keepScreenOn(false);
       if (mounted) {
         setState(() => _phase = _Phase.ready);
-        toast(context, e is AdminApiException ? e.message : 'Could not go live: $e');
+        toast(context, e is AdminApiException ? e.message : (_offline ? 'Could not start recording: $e' : 'Could not go live: $e'));
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -500,7 +541,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _end() async {
-    final ok = await confirm(context, title: 'End the live for everyone?', message: 'Viewers will see that the live has ended. Your recording is kept on the phone.', action: 'End live', danger: true);
+    final ok = _offline
+        ? await confirm(context, title: 'Stop recording?', message: 'The recording is kept on this phone and put in the Gallery.', action: 'Stop', danger: true)
+        : await confirm(context, title: 'End the live for everyone?', message: 'Viewers will see that the live has ended. Your recording is kept on the phone.', action: 'End live', danger: true);
     if (!ok) return;
     await _finish();
   }
@@ -510,10 +553,19 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (_phase != _Phase.onAir) return;
     setState(() => _phase = _Phase.ending);
     _poll?.cancel();
+    _stage.stopLoop();
+    // The outro plays to viewers and into the recording, then the live stops on it.
+    if (_st.outro && !remote) {
+      try {
+        await _stage.outro();
+      } catch (_) {}
+    }
     _clock?.cancel();
+    _recTicker?.cancel();
     final r = await _engine.stop();
     Recordings.active = null;
-    if (!remote) _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
+    unawaited(_stage.clearTitles());
+    if (!remote && !_offline) _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     await _engine.foreground(false);
     await _engine.keepScreenOn(false);
     await _engine.close();
@@ -686,20 +738,62 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     FormSection(
-                      title: 'Imprint and logo',
+                      title: 'Imprint',
+                      note: 'The foundation\'s frame, landscape or portrait to match the live.',
                       children: [
-                        _switch(s.logo.isEmpty ? 'Show the foundation imprint' : 'Show the logo (top right)', _showLogo, (v) {
+                        _switch('Show the foundation imprint', _showLogo, (v) {
                           both(() => _showLogo = v);
-                          _overlayChanged(now: true);
+                          _localChange();
                         }),
-                        LogoPicker(
-                          service: _svc,
-                          settings: s,
-                          onChanged: () {
-                            set(() {});
-                            _overlayChanged(now: true);
+                        const SizedBox(height: 4),
+                        const Text('Animate it every', style: TextStyle(fontSize: 13, color: Brand.muted)),
+                        const SizedBox(height: 6),
+                        Segmented(
+                          options: const [('0', 'Never', null), ('5', '5 min', null), ('10', '10 min', null), ('15', '15 min', null)],
+                          value: '${_st.imprintEvery}',
+                          onChanged: (v) {
+                            both(() => _st.imprintEvery = int.parse(v));
+                            _st.save();
+                            if (_phase == _Phase.onAir) _stage.startLoop(_st.imprintEvery);
                           },
                         ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(onPressed: _showLogo ? _stage.playImprintLoop : null, child: const Text('Play the animation now')),
+                        ),
+                      ],
+                    ),
+                    FormSection(
+                      title: 'Pictures and GIFs',
+                      note: 'On the screen: drag a picture to move it, pinch to resize it (its shape stays the same). Lock it once it is in place.',
+                      children: [
+                        for (final m in _media) _mediaRow(m, both),
+                        if (_media.length < LiveMediaStore.maxPictures) GoldButton('Add a picture or GIF', icon: Icons.add_photo_alternate_outlined, outline: true, onTap: () => _addMedia(both)),
+                      ],
+                    ),
+                    FormSection(
+                      title: 'Intro and outro',
+                      note: 'About five seconds with the foundation\'s name and the title, at the start and at the end. They are in the live and in the recording.',
+                      children: [
+                        _switch('Play the intro when starting', _st.intro, (v) {
+                          both(() => _st.intro = v);
+                          _st.save();
+                        }),
+                        _switch('Play the outro when ending', _st.outro, (v) {
+                          both(() => _st.outro = v);
+                          _st.save();
+                        }),
+                        if (_phase == _Phase.ready)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () {
+                                Navigator.pop(c);
+                                _stage.intro(_title.text.trim().isEmpty ? 'Title of the live' : _title.text.trim());
+                              },
+                              child: const Text('Preview the intro'),
+                            ),
+                          ),
                       ],
                     ),
                     if (_phase == _Phase.ready)
@@ -752,6 +846,221 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _localChange();
   }
 
+  // ---- pictures and GIFs ----------------------------------------------------------------
+
+  Future<void> _saveMedia() async {
+    await LiveMediaStore.save(_media);
+    await _stage.setMedia(_media);
+  }
+
+  Future<void> _addMedia(void Function(VoidCallback) both) async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty || files.first.path == null) return;
+      final m = await LiveMediaStore.add(files.first.path!, files.first.name);
+      both(() => _media.add(m));
+      await _saveMedia();
+      if (mounted && m.fit == 'free') toast(context, 'Added at the top right. Drag it on the screen to move it, pinch to resize it.');
+    } catch (e) {
+      if (mounted) toast(context, 'That picture could not be added: $e');
+    }
+  }
+
+  Widget _mediaRow(LiveMedia m, void Function(VoidCallback) both) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(color: Brand.sand, borderRadius: BorderRadius.circular(16)),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 52,
+                height: 40,
+                color: const Color(0xFF2A2018),
+                child: Image.file(File(m.path), fit: BoxFit.contain),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                m.name.isEmpty ? (m.gif ? 'GIF' : 'Picture') : m.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+              ),
+            ),
+            IconButton(
+              tooltip: m.locked ? 'Unlock' : 'Lock in place',
+              onPressed: () {
+                both(() => m.locked = !m.locked);
+                LiveMediaStore.save(_media);
+              },
+              icon: Icon(m.locked ? Icons.lock_rounded : Icons.lock_open_rounded, color: m.locked ? Brand.gold : Brand.muted),
+            ),
+            Switch(
+              value: m.show,
+              activeThumbColor: Brand.gold,
+              onChanged: (v) {
+                both(() => m.show = v);
+                _saveMedia();
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Segmented(
+                options: const [('free', 'Free', null), ('full', 'Full screen', null), ('inside', 'Fit inside', null)],
+                value: m.fit,
+                enabled: !m.locked,
+                onChanged: (v) {
+                  both(() => m.fit = v);
+                  _saveMedia();
+                },
+              ),
+            ),
+            IconButton(
+              tooltip: 'Remove',
+              onPressed: m.locked
+                  ? null
+                  : () async {
+                      both(() => _media.remove(m));
+                      await _saveMedia();
+                      await LiveMediaStore.remove(m);
+                    },
+              icon: const Icon(Icons.delete_outline_rounded, color: Brand.muted),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  /// Touching the picture: picks the top unlocked picture under the finger (free placement only).
+  LiveMedia? _mediaAt(Offset local, Size size) {
+    final fw = _portrait ? liveHeight : liveWidth, fh = _portrait ? liveWidth : liveHeight;
+    final px = local.dx / size.width * 100, py = local.dy / size.height * 100;
+    for (final m in _media.reversed) {
+      if (!m.show || m.locked || m.fit != 'free') continue;
+      final b = m.box(_portrait, fw, fh);
+      if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return m;
+    }
+    return null;
+  }
+
+  MediaPlace _placeOf(LiveMedia m) {
+    final fw = _portrait ? liveHeight : liveWidth, fh = _portrait ? liveWidth : liveHeight;
+    final b = m.box(_portrait, fw, fh);
+    return MediaPlace(b.x, b.y, b.w);
+  }
+
+  void _setPlace(LiveMedia m, MediaPlace p) {
+    if (_portrait) {
+      m.port = p;
+    } else {
+      m.land = p;
+    }
+  }
+
+  /// Over the picture: drag and pinch the pictures, and a frame around the one being moved.
+  Widget _mediaGestures() => LayoutBuilder(
+    builder: (context, box) {
+      final size = Size(box.maxWidth, box.maxHeight);
+      final m = _picked;
+      Widget? frame;
+      if (m != null) {
+        final fw = _portrait ? liveHeight : liveWidth, fh = _portrait ? liveWidth : liveHeight;
+        final b = m.box(_portrait, fw, fh);
+        frame = Positioned(
+          left: b.x / 100 * size.width,
+          top: b.y / 100 * size.height,
+          width: b.w / 100 * size.width,
+          height: b.h / 100 * size.height,
+          child: IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Brand.gold, width: 2),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        );
+      }
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onScaleStart: (d) {
+                final hit = _mediaAt(d.localFocalPoint, size);
+                _pickTimer?.cancel();
+                setState(() {
+                  _picked = hit;
+                  _pickStart = hit == null ? null : _placeOf(hit);
+                });
+              },
+              onScaleUpdate: (d) {
+                final m = _picked, start = _pickStart;
+                if (m == null || start == null) return;
+                // One finger moves it; two fingers also resize it around its middle (its shape stays the same).
+                final fw = _portrait ? liveHeight : liveWidth, fh = _portrait ? liveWidth : liveHeight;
+                final aspect = m.ih / m.iw * fw / fh;
+                final cur = _placeOf(m);
+                final w = d.pointerCount > 1 ? (start.w * d.scale).clamp(3.0, 200.0) : cur.w;
+                final cx = cur.x + cur.w / 2 + d.focalPointDelta.dx / size.width * 100;
+                final cy = cur.y + cur.w * aspect / 2 + d.focalPointDelta.dy / size.height * 100;
+                final next = MediaPlace(cx - w / 2, cy - w * aspect / 2, w);
+                setState(() => _setPlace(m, next));
+                _stage.place(m);
+              },
+              onScaleEnd: (_) {
+                if (_picked == null) return;
+                LiveMediaStore.save(_media);
+                _pickTimer = Timer(const Duration(milliseconds: 1200), () {
+                  if (mounted) setState(() => _picked = null);
+                });
+              },
+            ),
+          ),
+          ?frame,
+          if (m != null)
+            Positioned(
+              left: 8,
+              top: 8,
+              child: GestureDetector(
+                onTap: () {
+                  setState(() {
+                    m.locked = true;
+                    _picked = null;
+                  });
+                  LiveMediaStore.save(_media);
+                  toast(context, 'Locked. Unlock it in Studio to move it again.');
+                },
+                child: _glass(
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.lock_rounded, color: Colors.white, size: 15),
+                      SizedBox(width: 5),
+                      Text(
+                        'Lock in place',
+                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   // ---- build --------------------------------------------------------------------------
 
   @override
@@ -766,7 +1075,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           backgroundColor: Colors.black,
           body: Center(child: CircularProgressIndicator(color: Brand.gold)),
         ),
-        _Phase.ready || _Phase.onAir || _Phase.ending => _stage(),
+        _Phase.ready || _Phase.onAir || _Phase.ending => _stageView(),
         _Phase.ended => _ended(),
       },
     );
@@ -774,7 +1083,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   /// The camera screen, before and during the live. The picture keeps the live's shape (16:9 or 9:16);
   /// the controls sit in the space the picture leaves free, so they cover as little of it as possible.
-  Widget _stage() {
+  Widget _stageView() {
     final onAir = _phase == _Phase.onAir || _phase == _Phase.ending;
     return Scaffold(
       backgroundColor: Colors.black,
@@ -793,7 +1102,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     Center(
                       child: AspectRatio(
                         aspectRatio: _portrait ? 9 / 16 : 16 / 9,
-                        child: Texture(textureId: _texture!),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Texture(textureId: _texture!),
+                            if (_media.any((m) => m.show && !m.locked && m.fit == 'free')) _mediaGestures(),
+                          ],
+                        ),
                       ),
                     )
                   else
@@ -982,9 +1297,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   /// The one big button: Go live (red, or amber for a private test) before; End (a stop square) during the live.
   Widget _bigButton(bool onAir) {
     final s = _s;
-    final ready = s?.ready ?? false;
+    final ready = _offline || (s?.ready ?? false);
     final canStart = ready && !_starting && _texture != null && _error == null;
-    final label = onAir ? (_phase == _Phase.ending ? 'Ending…' : 'End') : (!ready ? 'No stream key' : (_test ? 'Start test' : 'Go live'));
+    final label = onAir
+        ? (_phase == _Phase.ending ? (_st.outro ? 'Outro…' : 'Ending…') : (_offline ? 'Stop' : 'End'))
+        : (_offline ? 'Record' : (!ready ? 'No stream key' : (_test ? 'Start test' : 'Go live')));
     final Widget inner = onAir
         ? Container(
             width: 26,
@@ -995,7 +1312,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             width: 54,
             height: 54,
             decoration: BoxDecoration(
-              color: (_test ? _amber : _red).withValues(alpha: canStart ? 1 : 0.45),
+              color: (_test && !_offline ? _amber : _red).withValues(alpha: canStart ? 1 : 0.45),
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
@@ -1032,26 +1349,38 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Public or private test, chosen before the live. Fixed once live.
+  /// Public, private test or offline recording, chosen before starting. Fixed once started.
+  /// With no internet, or for admins who may not go live, only Offline can be chosen.
   Widget _modeSwitch({bool vertical = false}) {
-    Widget seg(String label, IconData? icon, bool test) {
-      final on = _test == test;
+    final onlyOffline = (_s?.offline ?? false) || !(_s?.canGoLive ?? true);
+    Widget seg(String label, IconData? icon, String mode) {
+      final on = mode == (_offline ? 'offline' : (_test ? 'test' : 'public'));
+      final enabled = mode == 'offline' || !onlyOffline;
+      final color = mode == 'test' ? _amber : (mode == 'offline' ? Brand.gold : Colors.white);
+      final fg = on ? (mode == 'public' ? Brand.brownDark : Colors.white) : (enabled ? Colors.white70 : Colors.white30);
       return GestureDetector(
-        onTap: () async {
-          setState(() => _test = test);
-          (await SharedPreferences.getInstance()).setBool('live_test', test);
-        },
+        onTap: !enabled
+            ? () => toast(context, (_s?.offline ?? false) ? 'There is no internet: only an offline recording is possible.' : 'Only Super Admins, and the admins they allow, can go live.')
+            : () async {
+                setState(() {
+                  _offline = mode == 'offline';
+                  if (!_offline) _test = mode == 'test';
+                });
+                final p = await SharedPreferences.getInstance();
+                await p.setBool('live_offline', _offline);
+                if (!_offline) await p.setBool('live_test', _test);
+              },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: vertical ? const EdgeInsets.symmetric(horizontal: 8, vertical: 5) : const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(color: on ? (test ? _amber : Colors.white) : Colors.transparent, borderRadius: BorderRadius.circular(30)),
+          padding: vertical ? const EdgeInsets.symmetric(horizontal: 8, vertical: 5) : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(color: on ? color : Colors.transparent, borderRadius: BorderRadius.circular(30)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[Icon(icon, size: 15, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70), const SizedBox(width: 6)],
+              if (icon != null) ...[Icon(icon, size: 15, color: fg), const SizedBox(width: 5)],
               Text(
                 label,
-                style: TextStyle(fontSize: vertical ? 10.5 : 13, fontWeight: FontWeight.w800, color: on ? (test ? Colors.white : Brand.brownDark) : Colors.white70),
+                style: TextStyle(fontSize: vertical ? 10.5 : 12.5, fontWeight: FontWeight.w800, color: fg),
               ),
             ],
           ),
@@ -1062,20 +1391,23 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (vertical) {
       return _glass(
         padding: const EdgeInsets.all(3),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [seg('TEST', null, true), seg('PUBLIC', null, false)]),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [seg('TEST', null, 'test'), seg('PUBLIC', null, 'public'), seg('OFFLINE', null, 'offline')]),
       );
     }
     return _glass(
       padding: const EdgeInsets.all(4),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [seg('Public', Icons.public_rounded, false), seg('Private test', Icons.lock_outline_rounded, true)]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [seg('Public', Icons.public_rounded, 'public'), seg('Test', Icons.lock_outline_rounded, 'test'), seg('Offline', Icons.cloud_off_rounded, 'offline')],
+      ),
     );
   }
 
   /// Before the live: is Facebook ready, the picture size and the space left.
   Widget _readyChip() {
-    final ready = _s?.ready ?? false;
+    final ready = _offline || (_s?.ready ?? false);
     final text = [
-      ready ? 'Facebook Page · ready' : 'Facebook · no stream key',
+      if (_offline) 'Offline recording' else if (ready) 'Facebook Page · ready' else 'Facebook · no stream key',
       '${_portrait ? 'Portrait' : 'Landscape'} 720p',
       if (_record) 'copy ${_recordHeight}p',
       if (_free >= 0) '${fmtSize(_free)} free',
@@ -1112,10 +1444,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_test ? Icons.lock_outline_rounded : Icons.public_rounded, color: Colors.white, size: 13),
+          Icon(_offline ? Icons.cloud_off_rounded : (_test ? Icons.lock_outline_rounded : Icons.public_rounded), color: Colors.white, size: 13),
           const SizedBox(width: 5),
           Text(
-            _test
+            _offline
+                ? 'Offline recording · on this phone only'
+                : _test
                 ? 'Private test · ${switch (_fbReceiving) {
                     true => 'Facebook receiving',
                     false => 'not reaching Facebook yet',
@@ -1132,9 +1466,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   /// LIVE (red) or TEST (amber) with the time on air.
   Widget _liveBadge({bool small = false}) {
-    final live = _conn == 'live';
+    final live = _conn == 'live' || _conn == 'recording';
     final label = switch (_conn) {
-      'live' => fmtClock(_elapsed),
+      'live' || 'recording' => fmtClock(_elapsed),
       'retrying' => 'Reconnecting…',
       'failed' => 'Stopped',
       _ => 'Connecting…',
@@ -1148,7 +1482,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
-            child: Text(_test ? 'TEST' : 'LIVE', style: style.copyWith(fontSize: 11)),
+            child: Text(_offline ? 'REC' : (_test ? 'TEST' : 'LIVE'), style: style.copyWith(fontSize: 11)),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1162,7 +1496,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
-      child: Text(live ? '${_test ? 'TEST' : 'LIVE'}  $label' : label, style: style.copyWith(fontSize: 13)),
+      child: Text(live ? '${_offline ? 'REC' : (_test ? 'TEST' : 'LIVE')}  $label' : label, style: style.copyWith(fontSize: 13)),
     );
   }
 
@@ -1188,8 +1522,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.network_check_rounded, size: 18, color: _uploadGood ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
-          Text('$_mbps\nMbps', textAlign: TextAlign.center, style: t),
+          if (!_offline) ...[
+            Icon(Icons.network_check_rounded, size: 18, color: _uploadGood ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
+            Text('$_mbps\nMbps', textAlign: TextAlign.center, style: t),
+          ],
           if (_path != null) ...[const SizedBox(height: 8), const Icon(Icons.fiber_manual_record, size: 12, color: _red), Text(fmtSize(_recordBytes), textAlign: TextAlign.center, style: t)],
           if (_statusOpen && !_test) ...[
             const SizedBox(height: 6),
@@ -1218,12 +1554,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.network_check_rounded, size: 15, color: _uploadGood ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
-              const SizedBox(width: 5),
-              Text(
-                '$_mbps Mbps',
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-              ),
+              if (!_offline) ...[
+                Icon(Icons.network_check_rounded, size: 15, color: _uploadGood ? const Color(0xFF5BD08A) : const Color(0xFFFFC44D)),
+                const SizedBox(width: 5),
+                Text(
+                  '$_mbps Mbps',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ],
               if (_path != null) ...[
                 const SizedBox(width: 10),
                 const Icon(Icons.fiber_manual_record, size: 11, color: _red),
@@ -1427,7 +1765,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   children: [
                     Expanded(
                       child: Text(
-                        _test ? 'LIVE ENDED · PRIVATE TEST' : 'LIVE ENDED',
+                        _offline ? 'RECORDING ENDED' : (_test ? 'LIVE ENDED · PRIVATE TEST' : 'LIVE ENDED'),
                         style: const TextStyle(color: Brand.gold, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.6),
                       ),
                     ),
@@ -1511,7 +1849,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   ),
                 ] else
                   GoldButton('Done', onTap: () => Navigator.pop(context)),
-                if (_test) ...[
+                if (_test && !_offline) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -1532,8 +1870,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   child: FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder()),
                     onPressed: _again,
-                    child: const Text(
-                      'Go live again',
+                    child: Text(
+                      _offline ? 'Record again' : 'Go live again',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
                     ),
                   ),

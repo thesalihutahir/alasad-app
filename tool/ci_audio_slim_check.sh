@@ -66,6 +66,10 @@ done
 sleep 2
 flv=$(stat -c %s media-check/live.flv 2>/dev/null || echo 0)
 echo "${lline:-LIVE_RESULT none} receivedBytes=$flv" | tee media-check/live-result.txt
+# What viewers received, one picture every second (intro, layers, outro), to look at.
+if [ "$flv" -gt 0 ] && command -v ffmpeg >/dev/null; then
+  ffmpeg -nostdin -loglevel error -y -i media-check/live.flv -vf "fps=1,scale=480:-1,tile=5x4" -frames:v 1 media-check/live-frames.jpg || true
+fi
 case "$lline" in
   *"ok=true"*) echo "going live works" ;;
   *) echo "::warning::Live check did not pass: ${lline:-no result}"; adb logcat -d | grep -iE "pedro|LiveStreamer|Camera2|rtmp|GlStream|exception" | tail -60 ;;

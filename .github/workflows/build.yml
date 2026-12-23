@@ -181,6 +181,9 @@ jobs:
             if [ "$(cat .github/publish-mode-admin 2>/dev/null)" = "candidate" ]; then
               cp alasad-admin.apk alasad-admin-candidate.apk && cp alasad-admin-arm32.apk alasad-admin-candidate-arm32.apk
               gh release upload test-build alasad-admin-candidate.apk alasad-admin-candidate-arm32.apk --clobber
+              # The same build under its commit, so a link sent to the owner never changes under them.
+              cp alasad-admin.apk "alasad-admin-${SHA:0:7}.apk"
+              gh release upload test-build "alasad-admin-${SHA:0:7}.apk" --clobber
             else
               # The build the owner tested on 23 Dec morning stays available under its own name.
               if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-23dec.apk; then
@@ -205,5 +208,11 @@ jobs:
             cp alasad-app.apk alasad-app-candidate.apk && cp alasad-app-arm32.apk alasad-app-candidate-arm32.apk
             gh release upload test-build alasad-app-candidate.apk alasad-app-candidate-arm32.apk --clobber
           else
+            # Keep the app being replaced as alasad-app-previous.apk, so the last tested copy is never lost.
+            mkdir -p prev && if gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D prev; then
+              mv prev/alasad-app.apk prev/alasad-app-previous.apk
+              mv prev/alasad-app-arm32.apk prev/alasad-app-previous-arm32.apk
+              gh release upload test-build prev/alasad-app-previous.apk prev/alasad-app-previous-arm32.apk --clobber
+            fi
             gh release upload test-build alasad-app.apk alasad-app-arm32.apk --clobber
           fi

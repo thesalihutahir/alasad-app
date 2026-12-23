@@ -75,6 +75,11 @@ final class LiveStreamer implements ConnectChecker {
     private TextureRegistry.SurfaceTextureEntry texture;
     private Surface previewSurface;
     private ImageObjectFilterRender overlay;
+    final LiveLayers layers = new LiveLayers(() -> stream == null ? null : stream.getGlInterface());
+
+    private static Float flt(Object v) {
+        return v instanceof Number ? ((Number) v).floatValue() : null;
+    }
     private QueueAwareBitrateAdapter adapter;
     private int videoBitrate;
     private String recordPath;
@@ -110,6 +115,26 @@ final class LiveStreamer implements ConnectChecker {
                         break;
                     case "overlay":
                         live.setOverlay(call.argument("png"));
+                        result.success(null);
+                        break;
+                    case "layer":
+                        live.layers.set(call.argument("id"), call.argument("png"), call.argument("gif"), flt(call.argument("x")), flt(call.argument("y")),
+                                flt(call.argument("w")), flt(call.argument("h")), flt(call.argument("alpha")), call.argument("z"));
+                        result.success(null);
+                        break;
+                    case "layerAnim": {
+                        final Number ms = call.argument("ms");
+                        live.layers.animate(call.argument("id"), flt(call.argument("x")), flt(call.argument("y")), flt(call.argument("w")), flt(call.argument("h")),
+                                flt(call.argument("alpha")), ms == null ? 400 : ms.longValue(), call.argument("ease"), Boolean.TRUE.equals(call.argument("remove")));
+                        result.success(null);
+                        break;
+                    }
+                    case "layerRemove":
+                        live.layers.remove(call.argument("id"));
+                        result.success(null);
+                        break;
+                    case "layersClear":
+                        live.layers.clear();
                         result.success(null);
                         break;
                     case "start":
@@ -286,6 +311,7 @@ final class LiveStreamer implements ConnectChecker {
         st.setDefaultBufferSize(pw, ph);
         previewSurface = new Surface(st);
         stream.startPreview(previewSurface, pw, ph);
+        layers.reset();
         overlay = new ImageObjectFilterRender();
         stream.getGlInterface().addFilter(overlay);
         overlay.setScale(100f, 100f);
@@ -354,6 +380,7 @@ final class LiveStreamer implements ConnectChecker {
             stream = null;
         }
         overlay = null;
+        layers.reset();
         if (previewSurface != null) {
             previewSurface.release();
             previewSurface = null;

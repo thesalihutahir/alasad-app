@@ -117,6 +117,9 @@ class LiveSettings {
   /// Draw the white rounded chip behind the logo (off for logos with their own background).
   bool logoChip;
 
+  /// Loaded from this phone's last copy because there is no internet (recording offline only).
+  bool offline = false;
+
   bool get pageMode => mode == 'page';
   bool get ready => keySet || pageMode;
 
@@ -139,9 +142,28 @@ class LiveService {
 
   static bool _missing(Object e) => e is AdminApiException && (e.status == 404 || e.status == 405);
 
-  Future<LiveSettings> load() async {
+  /// [offlineOk]: with no internet, use the copy kept from the last time (speakers, settings), so
+  /// the studio still opens for an offline recording.
+  Future<LiveSettings> load({bool offlineOk = false}) async {
+    Map<String, dynamic>? r;
     try {
-      final r = await api.get('/api/admin/live');
+      r = await api.get('/api/admin/live');
+      try {
+        (await SharedPreferences.getInstance()).setString('live_settings_copy', jsonEncode({...r, 'key': null}));
+      } catch (_) {}
+    } catch (e) {
+      if (_missing(e)) return _local();
+      final offline = e is AdminApiException ? e.status == 0 : (e is SocketException || e is TimeoutException || e is HttpException);
+      if (!offlineOk || !offline) rethrow;
+      final copy = (await SharedPreferences.getInstance()).getString('live_settings_copy');
+      final m = copy == null ? <String, dynamic>{} : (jsonDecode(copy) as Map).cast<String, dynamic>();
+      return _fromServer(m)..offline = true;
+    }
+    return _fromServer(r);
+  }
+
+  LiveSettings _fromServer(Map<String, dynamic> r) {
+    {
       return LiveSettings(
         keySet: r['keySet'] == true,
         keyHint: '${r['keyHint'] ?? ''}',
@@ -157,9 +179,11 @@ class LiveService {
         allowed: [for (final u in (r['allowed'] as List? ?? const [])) '$u'],
         admins: [for (final a in (r['admins'] as List? ?? const [])) (a as Map).cast<String, dynamic>()],
       );
-    } catch (e) {
-      if (!_missing(e)) rethrow;
     }
+  }
+
+  /// Before the website had live settings: kept on the phone.
+  Future<LiveSettings> _local() async {
     final prefs = await SharedPreferences.getInstance();
     List<LiveSpeaker> speakers = [];
     try {
@@ -355,6 +379,18 @@ class LiveEngine {
   }
 
   Future<void> overlay(Uint8List? png) => _ch.invokeMethod('overlay', {'png': png});
+
+  /// One layer over the camera: a picture (png) or animated GIF, at x, y (top left), w, h in
+  /// percent of the frame, drawn in z order. Leave out the picture to only move or fade it.
+  Future<void> layer(String id, {Uint8List? png, Uint8List? gif, double? x, double? y, double? w, double? h, double? alpha, int? z}) =>
+      _ch.invokeMethod('layer', {'id': id, 'png': png, 'gif': gif, 'x': x, 'y': y, 'w': w, 'h': h, 'alpha': alpha, 'z': z});
+
+  /// Animates a layer to these values over [ms] (ease: out, in, inOut, back, linear).
+  Future<void> layerAnim(String id, {double? x, double? y, double? w, double? h, double? alpha, int ms = 400, String ease = 'out', bool remove = false}) =>
+      _ch.invokeMethod('layerAnim', {'id': id, 'x': x, 'y': y, 'w': w, 'h': h, 'alpha': alpha, 'ms': ms, 'ease': ease, 'remove': remove});
+
+  Future<void> layerRemove(String id) => _ch.invokeMethod('layerRemove', {'id': id});
+  Future<void> layersClear() => _ch.invokeMethod('layersClear');
   Future<void> start(String url, String? recordPath) => _ch.invokeMethod('start', {'url': url, 'recordPath': recordPath});
   Future<({String? path, int bytes})> stop() async {
     final r = await _ch.invokeMethod<Map>('stop') ?? const {};
@@ -403,29 +439,8 @@ class LiveEngine {
 /// Draws the overlay (logo top right, lower third bottom left, or bottom right for Arabic)
 /// as a transparent picture the size of the live frame.
 class OverlayPainter {
-  static ui.Image? _logo;
-  static String _logoUrl = '';
-  static bool _chip = true;
-
-  /// Uses an uploaded logo (a data: URL) instead of the foundation's; empty goes back to it.
-  static void setLogo(String url, bool chip) {
-    if (url != _logoUrl) _logo = null;
-    _logoUrl = url;
-    _chip = chip;
-  }
-
-  static Future<ui.Image> _loadLogo() async {
-    if (_logo != null) return _logo!;
-    Uint8List? bytes;
-    if (_logoUrl.startsWith('data:')) {
-      try {
-        bytes = base64Decode(_logoUrl.substring(_logoUrl.indexOf(',') + 1));
-      } catch (_) {}
-    }
-    bytes ??= (await rootBundle.load('assets/images/logo.png')).buffer.asUint8List();
-    final codec = await ui.instantiateImageCodec(bytes);
-    return _logo = (await codec.getNextFrame()).image;
-  }
+  /// Kept for older callers: an uploaded logo no longer replaces the imprint (it is a picture layer now).
+  static void setLogo(String url, bool chip) {}
 
   static final Map<bool, ui.Image> _imprints = {};
   static ui.Image? _medallion;
@@ -581,33 +596,44 @@ class OverlayPainter {
     return _imprints[portrait] = (await codec.getNextFrame()).image;
   }
 
+  /// Everything in one picture (the Live control preview, and phones that only draw one layer).
+  /// The foundation's imprint is the default frame; there is no corner logo any more (owner, 23 Dec).
   static Future<Uint8List> render(LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
     final rec = ui.PictureRecorder();
     final c = Canvas(rec);
-    final u = (width < height ? width : height) / 720; // design unit (short side)
-    final portrait = height > width;
-    if (o.showLogo && _logoUrl.isEmpty) {
-      // The foundation's imprint: a full-frame design (logo top right, corner artwork), one for each shape.
-      final imprint = await _loadImprint(portrait);
-      paintImage(canvas: c, rect: Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), image: imprint, fit: BoxFit.cover, filterQuality: FilterQuality.high);
-    } else if (o.showLogo) {
-      final logo = await _loadLogo();
-      var lh = 50 * u;
-      var lw = logo.width * lh / logo.height;
-      if (lw > width * 0.32) {
-        lw = width * 0.32;
-        lh = logo.height * lw / logo.width;
-      }
-      final pad = 12 * u;
-      final box = RRect.fromRectAndRadius(Rect.fromLTWH(width - 28 * u - lw - pad * 2, 26 * u, lw + pad * 2, lh + pad * 1.4), Radius.circular(14 * u));
-      if (_chip) c.drawRRect(box, Paint()..color = const Color(0xF2FFFFFF));
-      paintImage(canvas: c, rect: Rect.fromLTWH(box.left + pad, box.top + pad * 0.7, lw, lh), image: logo, filterQuality: FilterQuality.high);
-    }
-    if (o.showLower && o.name.trim().isNotEmpty) await _lowerThird(c, o, width, height);
-    if (o.showTag && o.tag.trim().isNotEmpty) _tag(c, o, width, height);
+    if (o.showLogo) await _paintPart(c, 'imprint', o, width, height);
+    if (o.showLower && o.name.trim().isNotEmpty) await _paintPart(c, 'lower', o, width, height);
+    if (o.showTag && o.tag.trim().isNotEmpty) await _paintPart(c, 'tag', o, width, height);
+    return _png(rec, width, height);
+  }
+
+  /// One part on its own, the size of the whole frame: 'imprint', 'lower' or 'tag'. The phone
+  /// draws each as its own layer so it can be animated in and out.
+  static Future<Uint8List> renderPart(String part, LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
+    final rec = ui.PictureRecorder();
+    await _paintPart(Canvas(rec), part, o, width, height);
+    return _png(rec, width, height);
+  }
+
+  static Future<Uint8List> _png(ui.PictureRecorder rec, int width, int height) async {
     final img = await rec.endRecording().toImage(width, height);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
     return data!.buffer.asUint8List();
+  }
+
+  static Future<void> _paintPart(Canvas c, String part, LiveOverlay o, int width, int height) async {
+    final portrait = height > width;
+    switch (part) {
+      case 'imprint':
+        // The foundation's imprint: a full-frame design (logo top right, corner artwork), one for each shape.
+        final imprint = await _loadImprint(portrait);
+        paintImage(canvas: c, rect: Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), image: imprint, fit: BoxFit.cover, filterQuality: FilterQuality.high);
+      case 'lower':
+        if (o.name.trim().isNotEmpty) await _lowerThird(c, o, width, height);
+      case 'tag':
+        if (o.tag.trim().isNotEmpty) _tag(c, o, width, height);
+    }
   }
 }
 
