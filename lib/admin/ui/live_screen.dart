@@ -55,6 +55,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   final _title = TextEditingController();
   final _name = TextEditingController();
   final _topic = TextEditingController();
+  final _tag = TextEditingController();
+  bool _showTag = false;
   final _videoUrl = TextEditingController();
   String _lang = 'en';
   bool _showLower = true;
@@ -112,7 +114,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _engine.orientation('sensor');
     WidgetsBinding.instance.addPostFrameCallback((_) => _init());
-    for (final c in [_name, _topic]) {
+    for (final c in [_name, _topic, _tag]) {
       c.addListener(_overlayChanged);
     }
   }
@@ -137,7 +139,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _engine.orientation('free');
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    for (final c in [_title, _name, _topic, _videoUrl]) {
+    for (final c in [_title, _name, _topic, _tag, _videoUrl]) {
       c.dispose();
     }
     _phoneState.dispose();
@@ -244,7 +246,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _overlayChanged();
   }
 
-  LiveOverlay get _overlay => LiveOverlay(showLogo: _showLogo, showLower: _showLower, name: _name.text, topic: _topic.text, lang: _lang);
+  LiveOverlay get _overlay => LiveOverlay(showLogo: _showLogo, showLower: _showLower, name: _name.text, topic: _topic.text, lang: _lang, showTag: _showTag, tag: _tag.text);
 
   void _overlayChanged({bool now = false}) {
     _overlayDebounce?.cancel();
@@ -454,16 +456,20 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _lastEditor = '${st['updatedByName'] ?? ''}';
         if (!o.same(_shown)) {
           // Changed on another phone or the web admin (Live control).
-          _name.removeListener(_overlayChanged);
-          _topic.removeListener(_overlayChanged);
+          for (final c in [_name, _topic, _tag]) {
+            c.removeListener(_overlayChanged);
+          }
           _name.text = o.name;
           _topic.text = o.topic;
-          _name.addListener(_overlayChanged);
-          _topic.addListener(_overlayChanged);
+          _tag.text = o.tag;
+          for (final c in [_name, _topic, _tag]) {
+            c.addListener(_overlayChanged);
+          }
           setState(() {
             _lang = o.lang;
             _showLower = o.showLower;
             _showLogo = o.showLogo;
+            _showTag = o.showTag;
           });
           await _draw(o);
         }
@@ -678,7 +684,23 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                         ),
                         _switch('Show the lower third', _showLower, (v) {
                           both(() => _showLower = v);
-                          _overlayChanged(now: true);
+                          _localChange();
+                        }),
+                        if (_phase == _Phase.onAir && _serverOk)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(onPressed: _localChange, child: const Text('Share these words with Live control')),
+                          ),
+                      ],
+                    ),
+                    FormSection(
+                      title: 'Programme tag',
+                      note: 'A small label at the top left, such as "Karatun Mako".',
+                      children: [
+                        _input(_tag, 'Programme name', rtl: _lang == 'ar'),
+                        _switch('Show the tag', _showTag, (v) {
+                          both(() => _showTag = v);
+                          _localChange();
                         }),
                       ],
                     ),
@@ -1880,6 +1902,8 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
   final _title = TextEditingController();
   final _name = TextEditingController();
   final _topic = TextEditingController();
+  final _tag = TextEditingController();
+  bool _showTag = false;
   String _lang = 'en';
   bool _showLower = false;
   bool _showLogo = true;
@@ -1888,7 +1912,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _init());
-    for (final c in [_title, _name, _topic]) {
+    for (final c in [_title, _name, _topic, _tag]) {
       c.addListener(() {
         if (!_dirty) setState(() => _dirty = true);
       });
@@ -1898,7 +1922,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
   @override
   void dispose() {
     _poll?.cancel();
-    for (final c in [_title, _name, _topic]) {
+    for (final c in [_title, _name, _topic, _tag]) {
       c.dispose();
     }
     super.dispose();
@@ -1941,10 +1965,12 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
       _state = st;
       _showLower = o.showLower;
       _showLogo = o.showLogo;
+      _showTag = o.showTag;
       if (!keepEdits) {
         _title.text = '${st['title'] ?? ''}';
         _name.text = o.name;
         _topic.text = o.topic;
+        _tag.text = o.tag;
         _lang = o.lang;
         _dirty = false;
       }
@@ -1952,7 +1978,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
     _renderPreview();
   }
 
-  LiveOverlay get _overlay => LiveOverlay(showLogo: _showLogo, showLower: _showLower, name: _name.text, topic: _topic.text, lang: _lang);
+  LiveOverlay get _overlay => LiveOverlay(showLogo: _showLogo, showLower: _showLower, name: _name.text, topic: _topic.text, lang: _lang, showTag: _showTag, tag: _tag.text);
 
   Future<void> _renderPreview() async {
     final png = await OverlayPainter.render(_overlay, width: 640, height: 360);
@@ -2041,10 +2067,16 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
                   'lowerThird': {'show': v},
                 });
               }),
-              _switch('Logo', _showLogo, (v) {
+              _switch('Imprint / logo', _showLogo, (v) {
                 setState(() => _showLogo = v);
                 _send({
                   'logo': {'show': v},
+                });
+              }),
+              _switch('Programme tag', _showTag, (v) {
+                setState(() => _showTag = v);
+                _send({
+                  'tag': {'show': v && _tag.text.trim().isNotEmpty, 'text': _tag.text.trim()},
                 });
               }),
             ],
@@ -2095,6 +2127,12 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
                 },
               ),
               TextField(
+                controller: _tag,
+                textDirection: _lang == 'ar' ? TextDirection.rtl : null,
+                decoration: const InputDecoration(labelText: 'Programme tag, top left (optional)'),
+                onChanged: (_) => _renderPreview(),
+              ),
+              TextField(
                 controller: _title,
                 decoration: const InputDecoration(labelText: 'Title (app and recording)'),
               ),
@@ -2104,7 +2142,8 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
                 busy: _busy,
                 onTap: () => _send({
                   'title': _title.text.trim(),
-                  'lowerThird': {'show': true, 'name': _name.text.trim(), 'topic': _topic.text.trim(), 'lang': _lang},
+                  'lowerThird': {'show': _name.text.trim().isNotEmpty, 'name': _name.text.trim(), 'topic': _topic.text.trim(), 'lang': _lang},
+                  'tag': {'show': _showTag && _tag.text.trim().isNotEmpty, 'text': _tag.text.trim()},
                 }),
               ),
             ],

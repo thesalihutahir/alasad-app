@@ -31,26 +31,41 @@ class LiveSpeaker {
 
 /// The lower third and logo shown on the picture.
 class LiveOverlay {
-  const LiveOverlay({this.showLogo = true, this.showLower = true, this.name = '', this.topic = '', this.lang = 'en'});
+  const LiveOverlay({this.showLogo = true, this.showLower = true, this.name = '', this.topic = '', this.lang = 'en', this.showTag = false, this.tag = ''});
   final bool showLogo;
   final bool showLower;
   final String name;
   final String topic;
   final String lang;
 
-  LiveOverlay copyWith({bool? showLogo, bool? showLower, String? name, String? topic, String? lang}) =>
-      LiveOverlay(showLogo: showLogo ?? this.showLogo, showLower: showLower ?? this.showLower, name: name ?? this.name, topic: topic ?? this.topic, lang: lang ?? this.lang);
+  /// The small programme tag at the top left (e.g. "Karatun Mako"). Off by default.
+  final bool showTag;
+  final String tag;
+
+  LiveOverlay copyWith({bool? showLogo, bool? showLower, String? name, String? topic, String? lang, bool? showTag, String? tag}) => LiveOverlay(
+    showLogo: showLogo ?? this.showLogo,
+    showLower: showLower ?? this.showLower,
+    name: name ?? this.name,
+    topic: topic ?? this.topic,
+    lang: lang ?? this.lang,
+    showTag: showTag ?? this.showTag,
+    tag: tag ?? this.tag,
+  );
 
   Map<String, dynamic> toJson() => {
     'logo': {'show': showLogo},
     // A lower third without a name is never shown (the website refuses it).
     'lowerThird': {'show': showLower && name.trim().isNotEmpty, 'name': name.trim(), 'topic': topic.trim(), 'lang': lang},
+    'tag': {'show': showTag && tag.trim().isNotEmpty, 'text': tag.trim()},
   };
 
   static LiveOverlay from(Map<String, dynamic> m) {
     final l = m['lowerThird'] is Map ? (m['lowerThird'] as Map) : const {};
     final g = m['logo'] is Map ? (m['logo'] as Map) : const {};
+    final t = m['tag'] is Map ? (m['tag'] as Map) : const {};
     return LiveOverlay(
+      showTag: t['show'] == true,
+      tag: '${t['text'] ?? ''}',
       showLogo: g['show'] != false,
       showLower: l['show'] == true,
       name: '${l['name'] ?? ''}',
@@ -403,6 +418,103 @@ class OverlayPainter {
   }
 
   static final Map<bool, ui.Image> _imprints = {};
+  static ui.Image? _medallion;
+
+  static const _orange = Color(0xFFD17600);
+  static const _brown = Color(0xFF432E16);
+
+  /// Text in the house style: Tajawal Bold (Latin and Arabic), with Lato for Hausa letters Tajawal lacks (ɓ ɗ ƙ ƴ).
+  static TextPainter _text(String s, double size, Color color, {required bool rtl, required double maxWidth, FontWeight weight = FontWeight.w700}) => TextPainter(
+    text: TextSpan(
+      text: s,
+      style: TextStyle(fontFamily: 'Tajawal', fontFamilyFallback: const ['Lato'], fontWeight: weight, fontSize: size, color: color, height: 1.15),
+    ),
+    textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+    maxLines: 1,
+    ellipsis: '…',
+  )..layout(maxWidth: maxWidth);
+
+  /// A bar shaped like the foundation's design: both ends lean outwards, so the bottom edge is wider than the top.
+  static Path _bar(double left, double top, double w, double h, double lean, double r) {
+    final l0 = left + lean, r0 = left + w - lean; // top corners
+    final l1 = left, r1 = left + w; // bottom corners
+    final dx = lean * r / h; // how far the slanted side moves over one corner radius
+    return Path()
+      ..moveTo(l0 + r, top)
+      ..lineTo(r0 - r, top)
+      ..quadraticBezierTo(r0, top, r0 + dx, top + r)
+      ..lineTo(r1 - dx, top + h - r)
+      ..quadraticBezierTo(r1, top + h, r1 - r, top + h)
+      ..lineTo(l1 + r, top + h)
+      ..quadraticBezierTo(l1, top + h, l1 + dx, top + h - r)
+      ..lineTo(l0 - dx, top + r)
+      ..quadraticBezierTo(l0, top, l0 + r, top)
+      ..close();
+  }
+
+  /// The foundation's lower third: lion medallion, orange name bar, white topic bar (an empty strip
+  /// when there is no topic). Measured from the owner's design (3200 x 1800); mirrored for Arabic.
+  static Future<void> _lowerThird(Canvas c, LiveOverlay o, int width, int height) async {
+    final portrait = height > width;
+    // Landscape follows the design's own scale; portrait uses the width so long names still fit.
+    final u = portrait ? width / 1950 : height / 1800;
+    final rtl = o.lang == 'ar';
+    final medal = _medallion ??= await (() async {
+      final bytes = (await rootBundle.load('assets/images/live_lower_medallion.png')).buffer.asUint8List();
+      return (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
+    })();
+    final maxText = width * (portrait ? 0.9 : 0.86) - 430 * u;
+    final name = _text(o.name.trim(), 64 * u, Colors.white, rtl: rtl, maxWidth: maxText);
+    final hasTopic = o.topic.trim().isNotEmpty;
+    final topic = hasTopic ? _text(o.topic.trim(), 50 * u, _brown, rtl: rtl, maxWidth: maxText, weight: FontWeight.w400) : null;
+    final textW = [name.width, topic?.width ?? 0.0].reduce((a, b) => a > b ? a : b);
+    final barW = (textW + 430 * u).clamp(900 * u, width * (portrait ? 0.94 : 0.9));
+    final nameH = 106 * u, topicH = hasTopic ? 82 * u : 34 * u, lean = 36 * u, r = 16 * u;
+    final bottom = portrait ? height * 0.74 : height - 138 * u;
+    final top = bottom - nameH - topicH;
+    final left = (width - barW) / 2;
+    // Arabic: the whole design is mirrored (medallion on the right, text from the right).
+    c.save();
+    if (rtl) {
+      c.translate(width.toDouble(), 0);
+      c.scale(-1, 1);
+    }
+    final shadow = Paint()
+      ..color = const Color(0x55000000)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * u);
+    c.drawPath(_bar(left, top + 6 * u, barW, nameH + topicH, lean, r), shadow);
+    c.drawPath(_bar(left + 30 * u, top + nameH - 2 * u, barW - 40 * u, topicH + 2 * u, lean * topicH / nameH, r * 0.8), Paint()..color = Colors.white);
+    c.drawPath(_bar(left, top, barW, nameH, lean, r), Paint()..color = _orange);
+    final md = 262 * u;
+    final mx = left + 190 * u - md / 2, my = top + (nameH + topicH) / 2 - md / 2 + (hasTopic ? 0 : 6 * u);
+    c.drawCircle(Offset(mx + md / 2, my + md / 2 + 6 * u), md / 2, shadow);
+    paintImage(canvas: c, rect: Rect.fromLTWH(mx, my, md, md), image: medal, filterQuality: FilterQuality.high);
+    c.restore();
+    // Text is drawn unmirrored so it reads the right way.
+    final tx = rtl ? width - left - 355 * u : left + 355 * u;
+    name.paint(c, Offset(rtl ? tx - name.width : tx, top + (nameH - name.height) / 2 + 2 * u));
+    if (topic != null) topic.paint(c, Offset(rtl ? tx - topic.width + 6 * u : tx - 6 * u, top + nameH + (topicH - topic.height) / 2));
+  }
+
+  /// The programme tag at the top left, like the design's "Karatun Mako": an orange label on a white strip.
+  static void _tag(Canvas c, LiveOverlay o, int width, int height) {
+    final portrait = height > width;
+    final u = portrait ? width / 1950 : height / 1800;
+    final rtl = o.lang == 'ar';
+    final t = _text(o.tag.trim(), 42 * u, Colors.white, rtl: rtl, maxWidth: width * 0.5);
+    final w = t.width + 110 * u, h = 82 * u;
+    final left = 121 * u, top = (portrait ? 150 : 60) * u;
+    c.save();
+    if (rtl) {
+      c.translate(width.toDouble(), 0);
+      c.scale(-1, 1);
+    }
+    c.drawPath(_bar(left + 40 * u, top + h - 4 * u, w - 80 * u, 30 * u, 10 * u, 10 * u), Paint()..color = Colors.white);
+    c.drawPath(_bar(left, top, w, h, 22 * u, 14 * u), Paint()..color = _orange);
+    c.restore();
+    final x = rtl ? width - left - (w + t.width) / 2 : left + (w - t.width) / 2 + 8 * u;
+    t.paint(c, Offset(x, top + (h - t.height) / 2 + 2 * u));
+  }
 
   static Future<ui.Image> _loadImprint(bool portrait) async {
     final hit = _imprints[portrait];
@@ -434,42 +546,8 @@ class OverlayPainter {
       if (_chip) c.drawRRect(box, Paint()..color = const Color(0xF2FFFFFF));
       paintImage(canvas: c, rect: Rect.fromLTWH(box.left + pad, box.top + pad * 0.7, lw, lh), image: logo, filterQuality: FilterQuality.high);
     }
-    if (o.showLower && o.name.trim().isNotEmpty) {
-      final ar = o.lang == 'ar';
-      final dir = ar ? TextDirection.rtl : TextDirection.ltr;
-      TextPainter tp(String s, TextStyle st) => TextPainter(
-        text: TextSpan(text: s, style: st),
-        textDirection: dir,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: width * (portrait ? 0.86 : 0.62));
-      final name = tp(
-        o.name.trim(),
-        TextStyle(fontFamily: ar ? 'Tajawal' : 'Agency', fontWeight: ar ? FontWeight.w700 : FontWeight.w400, fontSize: (ar ? 34 : 38) * u, color: Colors.white, height: 1.1),
-      );
-      final topic = o.topic.trim().isEmpty
-          ? null
-          : tp(o.topic.trim(), TextStyle(fontFamily: ar ? 'Tajawal' : 'Lato', fontWeight: FontWeight.w700, fontSize: 18 * u, color: const Color(0xFF432E16), height: 1.2));
-      final side = (portrait ? 28 : 44) * u;
-      // Portrait: higher up, clear of Facebook's comments at the bottom of the screen.
-      final bottom = portrait ? height * 0.74 : height - 46 * u;
-      final topicH = topic == null ? 0.0 : topic.height + 14 * u;
-      final nameH = name.height + 18 * u;
-      final nameW = name.width + 40 * u;
-      final top = bottom - topicH - nameH;
-      final accent = 6 * u;
-      final nx = ar ? width - side - nameW : side;
-      // Name bar: dark brown with a gold edge (on the outer side).
-      c.drawRect(Rect.fromLTWH(nx, top, nameW, nameH), Paint()..color = const Color(0xEB432E16));
-      c.drawRect(Rect.fromLTWH(ar ? nx + nameW - accent : nx, top, accent, nameH), Paint()..color = const Color(0xFFD17600));
-      name.paint(c, Offset(nx + 20 * u + (ar ? -accent / 2 : accent / 2), top + 9 * u));
-      if (topic != null) {
-        final tw = topic.width + 28 * u;
-        final tx = ar ? width - side - tw : side;
-        c.drawRect(Rect.fromLTWH(tx, top + nameH, tw, topicH), Paint()..color = const Color(0xF7FFFFFF));
-        topic.paint(c, Offset(tx + 14 * u, top + nameH + 7 * u));
-      }
-    }
+    if (o.showLower && o.name.trim().isNotEmpty) await _lowerThird(c, o, width, height);
+    if (o.showTag && o.tag.trim().isNotEmpty) _tag(c, o, width, height);
     final img = await rec.endRecording().toImage(width, height);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();
