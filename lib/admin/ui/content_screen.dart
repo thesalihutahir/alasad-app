@@ -7,6 +7,7 @@ import 'editor_screen.dart';
 import 'item_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 String _when(Map<String, dynamic> d) {
   final t = asDate(d['date'] ?? d['eventDate'] ?? d['createdAt']);
@@ -52,7 +53,7 @@ class _CollectionListState extends State<CollectionList> {
     try {
       await AdminScope.read(context).list(widget.def.id, orderBy: widget.def.orderBy, force: force);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load ${widget.def.plural.toLowerCase()}. $e');
+      if (mounted) setState(() => _error = 'Could not load ${widget.def.plural.toLowerCase()}. ${plainError(e)}');
     }
   }
 

@@ -16,6 +16,7 @@ import 'kit.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
 import 'video_field.dart';
+import '../errors.dart';
 
 /// One form for every content type: the fields come from [CollectionDef].
 /// Files are uploaded first, then the item is saved through the website's
@@ -163,7 +164,7 @@ class _EditorScreenState extends State<EditorScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = plainError(e);
           _loading = false;
         });
       }
@@ -330,7 +331,7 @@ class _EditorScreenState extends State<EditorScreen> {
           });
           told = ' App users have been notified.';
         } catch (e) {
-          told = ' But the notification was not sent: $e You can send it from App notifications.';
+          told = ' But the notification was not sent: ${plainError(e)} You can send it from App notifications.';
         }
       } else if (push != null && status == 'Scheduled') {
         told = ' App users will be notified at that time.';
@@ -348,7 +349,7 @@ class _EditorScreenState extends State<EditorScreen> {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (mounted) toast(context, e is String ? e : '$e');
+      if (mounted) toast(context, e is String ? e : plainError(e));
     } finally {
       if (mounted) {
         setState(() {
@@ -477,7 +478,7 @@ class _EditorScreenState extends State<EditorScreen> {
     } on UploadException catch (e) {
       if (mounted) toast(context, e.message);
     } catch (e) {
-      if (mounted) toast(context, 'Could not open the file: $e');
+      if (mounted) toast(context, 'Could not open the file: ${plainError(e)}');
     } finally {
       if (mounted && _progress != null && !_saving) setState(() => _progress = null);
     }
@@ -501,7 +502,7 @@ class _EditorScreenState extends State<EditorScreen> {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     }
   }
 
@@ -1661,7 +1662,7 @@ class _HistoryScreenState extends State<_HistoryScreen> {
       final r = await AdminScope.read(context).api.get('/api/admin/revisions?path=${Uri.encodeQueryComponent('${widget.def.id}/${widget.id}')}');
       setState(() => _rows = [for (final x in (r['revisions'] as List? ?? const [])) (x as Map).cast<String, dynamic>()]);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = plainError(e));
     }
   }
 
@@ -1678,7 +1679,7 @@ class _HistoryScreenState extends State<_HistoryScreen> {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     }
   }
 

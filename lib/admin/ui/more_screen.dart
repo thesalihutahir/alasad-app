@@ -16,6 +16,7 @@ import 'live_screen.dart';
 import 'notify_screen.dart';
 import 'recordings_screen.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -131,7 +132,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await data.startSession();
       if (mounted) toast(context, 'Profile updated.');
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -235,7 +236,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       _cursor = r['nextCursor'] as String?;
       _error = null;
     } catch (e) {
-      _error = '$e';
+      _error = plainError(e);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -345,7 +346,7 @@ class _TrashScreenState extends State<TrashScreen> {
         _error = null;
       });
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = plainError(e));
     }
   }
 
@@ -367,7 +368,7 @@ class _TrashScreenState extends State<TrashScreen> {
       if (mounted) toast(context, action == 'restore' ? 'Restored.' : 'Deleted forever.');
       _load();
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     }
   }
 
@@ -497,7 +498,7 @@ class _DonationsScreenState extends State<DonationsScreen> {
       await AdminScope.read(context).list('donations', force: force);
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -643,7 +644,7 @@ class _DonationScreenState extends State<_DonationScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -717,7 +718,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
       await AdminScope.read(context).list('users', force: force);
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -761,7 +762,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
       }
       _load(force: true);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     }
   }
 
@@ -934,7 +935,7 @@ class _StorageScreenState extends State<StorageScreen> {
       final r = await AdminScope.read(context).api.get('/api/admin/storage');
       setState(() => _scan = r);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = plainError(e));
     }
   }
 
@@ -948,7 +949,7 @@ class _StorageScreenState extends State<StorageScreen> {
       _picked.clear();
       _load();
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

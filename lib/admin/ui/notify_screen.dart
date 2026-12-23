@@ -6,6 +6,7 @@ import '../data.dart';
 import '../schema.dart';
 import 'kit.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 /// Topics the public app subscribes to (same list as the website's lib/push/message.js).
 const pushTopics = {
@@ -187,7 +188,7 @@ class _NotifyScreenState extends State<NotifyScreen> {
       });
       _loadLists();
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -492,7 +493,7 @@ class _PushHistoryState extends State<_PushHistory> {
       final r = await AdminScope.read(context).api.get('/api/admin/push');
       setState(() => _rows = [for (final x in (r['pushes'] as List? ?? const [])) (x as Map).cast<String, dynamic>()]);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = plainError(e));
     }
   }
 

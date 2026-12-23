@@ -18,6 +18,7 @@ import 'editor_screen.dart';
 import 'kit.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 /// Shows everything about one item in a modal, with its actions on one row.
 /// Returns true when the item changed (edited or deleted), so the list reloads.
@@ -375,7 +376,7 @@ class _ItemSheet extends StatelessWidget {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (context.mounted) toast(context, '$e');
+      if (context.mounted) toast(context, plainError(e));
     }
   }
 }

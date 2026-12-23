@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../data.dart';
+import '../errors.dart';
 
 /// Room left at the bottom of tab pages for the floating nav bar.
 const double adminNavInset = 110;
@@ -839,7 +840,7 @@ Future<bool> askPassword(BuildContext context, AdminData data) async {
                     } catch (e) {
                       setState(() {
                         busy = false;
-                        error = '$e';
+                        error = plainError(e);
                       });
                     }
                   },

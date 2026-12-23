@@ -10,6 +10,7 @@ import 'more_screen.dart';
 import 'notify_screen.dart';
 import 'scope.dart';
 import 'shell.dart';
+import '../errors.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -81,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 

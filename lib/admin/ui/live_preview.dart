@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../../ui/theme.dart';
 import '../api.dart';
 import '../live.dart';
+import '../errors.dart';
 
 /// "Watch the test": during a private test Facebook hides the live from everyone, the Page included.
 /// This asks the website every 5 seconds whether Facebook is receiving the picture, and plays
@@ -62,7 +63,7 @@ class _LiveTestPreviewState extends State<LiveTestPreview> {
       if (_watch) await _ensurePlayer();
     } catch (e) {
       // Keep the last answer, but say why this check failed; the next check tries again.
-      if (mounted) setState(() => _checkError = e is AdminApiException ? e.message : '$e');
+      if (mounted) setState(() => _checkError = e is AdminApiException ? e.message : plainError(e));
     }
   }
 

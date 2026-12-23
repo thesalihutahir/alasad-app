@@ -11,6 +11,7 @@ import 'about_defaults.dart';
 import 'info_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 // Same documents as the website (general_settings/about and /partners).
 // Saved through /api/admin/write; the server checks settings.write and the lengths.
@@ -83,7 +84,7 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
       }
       if (mounted) setState(() => _doc = out);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load the About text. $e');
+      if (mounted) setState(() => _error = 'Could not load the About text. ${plainError(e)}');
     }
   }
 
@@ -107,7 +108,7 @@ class _AboutEditorScreenState extends State<AboutEditorScreen> {
         toast(context, 'Saved. The website and apps show it now.');
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -359,7 +360,7 @@ class _ChairmanEditorScreenState extends State<ChairmanEditorScreen> {
       }
       if (mounted) setState(() => _doc = out);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load the chairman\'s message. $e');
+      if (mounted) setState(() => _error = 'Could not load the chairman\'s message. ${plainError(e)}');
     }
   }
 
@@ -388,7 +389,7 @@ class _ChairmanEditorScreenState extends State<ChairmanEditorScreen> {
         toast(context, 'Saved. The About page and the apps show it now.');
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -564,7 +565,7 @@ class _PartnersScreenState extends State<PartnersScreen> {
       list.sort((a, b) => ((a['order'] as num?) ?? 0).compareTo((b['order'] as num?) ?? 0));
       if (mounted) setState(() => _items = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load partners. $e');
+      if (mounted) setState(() => _error = 'Could not load partners. ${plainError(e)}');
     }
   }
 
@@ -578,7 +579,7 @@ class _PartnersScreenState extends State<PartnersScreen> {
       if (mounted) setState(() => _items = items);
       return true;
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
       return false;
     }
   }

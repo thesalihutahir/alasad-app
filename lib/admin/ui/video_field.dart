@@ -13,6 +13,7 @@ import '../video_upload.dart';
 import 'imprint_view.dart';
 import 'kit.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 /// The "Video file" box of the Videos and Podcasts editors, like the website's
 /// VideoFileField: choose a video, it is made smaller on the phone and uploaded
@@ -110,7 +111,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
     try {
       chosen = await VideoUploader.pick();
     } catch (e) {
-      if (mounted) toast(context, 'Could not open the file: $e');
+      if (mounted) toast(context, 'Could not open the file: ${plainError(e)}');
       return;
     }
     if (chosen == null || !mounted) return;
@@ -218,7 +219,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       if (mounted) {
         setState(() => _stage = '');
         _setBusy();
-        toast(context, e is VideoUploadError || e is AdminApiException ? '$e' : 'The video could not be uploaded: $e');
+        toast(context, e is VideoUploadError || e is AdminApiException ? plainError(e) : 'The video could not be uploaded: ${plainError(e)}');
       }
     } finally {
       await VideoUploader.release();
@@ -235,7 +236,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       final url = await data.uploads.upload(f, 'video_thumbnails');
       widget.onCover(url, automatic);
     } catch (e) {
-      if (mounted && !automatic) toast(context, '$e');
+      if (mounted && !automatic) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _coverBusy = false);
       _setBusy();
@@ -279,7 +280,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       final url = await VideoUploader(AdminScope.read(context).api).previewUrl(key);
       if (mounted && _previewKey == key) setState(() => _previewUrl = url);
     } catch (e) {
-      if (mounted && _previewKey == key) setState(() => _previewError = '$e');
+      if (mounted && _previewKey == key) setState(() => _previewError = plainError(e));
     }
   }
 

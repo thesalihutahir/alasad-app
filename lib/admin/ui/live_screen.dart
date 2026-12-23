@@ -21,6 +21,7 @@ import 'kit.dart';
 import 'live_preview.dart';
 import 'recordings_screen.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 const _red = Color(0xFFD7372B);
 const _amber = Color(0xFFC8891C);
@@ -228,7 +229,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _phase = _Phase.ready;
-          _error = e is AdminApiException ? e.message : '$e';
+          _error = e is AdminApiException ? e.message : plainError(e);
         });
       }
     }
@@ -249,7 +250,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       await _stage.attach(r.portrait, _overlay, _media);
       _shown = _overlay;
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       _reopening = false;
     }
@@ -447,7 +448,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       await _engine.keepScreenOn(false);
       if (mounted) {
         setState(() => _phase = _Phase.ready);
-        toast(context, e is AdminApiException ? e.message : (_offline ? 'Could not start recording: $e' : 'Could not go live: $e'));
+        toast(context, e is AdminApiException ? e.message : (_offline ? 'Could not start recording: ${plainError(e)}' : 'Could not go live: ${plainError(e)}'));
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -468,7 +469,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       return ok;
     } catch (e) {
       if (mounted) {
-        setState(() => _statusProblem = 'The website did not accept the live: ${e is AdminApiException ? '${e.message}${e.code.isNotEmpty ? ' (${e.code})' : ''}' : '$e'}');
+        setState(() => _statusProblem = 'The website did not accept the live: ${e is AdminApiException ? '${e.message}${e.code.isNotEmpty ? ' (${e.code})' : ''}' : plainError(e)}');
       }
       return false;
     }
@@ -481,7 +482,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       await _engine.start(url, null);
       await _reportLive();
     } catch (e) {
-      if (mounted) toast(context, e is AdminApiException ? e.message : '$e');
+      if (mounted) toast(context, e is AdminApiException ? e.message : plainError(e));
     }
   }
 
@@ -607,7 +608,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       final where = await Recordings.toGallery(rec);
       if (mounted) setState(() => _galleryNote = 'Saved in $where');
     } catch (e) {
-      if (mounted) setState(() => _galleryNote = 'Kept in the app\'s folder, listed in Recordings (the Gallery did not take it: $e)');
+      if (mounted) setState(() => _galleryNote = 'Kept in the app\'s folder, listed in Recordings (the Gallery did not take it: ${plainError(e)})');
     }
   }
 
@@ -899,7 +900,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       await _saveMedia();
       if (mounted && m.fit == 'free') toast(context, 'Added at the top right. Drag it on the screen to move it, pinch to resize it.');
     } catch (e) {
-      if (mounted) toast(context, 'That picture could not be added: $e');
+      if (mounted) toast(context, 'That picture could not be added: ${plainError(e)}');
     }
   }
 
@@ -1954,7 +1955,7 @@ class _LogoPickerState extends State<LogoPicker> {
       await job();
       widget.onChanged();
     } catch (e) {
-      if (mounted) toast(context, e is AdminApiException ? e.message : (e is UploadException ? e.message : '$e'));
+      if (mounted) toast(context, e is AdminApiException ? e.message : (e is UploadException ? e.message : plainError(e)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2077,7 +2078,7 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
       await job();
       if (mounted) toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, e is AdminApiException ? e.message : '$e');
+      if (mounted) toast(context, e is AdminApiException ? e.message : plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2309,7 +2310,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
       await _refresh();
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -2327,7 +2328,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
       _rev = rev;
       _apply(st, keepEdits: _dirty);
     } catch (e) {
-      if (mounted && _state == null) setState(() => _error = '$e');
+      if (mounted && _state == null) setState(() => _error = plainError(e));
     }
   }
 
@@ -2368,7 +2369,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
       }
       HapticFeedback.selectionClick();
     } catch (e) {
-      if (mounted) toast(context, e is AdminApiException ? e.message : '$e');
+      if (mounted) toast(context, e is AdminApiException ? e.message : plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

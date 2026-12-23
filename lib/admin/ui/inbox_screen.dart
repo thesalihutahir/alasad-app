@@ -6,6 +6,7 @@ import '../data.dart';
 import 'info_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
+import '../errors.dart';
 
 class InboxKind {
   const InboxKind({
@@ -92,7 +93,7 @@ class InboxScreenState extends State<InboxScreen> {
         await data.list(k.collection, orderBy: k.orderBy, force: force);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -234,7 +235,7 @@ class InboxScreenState extends State<InboxScreen> {
                       await data.api.post('/api/admin/comments', {'action': 'delete', 'path': c['path']});
                       setState(() => _comments!.remove(c));
                     } catch (e) {
-                      if (mounted) toast(context, '$e');
+                      if (mounted) toast(context, plainError(e));
                     }
                   },
                 ),
@@ -359,7 +360,7 @@ class _InboxItemSheetState extends State<InboxItemSheet> {
       if (mounted) setState(() => d['status'] = s);
       if (!quiet && mounted) toast(context, 'Marked as $s.');
     } catch (e) {
-      if (!quiet && mounted) toast(context, '$e');
+      if (!quiet && mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -377,7 +378,7 @@ class _InboxItemSheetState extends State<InboxItemSheet> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     }
   }
 

@@ -13,6 +13,7 @@ import '../schema.dart';
 import '../video_upload.dart';
 import 'editor_screen.dart';
 import 'kit.dart';
+import '../errors.dart';
 
 const _red = Color(0xFFD93A2B);
 
@@ -195,7 +196,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
         if (r.local.existsSync() && r.local.path != Recordings.active) unawaited(_gallery(r, quiet: true));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -205,7 +206,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
       final where = await Recordings.toGallery(r);
       if (mounted && !quiet) toast(context, 'Saved in $where');
     } catch (e) {
-      if (mounted) toast(context, 'Could not copy it to the Gallery: $e');
+      if (mounted) toast(context, 'Could not copy it to the Gallery: ${plainError(e)}');
     }
     if (mounted) setState(() {});
   }

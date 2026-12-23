@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets/lion.dart';
 import '../auth.dart';
+import '../errors.dart';
 
 /// Dark brand background with the website's admin-login photo faintly behind it.
 class AdminBackdrop extends StatelessWidget {
@@ -67,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await widget.auth.signIn(_email.text, _password.text);
       await widget.onSignedIn();
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
