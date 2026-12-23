@@ -348,16 +348,15 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Stack(
-            children: [
-              AefVideoPlayer(key: ValueKey(c.file.path), url: '', localPath: c.file.path, mediaKey: 'local:${c.file.path}', title: c.name, aspectRatio: ratio, compact: true),
-              Positioned.fill(
-                child: ImprintOverlay(videoWidth: w, videoHeight: h, visible: _imprint),
-              ),
-            ],
-          ),
+        AefVideoPlayer(
+          key: ValueKey(c.file.path),
+          url: '',
+          localPath: c.file.path,
+          mediaKey: 'local:${c.file.path}',
+          title: c.name,
+          aspectRatio: ratio,
+          compact: true,
+          overlay: ImprintOverlay(videoWidth: w, videoHeight: h, visible: _imprint),
         ),
         const SizedBox(height: 8),
         Text(

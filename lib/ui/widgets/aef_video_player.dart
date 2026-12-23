@@ -60,6 +60,7 @@ class AefVideoPlayer extends StatefulWidget {
     this.aspectRatio = 16 / 9,
     this.compact = false,
     this.onBeforePlay,
+    this.overlay,
   });
 
   final String url;
@@ -85,6 +86,9 @@ class AefVideoPlayer extends StatefulWidget {
   /// Called before the video starts. By default the app's audio player is
   /// paused (when there is one), so only one thing plays at a time.
   final Future<void> Function()? onBeforePlay;
+
+  /// Drawn over the picture only (not the controls), e.g. the Admin app's imprint preview.
+  final Widget? overlay;
 
   @override
   State<AefVideoPlayer> createState() => _AefVideoPlayerState();
@@ -515,6 +519,7 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
           const ColoredBox(color: Colors.black),
           if (!ready && widget.poster != null) Opacity(opacity: 0.6, child: Img(widget.poster)),
           if (ready) Center(child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c))),
+          if (widget.overlay != null) IgnorePointer(child: widget.overlay),
           GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: (d) => _onStage(d, box.maxWidth)),
           if ((!ready || waiting) && !_failed) const IgnorePointer(child: Center(child: _Loading())),
           if (_failed) _failedView(),

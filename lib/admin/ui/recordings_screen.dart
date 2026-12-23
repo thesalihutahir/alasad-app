@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -123,51 +124,58 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   }
 
   Widget _player(Recording r) {
-    final ratio = r.portrait ? 3 / 4 : 16 / 9;
-    final playing = _playing == r.file.path;
-    return ClipRRect(
+    // Same shape rule as the player (and the website): portrait gets a narrower, centred frame.
+    final ratio = r.portrait ? 9 / 16 : 16 / 9;
+    if (_playing == r.file.path) {
+      return AefVideoPlayer(key: ValueKey('rec:${r.file.path}'), url: '', localPath: r.file.path, mediaKey: 'recording:${r.name}', title: r.title, aspectRatio: ratio, compact: true);
+    }
+    final thumb = ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: playing
-          ? AefVideoPlayer(key: ValueKey('rec:${r.file.path}'), url: '', localPath: r.file.path, mediaKey: 'recording:${r.name}', title: r.title, aspectRatio: ratio, compact: true)
-          : AspectRatio(
-              aspectRatio: ratio,
-              child: Material(
-                color: Brand.brownDark,
-                child: InkWell(
-                  onTap: () => _play(r),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      FutureBuilder<File?>(
-                        future: _thumb(r),
-                        builder: (c, snap) => snap.data == null ? const SizedBox() : Image.file(snap.data!, fit: BoxFit.contain),
-                      ),
-                      Center(
-                        child: Container(
-                          width: 58,
-                          height: 58,
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                          child: const Icon(Icons.play_arrow_rounded, size: 34, color: Brand.brownDark),
-                        ),
-                      ),
-                      if (r.lengthMs > 0)
-                        Positioned(
-                          right: 10,
-                          bottom: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(8)),
-                            child: Text(
-                              fmtClock(Duration(milliseconds: r.lengthMs)),
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                    ],
+      child: AspectRatio(
+        aspectRatio: ratio,
+        child: Material(
+          color: Brand.brownDark,
+          child: InkWell(
+            onTap: () => _play(r),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                FutureBuilder<File?>(
+                  future: _thumb(r),
+                  builder: (c, snap) => snap.data == null ? const SizedBox() : Image.file(snap.data!, fit: BoxFit.contain),
+                ),
+                Center(
+                  child: Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
+                    child: const Icon(Icons.play_arrow_rounded, size: 34, color: Brand.brownDark),
                   ),
                 ),
-              ),
+                if (r.lengthMs > 0)
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(8)),
+                      child: Text(
+                        fmtClock(Duration(milliseconds: r.lengthMs)),
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
+        ),
+      ),
+    );
+    if (ratio >= 1.2) return thumb;
+    return LayoutBuilder(
+      builder: (context, box) => Center(
+        child: SizedBox(width: math.min(box.maxWidth, math.max(320.0, MediaQuery.sizeOf(context).height * 0.68 * ratio)), child: thumb),
+      ),
     );
   }
 
