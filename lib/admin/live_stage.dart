@@ -213,8 +213,14 @@ class LiveStage {
   }
 
   /// Runs jobs one after another, so quick changes never overlap.
+  /// The last error of a layer change (for the emulator check).
+  String? lastError;
+
   Future<void> _serial(Future<void> Function() job) {
-    final next = _chain.then((_) => job()).catchError((Object _) {});
+    final next = _chain.then((_) => job()).catchError((Object e) {
+      debugPrint('LiveStage: $e');
+      lastError = '$e';
+    });
     _chain = next;
     return next;
   }

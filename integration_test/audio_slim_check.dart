@@ -99,9 +99,12 @@ Future<void> _liveCheck() async {
     try {
       final introDone = stage.intro('CI check');
       await stage.apply(const LiveOverlay(name: 'Sheikh Test', topic: 'CI check', showTag: true, tag: 'Karatun Mako'));
+      // Two frames: an orange square with a see-through middle, then a white square.
       final gifFrames = img.Image(width: 64, height: 64, numChannels: 4);
+      img.fill(gifFrames, color: img.ColorRgba8(209, 118, 0, 255));
+      img.fillRect(gifFrames, x1: 16, y1: 16, x2: 48, y2: 48, color: img.ColorRgba8(0, 0, 0, 0));
       final anim = img.Image(width: 64, height: 64, numChannels: 4);
-      img.fill(anim, color: img.ColorRgba8(209, 118, 0, 255));
+      img.fill(anim, color: img.ColorRgba8(255, 255, 255, 255));
       gifFrames.addFrame(anim);
       final gif = img.encodeGif(gifFrames);
       await engine.layer('media_ci_gif', gif: gif, x: 70, y: 8, w: 15, h: 15 * 16 / 9, alpha: 1, z: 21);
@@ -134,7 +137,7 @@ Future<void> _liveCheck() async {
       gallery = 'failed:$e';
     }
     // ignore: avoid_print
-    print('LIVE_RESULT ok=$ok layers=$layers connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} $gallery events=${events.toSet().join(',')}');
+    print('LIVE_RESULT ok=$ok layers=$layers stageError=${stage.lastError} connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} $gallery events=${events.toSet().join(',')}');
     await _restartCheck(path);
   } catch (e) {
     // ignore: avoid_print

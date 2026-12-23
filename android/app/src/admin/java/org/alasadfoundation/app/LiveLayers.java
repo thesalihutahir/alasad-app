@@ -154,9 +154,10 @@ final class LiveLayers {
         int at = 0;
         while (at < order.size() && layers.get(order.get(at)).z <= l.z) at++;
         order.add(at, id);
-        // Filter 0 is the old whole-frame overlay; the layers come after it.
-        final int index = Math.min(1 + at, g.filtersCount());
-        g.addFilter(index, l.filter);
+        // Filter 0 is the whole-frame overlay added when the camera opens; the layers come after it.
+        // Filter changes are queued and run in order on the drawing thread, so the index is counted
+        // here (filtersCount() lags behind the queue and would put a new layer under older ones).
+        g.addFilter(1 + at, l.filter);
     }
 
     private static void apply(Layer l) {
