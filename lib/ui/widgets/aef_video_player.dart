@@ -473,8 +473,11 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    final ratio = (_c?.value.isInitialized ?? false) ? _c!.value.aspectRatio : widget.aspectRatio;
-    return Container(
+    // The player takes the video's own shape (same rule as the website): the file's size first,
+    // then the player's once it knows. Portrait and square videos get a narrower, centred card.
+    final raw = (_c?.value.isInitialized ?? false) ? _c!.value.aspectRatio : widget.aspectRatio;
+    final r = raw.isFinite && raw > 0 ? raw.clamp(9 / 16, 16 / 9).toDouble() : 16 / 9;
+    final card = Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _deck,
@@ -484,7 +487,7 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AspectRatio(aspectRatio: ratio < 1 ? 1 : (ratio > 2.4 ? 2.4 : ratio), child: _fullscreen ? const ColoredBox(color: Colors.black) : _picture(context, full: false)),
+          AspectRatio(aspectRatio: r, child: _fullscreen ? const ColoredBox(color: Colors.black) : _picture(context, full: false)),
           Container(
             decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_deckTop, _deck])),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -493,6 +496,11 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
         ],
       ),
     );
+    if (r >= 1.2) return card;
+    return LayoutBuilder(builder: (context, box) {
+      final want = math.max(320.0, MediaQuery.sizeOf(context).height * 0.68 * r);
+      return Center(child: SizedBox(width: math.min(box.maxWidth, want), child: card));
+    });
   }
 
   Widget _picture(BuildContext context, {required bool full}) {
