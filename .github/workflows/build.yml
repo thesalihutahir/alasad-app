@@ -143,5 +143,11 @@ jobs:
             cp alasad-app.apk alasad-app-candidate.apk && cp alasad-app-arm32.apk alasad-app-candidate-arm32.apk
             gh release upload test-build alasad-app-candidate.apk alasad-app-candidate-arm32.apk --clobber
           else
+            # Keep the app being replaced as alasad-app-previous.apk, so the last tested copy is never lost.
+            mkdir -p prev && if gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D prev; then
+              mv prev/alasad-app.apk prev/alasad-app-previous.apk
+              mv prev/alasad-app-arm32.apk prev/alasad-app-previous-arm32.apk
+              gh release upload test-build prev/alasad-app-previous.apk prev/alasad-app-previous-arm32.apk --clobber
+            fi
             gh release upload test-build alasad-app.apk alasad-app-arm32.apk --clobber
           fi
