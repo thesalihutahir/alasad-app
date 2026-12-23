@@ -131,5 +131,17 @@ jobs:
           gh release view test-build >/dev/null 2>&1 || \
             gh release create test-build --prerelease --target "$SHA" --title "Test build" \
               --notes "Latest test APK built from the newest commit. For testing only."
-          gh release upload test-build alasad-app.apk alasad-app-arm32.apk --clobber
-          gh release edit test-build --notes "Latest test APK, built from commit ${SHA:0:7} on $(date -u '+%d %b %Y %H:%M') UTC. For testing only."
+          # Keep the copy the owner presents with, once, before anything replaces it.
+          if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-app-presentation.apk; then
+            mkdir -p keep && gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D keep
+            mv keep/alasad-app.apk keep/alasad-app-presentation.apk
+            mv keep/alasad-app-arm32.apk keep/alasad-app-presentation-arm32.apk
+            gh release upload test-build keep/alasad-app-presentation.apk keep/alasad-app-presentation-arm32.apk
+          fi
+          # "candidate" uploads under other names until the emulator check has passed.
+          if [ "$(cat .github/publish-mode 2>/dev/null)" = "candidate" ]; then
+            cp alasad-app.apk alasad-app-candidate.apk && cp alasad-app-arm32.apk alasad-app-candidate-arm32.apk
+            gh release upload test-build alasad-app-candidate.apk alasad-app-candidate-arm32.apk --clobber
+          else
+            gh release upload test-build alasad-app.apk alasad-app-arm32.apk --clobber
+          fi
