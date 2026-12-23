@@ -319,10 +319,10 @@ final class VideoSlimmer {
     }
 
     /**
-     * The foundation's imprint drawn into every frame (a full-frame design: logo top right, artwork
-     * bottom left). The same fit as the website: scale = min(W / artW, H / artH); the art's top half
-     * sits in the top-right corner and its bottom half in the bottom-left corner, so on 16:9 and 9:16
-     * it is exactly the full frame and on other shapes the corners stay in the corners.
+     * The foundation's imprint drawn into every frame (a full-frame design: logo top right, name in
+     * the middle, artwork bottom left). The same fit as the website: scale = min(W / artW, H / artH),
+     * in three bands, so on 16:9 and 9:16 it is exactly the full frame and on other shapes the
+     * corners stay in the corners.
      */
     static final class ImprintOverlay extends CanvasOverlay {
         private final Bitmap art;
@@ -348,11 +348,16 @@ final class VideoSlimmer {
         final int aw = art.getWidth(), ah = art.getHeight();
         final float scale = Math.min(W / (float) aw, H / (float) ah);
         final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        final int half = ah / 2;
-        // Top half, anchored to the top-right corner.
-        c.drawBitmap(art, new Rect(0, 0, aw, half), new RectF(W - aw * scale, 0, W, half * scale), p);
-        // Bottom half, anchored to the bottom-left corner.
-        c.drawBitmap(art, new Rect(0, half, aw, ah), new RectF(0, H - (ah - half) * scale, aw * scale, H), p);
+        final float w = aw * scale, h = ah * scale;
+        final int c1 = Math.round(ah * 0.4f), c2 = Math.round(ah * 0.8f);
+        // Three bands (the art is empty at 40% and 80%), as on the website:
+        // rows 0-40% in the top-right corner,
+        c.drawBitmap(art, new Rect(0, 0, aw, c1), new RectF(W - w, 0, W, 0.4f * h), p);
+        // rows 40-80% (the faint name) centred across, its middle at 60% of the height,
+        final float my = 0.6f * H - 0.2f * h;
+        c.drawBitmap(art, new Rect(0, c1, aw, c2), new RectF((W - w) / 2, my, (W + w) / 2, my + 0.4f * h), p);
+        // rows 80-100% in the bottom-left corner.
+        c.drawBitmap(art, new Rect(0, c2, aw, ah), new RectF(0, H - 0.2f * h, w, H), p);
     }
 
     private static void slim(Context app, String path, String out, int side, int bitrate, int audioBitrate, byte[] imprint,

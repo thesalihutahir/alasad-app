@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../video_upload.dart';
 
 /// The foundation's imprint drawn over a video preview, exactly as it will be drawn into the
-/// file: scale = min(W / artW, H / artH); the art's top half in the top-right corner, its bottom
-/// half in the bottom-left corner (the same rule as the website).
+/// file: scale = min(W / artW, H / artH) in three bands (top right, middle, bottom left), the same
+/// rule as the website.
 class ImprintOverlay extends StatefulWidget {
   const ImprintOverlay({super.key, required this.videoWidth, required this.videoHeight, this.visible = true});
 
@@ -71,10 +71,14 @@ class ImprintPainter extends CustomPainter {
     final w = size.width, h = size.height;
     final aw = art.width.toDouble(), ah = art.height.toDouble();
     final scale = (w / aw) < (h / ah) ? w / aw : h / ah;
-    final half = (ah / 2).floorToDouble();
+    final sw = aw * scale, sh = ah * scale;
+    final c1 = (ah * 0.4).roundToDouble(), c2 = (ah * 0.8).roundToDouble();
     final p = Paint()..filterQuality = FilterQuality.medium;
-    c.drawImageRect(art, Rect.fromLTWH(0, 0, aw, half), Rect.fromLTRB(w - aw * scale, 0, w, half * scale), p);
-    c.drawImageRect(art, Rect.fromLTWH(0, half, aw, ah - half), Rect.fromLTRB(0, h - (ah - half) * scale, aw * scale, h), p);
+    // Three bands, as drawn into the file and on the website (the art is empty at 40% and 80%).
+    c.drawImageRect(art, Rect.fromLTRB(0, 0, aw, c1), Rect.fromLTRB(w - sw, 0, w, 0.4 * sh), p);
+    final my = 0.6 * h - 0.2 * sh;
+    c.drawImageRect(art, Rect.fromLTRB(0, c1, aw, c2), Rect.fromLTRB((w - sw) / 2, my, (w + sw) / 2, my + 0.4 * sh), p);
+    c.drawImageRect(art, Rect.fromLTRB(0, c2, aw, ah), Rect.fromLTRB(0, h - 0.2 * sh, sw, h), p);
   }
 
   @override

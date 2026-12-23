@@ -76,6 +76,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
   ChosenVideo? _chosen;
   int _cw = 0, _chh = 0, _cms = 0;
   bool _imprint = false;
+  bool _addingImprint = false;
 
   bool get _busy => _stage.isNotEmpty || _coverBusy;
 
@@ -138,6 +139,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
     final quality = forced ?? videoQualities.firstWhere((q) => q.id == _quality);
     final uploader = VideoUploader(data.api);
     final cancel = _cancel = VideoCancel();
+    _addingImprint = imprint && !chosen.imprinted;
     setState(() {
       _name = chosen.name;
       _stage = 'prepare';
@@ -152,7 +154,11 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       final pct = (_progress * 100).floor();
       if (pct == lastShown) return;
       lastShown = pct;
-      VideoUploader.keepAlive(_stage == 'prepare' ? 'Making the video smaller' : 'Uploading video', _waiting ? 'Waiting for your connection' : '$_name · $pct%', pct);
+      VideoUploader.keepAlive(
+        _stage == 'prepare' ? (_addingImprint ? 'Adding the imprint' : 'Making the video smaller') : 'Uploading video',
+        _waiting ? 'Waiting for your connection' : '$_name · $pct%',
+        pct,
+      );
     }
 
     notify();
@@ -402,7 +408,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
                   ),
                   subtitle: Text(
-                    '${w >= h ? 'Landscape' : 'Portrait'} version, from the video\'s shape. Leave it off if the video already has it.',
+                    _imprint ? 'It becomes part of the video, also when people download it.' : 'Leave this off if the video already has it, such as a recording from the app.',
                     style: const TextStyle(fontSize: 11.5, color: Brand.muted),
                   ),
                 ),
@@ -415,7 +421,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
             TextButton(
               onPressed: widget.enabled ? _choose : null,
               child: const Text(
-                'Choose another',
+                'Change',
                 style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
               ),
             ),
@@ -476,7 +482,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
 
   Widget _working() {
     final pct = (_progress * 100).clamp(0, 100).round();
-    final label = _stage == 'prepare' ? 'Making the video smaller' : (_waiting ? 'Waiting for your connection' : 'Uploading $pct%');
+    final label = _stage == 'prepare' ? (_addingImprint ? 'Adding the imprint' : 'Making the video smaller') : (_waiting ? 'Waiting for your connection' : 'Uploading $pct%');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
