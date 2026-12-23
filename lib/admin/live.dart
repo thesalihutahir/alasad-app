@@ -423,37 +423,62 @@ class OverlayPainter {
   static const _orange = Color(0xFFD17600);
   static const _brown = Color(0xFF432E16);
 
-  /// Text in the house style: Tajawal Bold (Latin and Arabic), with Lato for Hausa letters Tajawal lacks (ɓ ɗ ƙ ƴ).
-  static TextPainter _text(String s, double size, Color color, {required bool rtl, required double maxWidth, FontWeight weight = FontWeight.w700}) => TextPainter(
+  /// Latin text in Agency (the foundation's display face), Arabic in Tajawal Bold. Lato fills in the Hausa
+  /// letters Agency lacks (ɓ ɗ ƙ ƴ).
+  static TextPainter _text(String s, double size, Color color, {required bool rtl, required double maxWidth}) => TextPainter(
     text: TextSpan(
       text: s,
-      style: TextStyle(fontFamily: 'Tajawal', fontFamilyFallback: const ['Lato'], fontWeight: weight, fontSize: size, color: color, height: 1.15),
+      style: rtl
+          ? TextStyle(fontFamily: 'Tajawal', fontFamilyFallback: const ['Lato'], fontWeight: FontWeight.w700, fontSize: size * 0.86, color: color, height: 1.15)
+          : TextStyle(fontFamily: 'Agency', fontFamilyFallback: const ['Lato'], fontSize: size, color: color, height: 1.1),
     ),
     textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
     maxLines: 1,
     ellipsis: '…',
   )..layout(maxWidth: maxWidth);
 
-  /// A bar shaped like the foundation's design: both ends lean outwards, so the bottom edge is wider than the top.
-  static Path _bar(double left, double top, double w, double h, double lean, double r) {
-    final l0 = left + lean, r0 = left + w - lean; // top corners
-    final l1 = left, r1 = left + w; // bottom corners
-    final dx = lean * r / h; // how far the slanted side moves over one corner radius
-    return Path()
-      ..moveTo(l0 + r, top)
-      ..lineTo(r0 - r, top)
-      ..quadraticBezierTo(r0, top, r0 + dx, top + r)
-      ..lineTo(r1 - dx, top + h - r)
-      ..quadraticBezierTo(r1, top + h, r1 - r, top + h)
-      ..lineTo(l1 + r, top + h)
-      ..quadraticBezierTo(l1, top + h, l1 + dx, top + h - r)
-      ..lineTo(l0 - dx, top + r)
-      ..quadraticBezierTo(l0, top, l0 + r, top)
-      ..close();
+  /// A polygon with each corner rounded by its own radius: the corner is replaced by a curve that
+  /// starts and ends [r] along the two sides, which is how the design's corners are drawn.
+  static Path _rounded(List<Offset> pts, List<double> radii) {
+    final p = Path();
+    final n = pts.length;
+    for (var i = 0; i < n; i++) {
+      final prev = pts[(i - 1 + n) % n], cur = pts[i], next = pts[(i + 1) % n];
+      Offset toward(Offset from, Offset to, double d) {
+        final v = to - from;
+        final len = v.distance;
+        return from + v * ((d / len).clamp(0.0, 0.5));
+      }
+
+      final a = toward(cur, prev, radii[i]), b = toward(cur, next, radii[i]);
+      if (i == 0) {
+        p.moveTo(a.dx, a.dy);
+      } else {
+        p.lineTo(a.dx, a.dy);
+      }
+      p.quadraticBezierTo(cur.dx, cur.dy, b.dx, b.dy);
+    }
+    return p..close();
   }
 
-  /// The foundation's lower third: lion medallion, orange name bar, white topic bar (an empty strip
-  /// when there is no topic). Measured from the owner's design (3200 x 1800); mirrored for Arabic.
+  /// The design's bar: both ends lean outwards (the bottom edge is wider than the top), traced from
+  /// the owner's artwork at 3200 x 1800: a side moves out about 0.31 of the bar's height.
+  static Path _bar(double left, double top, double w, double h, {required double rTop, required double rBottom, double slope = 0.31}) {
+    // A negative slope leans the ends inwards (the bottom edge narrower), as the tag's white strip does.
+    if (slope < 0) {
+      final lean = -h * slope;
+      return _rounded([Offset(left, top), Offset(left + w, top), Offset(left + w - lean, top + h), Offset(left + lean, top + h)], [rTop, rTop, rBottom, rBottom]);
+    }
+    final lean = h * slope;
+    return _rounded([Offset(left + lean, top), Offset(left + w - lean, top), Offset(left + w, top + h), Offset(left, top + h)], [rTop, rTop, rBottom, rBottom]);
+  }
+
+  static const _shadow = Color(0x66000000);
+
+  /// The foundation's lower third, traced from the owner's design (3200 x 1800 frame):
+  /// orange name bar 106 high, white topic bar 84 high below it (a thin empty strip with a name
+  /// only), lion medallion 263 wide over the left end. For Arabic the bars are mirrored and the
+  /// text runs from the right; the medallion moves to the right but the lion is never flipped.
   static Future<void> _lowerThird(Canvas c, LiveOverlay o, int width, int height) async {
     final portrait = height > width;
     // Landscape follows the design's own scale; portrait uses the width so long names still fit.
@@ -463,57 +488,79 @@ class OverlayPainter {
       final bytes = (await rootBundle.load('assets/images/live_lower_medallion.png')).buffer.asUint8List();
       return (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
     })();
-    final maxText = width * (portrait ? 0.9 : 0.86) - 430 * u;
-    final name = _text(o.name.trim(), 64 * u, Colors.white, rtl: rtl, maxWidth: maxText);
+    const textStart = 364.0, textEnd = 290.0;
+    final maxBar = width * (portrait ? 0.94 : 0.9);
+    final maxText = maxBar - (textStart + textEnd) * u;
+    final name = _text(o.name.trim(), 56 * u, Colors.white, rtl: rtl, maxWidth: maxText);
     final hasTopic = o.topic.trim().isNotEmpty;
-    final topic = hasTopic ? _text(o.topic.trim(), 50 * u, _brown, rtl: rtl, maxWidth: maxText, weight: FontWeight.w400) : null;
+    final topic = hasTopic ? _text(o.topic.trim(), 56 * u, _brown, rtl: rtl, maxWidth: maxText) : null;
     final textW = [name.width, topic?.width ?? 0.0].reduce((a, b) => a > b ? a : b);
-    final barW = (textW + 430 * u).clamp(900 * u, width * (portrait ? 0.94 : 0.9));
-    final nameH = 106 * u, topicH = hasTopic ? 82 * u : 34 * u, lean = 36 * u, r = 16 * u;
-    final bottom = portrait ? height * 0.74 : height - 138 * u;
-    final top = bottom - nameH - topicH;
+    final barW = (textW + (textStart + textEnd) * u).clamp(1500 * u, maxBar);
+    final nameH = 106 * u, topicH = hasTopic ? 84 * u : 44 * u;
+    // Landscape: the design's own place (orange bar from 1472 of 1800). The name bar stays put when a
+    // topic is added or removed. Portrait: low in the frame, clear of the bottom corner artwork.
+    final top = portrait ? height * 0.8 : 1472 * u;
     final left = (width - barW) / 2;
-    // Arabic: the whole design is mirrored (medallion on the right, text from the right).
+    double mx(double x) => rtl ? width - x : x; // mirror a position for Arabic
+    final blur = Paint()
+      ..color = _shadow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 14 * u);
+
     c.save();
     if (rtl) {
       c.translate(width.toDouble(), 0);
       c.scale(-1, 1);
     }
-    final shadow = Paint()
-      ..color = const Color(0x55000000)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * u);
-    c.drawPath(_bar(left, top + 6 * u, barW, nameH + topicH, lean, r), shadow);
-    c.drawPath(_bar(left + 30 * u, top + nameH - 2 * u, barW - 40 * u, topicH + 2 * u, lean * topicH / nameH, r * 0.8), Paint()..color = Colors.white);
-    c.drawPath(_bar(left, top, barW, nameH, lean, r), Paint()..color = _orange);
-    final md = 262 * u;
-    final mx = left + 190 * u - md / 2, my = top + (nameH + topicH) / 2 - md / 2 + (hasTopic ? 0 : 6 * u);
-    c.drawCircle(Offset(mx + md / 2, my + md / 2 + 6 * u), md / 2, shadow);
-    paintImage(canvas: c, rect: Rect.fromLTWH(mx, my, md, md), image: medal, filterQuality: FilterQuality.high);
+    // Shadows first (down and to the outer end), then the white bar under the orange one.
+    final white = _bar(left + 30 * u, top + nameH - 30 * u, barW - 60 * u + 30 * u * 0.62, topicH + 30 * u, rTop: 0, rBottom: 30 * u);
+    final orange = _bar(left, top, barW, nameH, rTop: 42 * u, rBottom: 24 * u);
+    c.drawPath(white.shift(Offset(6 * u, 12 * u)), blur);
+    c.drawPath(orange.shift(Offset(6 * u, 12 * u)), blur);
+    c.drawPath(white, Paint()..color = Colors.white);
+    c.drawPath(orange, Paint()..color = _orange);
     c.restore();
-    // Text is drawn unmirrored so it reads the right way.
-    final tx = rtl ? width - left - 355 * u : left + 355 * u;
-    name.paint(c, Offset(rtl ? tx - name.width : tx, top + (nameH - name.height) / 2 + 2 * u));
-    if (topic != null) topic.paint(c, Offset(rtl ? tx - topic.width + 6 * u : tx - 6 * u, top + nameH + (topicH - topic.height) / 2));
+
+    // The medallion: placed by the mirrored position, drawn the right way round.
+    final md = 263 * u;
+    final cx = mx(left + 195 * u), cy = top + (hasTopic ? 90 * u : 70 * u);
+    c.drawCircle(Offset(cx + 6 * u, cy + 12 * u), md / 2, blur);
+    paintImage(
+      canvas: c,
+      rect: Rect.fromCenter(center: Offset(cx, cy), width: md, height: md),
+      image: medal,
+      filterQuality: FilterQuality.high,
+    );
+
+    final tx = mx(left + textStart * u);
+    name.paint(c, Offset(rtl ? tx - name.width : tx, top + (nameH - name.height) / 2 + 3 * u));
+    if (topic != null) topic.paint(c, Offset(rtl ? tx - topic.width : tx, top + nameH + (topicH - topic.height) / 2 + 2 * u));
   }
 
-  /// The programme tag at the top left, like the design's "Karatun Mako": an orange label on a white strip.
+  /// The programme tag at the top left, like the design's "Karatun Mako": an orange label on a white strip
+  /// (top right, mirrored, for Arabic).
   static void _tag(Canvas c, LiveOverlay o, int width, int height) {
     final portrait = height > width;
     final u = portrait ? width / 1950 : height / 1800;
     final rtl = o.lang == 'ar';
-    final t = _text(o.tag.trim(), 42 * u, Colors.white, rtl: rtl, maxWidth: width * 0.5);
-    final w = t.width + 110 * u, h = 82 * u;
-    final left = 121 * u, top = (portrait ? 150 : 60) * u;
+    final t = _text(o.tag.trim(), 52 * u, Colors.white, rtl: rtl, maxWidth: width * 0.5);
+    final w = (t.width + 155 * u).clamp(420 * u, width * 0.6), h = 90 * u;
+    final left = 175 * u, top = (portrait ? 160 : 95) * u;
     c.save();
     if (rtl) {
       c.translate(width.toDouble(), 0);
       c.scale(-1, 1);
     }
-    c.drawPath(_bar(left + 40 * u, top + h - 4 * u, w - 80 * u, 30 * u, 10 * u, 10 * u), Paint()..color = Colors.white);
-    c.drawPath(_bar(left, top, w, h, 22 * u, 14 * u), Paint()..color = _orange);
+    final strip = _bar(left + 53 * u, top + h - 6 * u, w - 106 * u, 43 * u, rTop: 0, rBottom: 26 * u, slope: -0.3);
+    final label = _bar(left, top, w, h, rTop: 34 * u, rBottom: 16 * u, slope: 0.17);
+    final blur = Paint()
+      ..color = _shadow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * u);
+    c.drawPath(label.shift(Offset(4 * u, 8 * u)), blur);
+    c.drawPath(strip, Paint()..color = Colors.white);
+    c.drawPath(label, Paint()..color = _orange);
     c.restore();
-    final x = rtl ? width - left - (w + t.width) / 2 : left + (w - t.width) / 2 + 8 * u;
-    t.paint(c, Offset(x, top + (h - t.height) / 2 + 2 * u));
+    final cx = rtl ? width - left - w / 2 : left + w / 2;
+    t.paint(c, Offset(cx - t.width / 2, top + (h - t.height) / 2 + 2 * u));
   }
 
   static Future<ui.Image> _loadImprint(bool portrait) async {
