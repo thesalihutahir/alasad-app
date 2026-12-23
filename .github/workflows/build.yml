@@ -167,5 +167,11 @@ jobs:
           gh release view test-build >/dev/null 2>&1 || \
             gh release create test-build --prerelease --target "$SHA" --title "Test build" \
               --notes "Latest test APK built from the newest commit. For testing only."
+          # Keep the presentation build (22 Dec) under its own name before the links are replaced.
+          if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-presentation.apk; then
+            mkdir -p keep && gh release download test-build -p alasad-admin.apk -p alasad-admin-arm32.apk -D keep && \
+              mv keep/alasad-admin.apk keep/alasad-admin-presentation.apk && mv keep/alasad-admin-arm32.apk keep/alasad-admin-presentation-arm32.apk && \
+              gh release upload test-build keep/alasad-admin-presentation.apk keep/alasad-admin-presentation-arm32.apk
+          fi
           gh release upload test-build alasad-app.apk alasad-app-arm32.apk alasad-admin.apk alasad-admin-arm32.apk --clobber
           gh release edit test-build --notes "Latest test APKs (public app: alasad-app.apk, Admin app: alasad-admin.apk), built from commit ${SHA:0:7} on $(date -u '+%d %b %Y %H:%M') UTC. For testing only."
