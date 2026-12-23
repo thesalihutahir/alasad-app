@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -62,10 +63,14 @@ Future<VideoQuality?> pickRecordingQuality(BuildContext context, Recording r) {
 
 /// Opens the new-video form with the recording attached; marks it "on the website" once saved.
 Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q) async {
-  if (!r.file.existsSync()) {
-    toast(context, 'The recording is no longer on this phone.');
+  File file;
+  try {
+    file = await Recordings.readable(r);
+  } catch (e) {
+    if (context.mounted) toast(context, 'The recording is no longer on this phone.');
     return;
   }
+  if (!context.mounted) return;
   final t = r.at;
   String two(int n) => n.toString().padLeft(2, '0');
   final saved = await pushFull<bool>(
@@ -74,7 +79,7 @@ Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q) 
       def: collections['videos']!,
       preset: EditorPreset(
         values: {'title': r.title, 'date': '${t.year}-${two(t.month)}-${two(t.day)}', 'category': r.lang == 'ar' ? 'Arabic' : (r.lang == 'ha' ? 'Hausa' : 'English')},
-        video: ChosenVideo(r.file, r.name, r.bytes),
+        video: ChosenVideo(file, r.name, r.bytes),
         quality: q,
       ),
     ),
@@ -107,7 +112,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
       setState(() => _items = items);
       // Anything not in the Gallery yet goes there now (a recording is never kept in one place only).
       for (final r in items) {
-        if (!r.inGallery && r.file.path != Recordings.active) unawaited(_gallery(r, quiet: true));
+        if (r.local.existsSync() && r.local.path != Recordings.active) unawaited(_gallery(r, quiet: true));
       }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -135,13 +140,13 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   Future<void> _delete(Recording r) async {
     final ok = await confirm(
       context,
-      title: 'Remove it from the app?',
-      message: 'The copy in ${r.gallery} stays on this phone. Delete that one from the Gallery yourself when you no longer need it.',
+      title: 'Remove it from this list?',
+      message: 'The video stays in ${r.gallery}. Delete it from the Gallery yourself when you no longer need it.',
       action: 'Remove',
       danger: true,
     );
     if (!ok) return;
-    await Recordings.delete(r);
+    await Recordings.forget(r);
     if (mounted) setState(() => _items?.remove(r));
   }
 
@@ -154,7 +159,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
       onRefresh: _load,
       children: [
         const Text(
-          'Every live is recorded on this phone, and so is every offline recording. Each one is also copied to Gallery › Al-Asad Live. Nothing is deleted unless you delete it.',
+          'Every live and every offline recording is kept on this phone, in Gallery › Al-Asad Live, and listed here so you can save it to the website later. The app never deletes a video from the Gallery.',
           style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
         ),
         const SizedBox(height: 14),
@@ -184,8 +189,8 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     final t = r.at;
     String two(int n) => n.toString().padLeft(2, '0');
     final when = '${t.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.month - 1]} ${t.year}, ${two(t.hour)}:${two(t.minute)}';
-    final busy = Recordings.copying(r.file.path);
-    final recording = r.file.path == Recordings.active;
+    final busy = Recordings.moving(r.local.path);
+    final recording = r.local.path == Recordings.active;
     Widget chip(IconData icon, String text, {bool on = true}) => Container(
       margin: const EdgeInsets.only(right: 6, top: 6),
       padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
@@ -234,7 +239,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
               ),
               if (r.inGallery && !recording)
                 IconButton(
-                  tooltip: 'Remove from the app',
+                  tooltip: 'Remove from this list',
                   onPressed: () => _delete(r),
                   icon: const Icon(Icons.delete_outline_rounded, color: Brand.muted),
                 ),
@@ -247,7 +252,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
               else if (r.inGallery)
                 chip(Icons.check_rounded, 'In ${r.gallery}')
               else
-                chip(Icons.photo_library_outlined, busy ? 'Copying to the Gallery…' : 'Not in the Gallery yet', on: false),
+                chip(Icons.photo_library_outlined, busy ? 'Moving to the Gallery…' : 'Not in the Gallery yet', on: false),
               if (r.onWebsite) chip(Icons.check_rounded, 'Saved to the website'),
             ],
           ),
@@ -258,7 +263,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                 Expanded(
                   child: GoldButton(r.onWebsite ? 'Upload again' : 'Save to website', dark: true, icon: Icons.cloud_upload_outlined, onTap: () => _website(r)),
                 ),
-                if (!r.inGallery) ...[
+                if (r.local.existsSync() && !busy) ...[
                   const SizedBox(width: 8),
                   Expanded(
                     child: GoldButton('Save to Gallery', outline: true, busy: busy, onTap: busy ? null : () => _gallery(r)),

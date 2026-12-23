@@ -345,18 +345,20 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (_record) {
         final dir = await LiveEngine.recordDir();
         _free = await LiveEngine.freeSpace(dir.path);
-        if (_free >= 0 && _free < 1024 * 1024 * 1024) {
+        // About 2.9 GB an hour is recorded; moving it into the Gallery at the end needs the same again for a moment.
+        if (_free >= 0 && _free < 4 * 1073741824) {
           if (!mounted) return;
           final go = await confirm(
             context,
             title: 'Little space left',
-            message: 'This phone has ${fmtSize(_free)} free, enough for about ${(_free / (2.2 * 1073741824) * 60).floor()} minutes of recording. Go live anyway?',
+            message:
+                'This phone has ${fmtSize(_free)} free: enough to record and keep about ${(_free / (2 * 2.9 * 1073741824) * 60).floor()} minutes. A longer recording stays safe in the app, but may not fit in the Gallery until you free some space. Go live anyway?',
             action: 'Go live',
           );
           if (!go) return;
         }
         _rec = await Recordings.create(title: _title.text.trim(), lang: _lang, kind: 'live', test: _test);
-        recordPath = _rec!.file.path;
+        recordPath = _rec!.local.path;
       }
       final url = await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
       // From here the shape of the live is fixed: lock the screen as it is.
@@ -534,15 +536,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   /// app keeps its own copy too (Recordings). Nothing is ever deleted by the app.
   Future<void> _backup() async {
     final rec = _rec ?? (_path == null ? null : await Recordings.of(_path!));
-    if (rec == null || !rec.file.existsSync()) return;
+    if (rec == null || !rec.local.existsSync()) return;
     _rec = rec;
     await rec.update({'title': _title.text.trim(), 'lang': _lang, 'lengthMs': _length.inMilliseconds, 'height': _recordHeight, 'portrait': _portrait});
-    if (mounted) setState(() => _galleryNote = 'Copying it to the Gallery…');
+    if (mounted) setState(() => _galleryNote = 'Putting it in the Gallery…');
     try {
       final where = await Recordings.toGallery(rec);
       if (mounted) setState(() => _galleryNote = 'Saved in $where');
     } catch (e) {
-      if (mounted) setState(() => _galleryNote = 'Kept in Recordings on this phone (the Gallery copy failed: $e)');
+      if (mounted) setState(() => _galleryNote = 'Kept in the app\'s folder, listed in Recordings (the Gallery did not take it: $e)');
     }
   }
 
@@ -550,7 +552,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   Future<void> _saveToWebsite() async {
     final rec = _rec ?? (_path == null ? null : await Recordings.of(_path!));
-    if (rec == null || !rec.file.existsSync()) {
+    if (rec == null) {
       if (mounted) toast(context, 'The recording is no longer on this phone.');
       return;
     }
@@ -714,7 +716,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             ),
                           const Padding(
                             padding: EdgeInsets.only(top: 4),
-                            child: Text('A copy is always recorded on this phone and put in the Gallery when the live ends.', style: TextStyle(color: Brand.muted, fontSize: 12.5)),
+                            child: Text('Every live is recorded on this phone and put in the Gallery when it ends.', style: TextStyle(color: Brand.muted, fontSize: 12.5)),
                           ),
                         ],
                       ),
@@ -1483,7 +1485,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(_galleryNote.isEmpty ? 'Copying it to the Gallery…' : _galleryNote, style: const TextStyle(fontSize: 13, color: Brand.brown)),
+                        child: Text(_galleryNote.isEmpty ? 'Putting it in the Gallery…' : _galleryNote, style: const TextStyle(fontSize: 13, color: Brand.brown)),
                       ),
                     ],
                   ),

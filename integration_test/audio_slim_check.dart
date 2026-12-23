@@ -94,16 +94,19 @@ Future<void> _liveCheck() async {
     final out = await engine.stop();
     await engine.close();
     final ok = connected && out.bytes > 100000;
-    // The recording goes to the Gallery and the app keeps its own copy.
+    // A copy of the recording is moved to the Gallery: the app's file goes only once the Gallery one is whole.
     var gallery = '';
     try {
-      gallery = await engine.toGallery(path, 'CI live');
+      final moved = '${dir.path}/ci_move.mp4';
+      await File(path).copy(moved);
+      final m = await engine.toGallery(moved, 'CI live');
+      final size = await engine.gallerySize('${m['uri']}');
+      gallery = 'moved=${m['moved']} galleryBytes=$size sameSize=${size == out.bytes} appFileGone=${!File(moved).existsSync()}';
     } catch (e) {
       gallery = 'failed:$e';
     }
-    final kept = File(path).existsSync() && File(path).lengthSync() == out.bytes;
     // ignore: avoid_print
-    print('LIVE_RESULT ok=$ok connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} gallery=$gallery appCopyKept=$kept events=${events.toSet().join(',')}');
+    print('LIVE_RESULT ok=$ok connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} $gallery events=${events.toSet().join(',')}');
     await _restartCheck(path);
   } catch (e) {
     // ignore: avoid_print

@@ -148,9 +148,38 @@ final class LiveStreamer implements ConnectChecker {
                         final Boolean keep = call.argument("keep");
                         new Thread(() -> {
                             try {
-                                final String where = toGallery(activity.getApplicationContext(), path, name, keep == null || keep);
+                                final Map<String, Object> where = toGallery(activity.getApplicationContext(), path, name, keep != null && keep);
                                 live.main.post(() -> result.success(where));
                             } catch (Throwable e) {
+                                live.main.post(() -> result.error("gallery_failed", String.valueOf(e.getMessage()), null));
+                            }
+                        }).start();
+                        break;
+                    }
+                    case "gallerySize": {
+                        // Bytes of a Gallery video the app put there, or -1 when it is gone.
+                        final String uri = call.argument("uri");
+                        long size = -1;
+                        try (android.os.ParcelFileDescriptor fd = activity.getContentResolver().openFileDescriptor(Uri.parse(uri), "r")) {
+                            if (fd != null) size = fd.getStatSize();
+                        } catch (Throwable ignored) {
+                        }
+                        result.success(size);
+                        break;
+                    }
+                    case "galleryCopy": {
+                        // A Gallery video back into a file the uploader can read (when the phone does not let the app read it in place).
+                        final String uri = call.argument("uri");
+                        final String out = call.argument("out");
+                        new Thread(() -> {
+                            try (InputStream in = activity.getContentResolver().openInputStream(Uri.parse(uri)); OutputStream os = new java.io.FileOutputStream(out)) {
+                                if (in == null) throw new IllegalStateException("The video is no longer in the Gallery.");
+                                final byte[] buf = new byte[1 << 20];
+                                int n;
+                                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                                live.main.post(() -> result.success(out));
+                            } catch (Throwable e) {
+                                new File(out).delete();
                                 live.main.post(() -> result.error("gallery_failed", String.valueOf(e.getMessage()), null));
                             }
                         }).start();
@@ -336,10 +365,17 @@ final class LiveStreamer implements ConnectChecker {
     }
 
     /** Moves a finished recording into the Gallery: Movies/Al-Asad Live. Returns where it went. */
-    private static String toGallery(Context context, String path, String name, boolean keep) throws Exception {
+    /**
+     * Puts a finished recording into the Gallery: Movies/Al-Asad Live. Unless [keep], the app's
+     * own copy is removed only after the Gallery copy is checked to be complete, so there is
+     * always exactly one whole copy. Returns {where, uri, path, bytes}.
+     */
+    private static Map<String, Object> toGallery(Context context, String path, String name, boolean keep) throws Exception {
         final File src = new File(path);
         if (!src.exists()) throw new IllegalStateException("The recording is no longer on this phone.");
+        final long size = src.length();
         final String file = (name == null || name.isEmpty() ? src.getName() : name.replaceAll("[\\\\/:*?\"<>|]", " ").trim() + ".mp4");
+        final Map<String, Object> out = new HashMap<>();
         if (Build.VERSION.SDK_INT >= 29) {
             final ContentResolver cr = context.getContentResolver();
             final ContentValues v = new ContentValues();
@@ -349,11 +385,16 @@ final class LiveStreamer implements ConnectChecker {
             v.put(MediaStore.Video.Media.IS_PENDING, 1);
             final Uri uri = cr.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
             if (uri == null) throw new IllegalStateException("The Gallery did not accept the video.");
-            try (InputStream in = new FileInputStream(src); OutputStream out = cr.openOutputStream(uri)) {
-                if (out == null) throw new IllegalStateException("The Gallery did not accept the video.");
+            long copied = 0;
+            try (InputStream in = new FileInputStream(src); OutputStream os = cr.openOutputStream(uri)) {
+                if (os == null) throw new IllegalStateException("The Gallery did not accept the video.");
                 final byte[] buf = new byte[1 << 20];
                 int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                while ((n = in.read(buf)) > 0) {
+                    os.write(buf, 0, n);
+                    copied += n;
+                }
+                os.flush();
             } catch (Exception e) {
                 cr.delete(uri, null, null);
                 throw e;
@@ -361,13 +402,33 @@ final class LiveStreamer implements ConnectChecker {
             final ContentValues done = new ContentValues();
             done.put(MediaStore.Video.Media.IS_PENDING, 0);
             cr.update(uri, done, null, null);
-            // The app keeps its own copy unless asked not to: a recording is never lost on the way.
+            long stored = -1;
+            try (android.os.ParcelFileDescriptor fd = cr.openFileDescriptor(uri, "r")) {
+                if (fd != null) stored = fd.getStatSize();
+            } catch (Throwable ignored) {
+            }
+            String where = "";
+            try (android.database.Cursor c = cr.query(uri, new String[] {MediaStore.Video.Media.DATA}, null, null, null)) {
+                if (c != null && c.moveToFirst()) where = c.getString(0);
+            } catch (Throwable ignored) {
+            }
+            final boolean whole = copied == size && stored == size;
             //noinspection ResultOfMethodCallIgnored
-            if (!keep) src.delete();
-            return "Gallery › Al-Asad Live";
+            if (!keep && whole) src.delete();
+            out.put("where", "Gallery › Al-Asad Live");
+            out.put("uri", uri.toString());
+            out.put("path", where == null ? "" : where);
+            out.put("bytes", stored);
+            out.put("moved", !keep && whole);
+            return out;
         }
         // Older Android: it stays in the app's own folder, which file managers can open.
-        return src.getAbsolutePath();
+        out.put("where", src.getAbsolutePath());
+        out.put("uri", "");
+        out.put("path", src.getAbsolutePath());
+        out.put("bytes", size);
+        out.put("moved", false);
+        return out;
     }
 
     private void emit(String type, Object... kv) {

@@ -372,8 +372,16 @@ class LiveEngine {
   Future<void> keepScreenOn(bool on) => _ch.invokeMethod('keepScreenOn', {'on': on}).catchError((Object _) {});
   Future<void> close() => _ch.invokeMethod('close').catchError((Object _) {});
 
-  /// Copies a recording into the Gallery (Movies/Al-Asad Live). The app keeps its own copy.
-  Future<String> toGallery(String path, String name) async => await _ch.invokeMethod<String>('toGallery', {'path': path, 'name': name, 'keep': true}) ?? '';
+  /// Puts a recording into the Gallery (Movies/Al-Asad Live). Unless [keep], the app's own copy is
+  /// removed once the Gallery copy is checked to be whole: {where, uri, path, bytes, moved}.
+  Future<Map<String, dynamic>> toGallery(String path, String name, {bool keep = false}) async =>
+      (await _ch.invokeMapMethod<String, dynamic>('toGallery', {'path': path, 'name': name, 'keep': keep})) ?? const {};
+
+  /// Size of a Gallery video the app put there, or -1 once it is gone.
+  Future<int> gallerySize(String uri) async => (await _ch.invokeMethod<num>('gallerySize', {'uri': uri}))?.toInt() ?? -1;
+
+  /// Copies a Gallery video into [out] (for phones that do not let the app read it in place).
+  Future<void> galleryCopy(String uri, String out) => _ch.invokeMethod('galleryCopy', {'uri': uri, 'out': out});
 
   static Future<int> freeSpace(String path) async {
     try {
