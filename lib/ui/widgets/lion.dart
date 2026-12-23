@@ -10,19 +10,24 @@ final Rect _bounds = _paths.map((p) => p.getBounds()).reduce((a, b) => a.expandT
 /// The website's lion head, drawn stroke by stroke in gold and then filled.
 /// [draw] and [fill] go from 0 to 1.
 class LionPainter extends CustomPainter {
-  LionPainter({required this.draw, required this.fill, this.fillColor = Brand.sand, this.strokeColor = Brand.gold});
+  LionPainter({required this.draw, required this.fill, this.fillColor = Brand.sand, this.strokeColor = Brand.gold, this.optical = true});
 
   final double draw;
   final double fill;
   final Color fillColor;
   final Color strokeColor;
 
+  /// The mane makes the head look off-centre in its box, so a centred lion is moved
+  /// left by 0.089 of its height (the same amount as the website and Admin app).
+  final bool optical;
+
   @override
   void paint(Canvas canvas, Size size) {
     final b = _bounds.inflate(60);
     final scale = (size.width / b.width) < (size.height / b.height) ? size.width / b.width : size.height / b.height;
     canvas.save();
-    canvas.translate((size.width - b.width * scale) / 2, (size.height - b.height * scale) / 2);
+    final shift = optical ? -0.089 * _bounds.height * scale : 0.0;
+    canvas.translate((size.width - b.width * scale) / 2 + shift, (size.height - b.height * scale) / 2);
     canvas.scale(scale);
     canvas.translate(-b.left, -b.top);
     final stroke = Paint()
