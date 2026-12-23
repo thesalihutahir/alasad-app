@@ -1218,14 +1218,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (onAir) ...[
-                  _liveBadge(small: true),
-                  if (_audOn) ...[const SizedBox(height: 4), ViewerCount(feed: _aud!, pill: false)],
-                  const SizedBox(height: 8),
-                ] else ...[
-                  _modeSwitch(vertical: true),
-                  const SizedBox(height: 10),
-                ],
+                if (onAir) ...[_liveBadge(small: true), const SizedBox(height: 8)] else ...[_modeSwitch(vertical: true), const SizedBox(height: 10)],
                 _bigButton(onAir),
               ],
             ),
@@ -1241,10 +1234,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         child: Column(mainAxisSize: MainAxisSize.min, children: [onAir ? _audienceLine() : _readyChip(), const SizedBox(height: 8), _titlePill(onAir), const SizedBox(height: 8), ..._banners()]),
       ),
       if (onAir && _audOn)
+        // Left of the picture, between the tag at the top and the lower third at the bottom.
         Positioned(
-          right: rightW + 10,
-          bottom: box.maxHeight * 0.2,
-          child: CommentStack(feed: _aud!, width: 250, alignEnd: true, onOpen: () => showCommentsSheet(context, _aud!)),
+          left: leftW + 8,
+          top: box.maxHeight * 0.2,
+          height: box.maxHeight * 0.52,
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: CommentStack(feed: _aud!, width: 205, onOpen: () => showCommentsSheet(context, _aud!)),
+          ),
         ),
     ];
   }
@@ -1313,7 +1311,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         Positioned(
           left: 12,
           bottom: pad.bottom + 120,
-          child: CommentStack(feed: _aud!, width: box.maxWidth * 0.72, hideButton: true, onOpen: () => showCommentsSheet(context, _aud!)),
+          child: CommentStack(feed: _aud!, width: box.maxWidth * 0.66, hideButton: true, onOpen: () => showCommentsSheet(context, _aud!)),
         ),
       Positioned(
         left: 12,
@@ -1634,6 +1632,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             Text('$_mbps\nMbps', textAlign: TextAlign.center, style: t),
           ],
           if (_path != null) ...[const SizedBox(height: 8), const Icon(Icons.fiber_manual_record, size: 12, color: _red), Text(fmtSize(_recordBytes), textAlign: TextAlign.center, style: t)],
+          if (_audOn) ...[const SizedBox(height: 8), ViewerCount(feed: _aud!, pill: false, column: true)],
           if (_statusOpen && !_test) ...[
             const SizedBox(height: 6),
             SizedBox(

@@ -177,7 +177,7 @@ class _CommentStackState extends State<CommentStack> {
     }
     final now = DateTime.now();
     final recent = f.comments.where((c) => now.difference(c.seen) < _keep).toList();
-    final shown = recent.length > 3 ? recent.sublist(recent.length - 3) : recent;
+    final shown = recent.length > 4 ? recent.sublist(recent.length - 4) : recent;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: cross,
@@ -189,7 +189,7 @@ class _CommentStackState extends State<CommentStack> {
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOutCubic,
             builder: (context, v, child) => Opacity(
-              opacity: v * (now.difference(shown[i].seen) > _keep - const Duration(seconds: 2) ? 0.0 : [0.55, 0.8, 1.0][3 - shown.length + i]),
+              opacity: v * (now.difference(shown[i].seen) > _keep - const Duration(seconds: 2) ? 0.0 : [0.45, 0.7, 0.9, 1.0][4 - shown.length + i]),
               child: Transform.translate(offset: Offset(0, (1 - v) * 16), child: child),
             ),
             child: GestureDetector(onTap: widget.onOpen, child: _bubble(shown[i])),
@@ -228,37 +228,41 @@ class _CommentStackState extends State<CommentStack> {
 
   Widget _bubble(LiveComment c) {
     final rtl = _rtl(c.message) || _rtl(c.shownName);
+    const shadow = [Shadow(color: Color(0x80000000), blurRadius: 2, offset: Offset(0, 1))];
     return Container(
       constraints: BoxConstraints(maxWidth: widget.width),
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(6, 6, 10, 7),
-      decoration: BoxDecoration(color: _glass, borderRadius: BorderRadius.circular(14)),
+      margin: const EdgeInsets.only(top: 5),
+      padding: const EdgeInsets.fromLTRB(4, 4, 9, 5),
+      decoration: BoxDecoration(color: const Color(0x6B140F09), borderRadius: BorderRadius.circular(12)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         children: [
-          _avatar(c, 24),
-          const SizedBox(width: 7),
+          Container(
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: Color(0xB3FFFFFF), spreadRadius: 1.5)],
+            ),
+            child: _avatar(c, 20),
+          ),
+          const SizedBox(width: 6),
           Flexible(
-            child: Column(
-              crossAxisAlignment: rtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  c.shownName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _gold, fontSize: 11, fontWeight: FontWeight.w900, height: 1.25),
-                ),
-                Text(
-                  c.message,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: rtl ? TextDirection.rtl : null,
-                  style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.3),
-                ),
-              ],
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: c.shownName,
+                    style: const TextStyle(color: _gold, fontWeight: FontWeight.w900),
+                  ),
+                  const TextSpan(text: '  '),
+                  TextSpan(text: c.message),
+                ],
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              style: const TextStyle(color: Colors.white, fontSize: 11.5, height: 1.32, shadows: shadow),
             ),
           ),
         ],
@@ -269,15 +273,30 @@ class _CommentStackState extends State<CommentStack> {
 
 /// Viewers next to the live time.
 class ViewerCount extends StatelessWidget {
-  const ViewerCount({super.key, required this.feed, this.pill = true});
+  const ViewerCount({super.key, required this.feed, this.pill = true, this.column = false});
   final AudienceFeed feed;
   final bool pill;
+
+  /// Landscape: the eye above the number, like the other figures in the left column.
+  final bool column;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: feed,
     builder: (context, _) {
       final v = feed.viewers;
       if (v == null) return const SizedBox.shrink();
+      if (column) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.visibility_outlined, color: Colors.white, size: 17),
+            Text(
+              '$v',
+              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2),
+            ),
+          ],
+        );
+      }
       final row = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
