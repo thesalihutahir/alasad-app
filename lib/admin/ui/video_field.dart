@@ -10,6 +10,7 @@ import '../../ui/widgets/aef_video_player.dart';
 import '../api.dart';
 import '../uploads.dart';
 import '../video_upload.dart';
+import 'imprint_view.dart';
 import 'kit.dart';
 import 'scope.dart';
 
@@ -71,6 +72,11 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
   String _saved = '';
   VideoCancel? _cancel;
 
+  // A chosen video waiting for "Upload video": seen first from the phone, with the imprint switch.
+  ChosenVideo? _chosen;
+  int _cw = 0, _chh = 0, _cms = 0;
+  bool _imprint = false;
+
   bool get _busy => _stage.isNotEmpty || _coverBusy;
 
   void _setBusy() => widget.onBusy(_busy);
@@ -96,6 +102,8 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
     }
   }
 
+  /// Choosing a video shows it first, here on the phone; the upload starts with "Upload video",
+  /// once the imprint and the size are chosen (as on the website).
   Future<void> _choose() async {
     ChosenVideo? chosen;
     try {
@@ -105,10 +113,23 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       return;
     }
     if (chosen == null || !mounted) return;
-    await _startUpload(chosen, null);
+    final probe = await VideoUploader.probeFile(chosen.file.path);
+    if (!mounted) return;
+    if (probe == null || '${probe['videoMime'] ?? ''}'.isEmpty) {
+      toast(context, 'That file could not be opened as a video. Please choose another file.');
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() {
+      _chosen = chosen;
+      _cw = (probe['width'] as num?)?.toInt() ?? 0;
+      _chh = (probe['height'] as num?)?.toInt() ?? 0;
+      _cms = (probe['durationMs'] as num?)?.toInt() ?? 0;
+      _imprint = false; // off each time (owner: optional)
+    });
   }
 
-  Future<void> _startUpload(ChosenVideo chosen, VideoQuality? forced) async {
+  Future<void> _startUpload(ChosenVideo chosen, VideoQuality? forced, {bool imprint = false}) async {
     final data = AdminScope.read(context);
     if (chosen.size <= 0) {
       toast(context, 'That file is empty.');
@@ -140,6 +161,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
         chosen,
         quality,
         cancel: cancel,
+        imprint: imprint,
         onStage: (s) {
           if (!mounted) return;
           setState(() {
@@ -176,6 +198,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       setState(() {
         _stage = '';
         _saved = saving;
+        _chosen = null;
       });
       _setBusy();
       HapticFeedback.mediumImpact();
@@ -214,6 +237,8 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
   }
 
   Future<void> _start() async {
+    final chosen = _chosen;
+    if (chosen == null) return;
     // On mobile data, say so first: a lecture is hundreds of megabytes.
     try {
       final c = await Connectivity().checkConnectivity();
@@ -223,7 +248,8 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
         if (!ok) return;
       }
     } catch (_) {}
-    await _choose();
+    if (!mounted) return;
+    await _startUpload(chosen, null, imprint: _imprint);
   }
 
   Future<void> _remove() async {
@@ -300,55 +326,152 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
   }
 
   Widget _empty() {
+    if (_chosen != null) return _chosenView(_chosen!);
+    return DropArea(
+      icon: Icons.movie_outlined,
+      title: 'Choose a video',
+      note: 'You see it here first. It is then made smaller on this phone and uploaded, and keeps going if you lock the phone.',
+      onTap: widget.enabled ? _choose : null,
+    );
+  }
+
+  Widget _chosenView(ChosenVideo c) {
+    final w = _cw > 0 ? _cw : 16, h = _chh > 0 ? _chh : 9;
+    final ratio = (w / h).clamp(9 / 16, 16 / 9).toDouble();
+    final facts = [if (_cms > 0) fmtDuration(_cms / 1000), fmtSize(c.size), if (_cw > 0 && _chh > 0) '${_cw < _chh ? _cw : _chh}p'].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final q in videoQualities)
-          GestureDetector(
-            onTap: widget.enabled
-                ? () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _quality = q.id);
-                  }
-                : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-              decoration: BoxDecoration(
-                color: _quality == q.id ? const Color(0xFFFDF3E4) : Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _quality == q.id ? Brand.gold : Brand.line, width: _quality == q.id ? 1.5 : 1),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            children: [
+              AefVideoPlayer(key: ValueKey(c.file.path), url: '', localPath: c.file.path, mediaKey: 'local:${c.file.path}', title: c.name, aspectRatio: ratio, compact: true),
+              Positioned.fill(
+                child: ImprintOverlay(videoWidth: w, videoHeight: h, visible: _imprint),
               ),
-              child: Row(
-                children: [
-                  Icon(_quality == q.id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: _quality == q.id ? Brand.gold : const Color(0xFFC9BBA6)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          q.label,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          c.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+        ),
+        Text(facts, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Brand.line),
+          ),
+          child: c.imprinted
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.verified_outlined, size: 18, color: Brand.gold),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'This recording already has the imprint',
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
                         ),
-                        Text(q.note, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                )
+              : SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _imprint,
+                  activeThumbColor: Colors.white,
+                  activeTrackColor: Brand.gold,
+                  onChanged: widget.enabled
+                      ? (v) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _imprint = v);
+                        }
+                      : null,
+                  title: const Text(
+                    "Add the foundation's imprint",
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                  ),
+                  subtitle: Text(
+                    '${w >= h ? 'Landscape' : 'Portrait'} version, from the video\'s shape. Leave it off if the video already has it.',
+                    style: const TextStyle(fontSize: 11.5, color: Brand.muted),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 12),
+        ..._qualityList(),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            TextButton(
+              onPressed: widget.enabled ? _choose : null,
+              child: const Text(
+                'Choose another',
+                style: TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700),
               ),
             ),
-          ),
-        const SizedBox(height: 4),
-        DropArea(
-          icon: Icons.movie_outlined,
-          title: 'Choose a video',
-          note: 'It is made smaller on this phone, then uploaded. It keeps going if you lock the phone.',
-          onTap: widget.enabled ? _start : null,
+            const Spacer(),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14)),
+              onPressed: widget.enabled ? _start : null,
+              icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+              label: const Text('Upload video', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
         ),
       ],
     );
+  }
+
+  List<Widget> _qualityList() {
+    return [
+      for (final q in videoQualities)
+        GestureDetector(
+          onTap: widget.enabled
+              ? () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _quality = q.id);
+                }
+              : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+            decoration: BoxDecoration(
+              color: _quality == q.id ? const Color(0xFFFDF3E4) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _quality == q.id ? Brand.gold : Brand.line, width: _quality == q.id ? 1.5 : 1),
+            ),
+            child: Row(
+              children: [
+                Icon(_quality == q.id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 18, color: _quality == q.id ? Brand.gold : const Color(0xFFC9BBA6)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        q.label,
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                      ),
+                      Text(q.note, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 
   Widget _working() {
@@ -433,7 +556,12 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
     final h = (v['height'] as num?)?.toInt() ?? 0;
     final w = (v['width'] as num?)?.toInt() ?? 0;
     final p = w > 0 && h > 0 ? (w < h ? w : h) : 0;
-    final facts = [if ((v['duration'] as num? ?? 0) > 0) fmtDuration(v['duration'] as num), if ((v['size'] as num? ?? 0) > 0) fmtSize(v['size'] as num) + _saved, if (p > 0) '${p}p'].join(' · ');
+    final facts = [
+      if ((v['duration'] as num? ?? 0) > 0) fmtDuration(v['duration'] as num),
+      if ((v['size'] as num? ?? 0) > 0) fmtSize(v['size'] as num) + _saved,
+      if (p > 0) '${p}p',
+      if (v['imprint'] == true) 'with the imprint',
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

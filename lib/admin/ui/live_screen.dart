@@ -288,7 +288,16 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     try {
       _shown = o;
       await _stage.apply(o);
+      _markImprint(o);
     } catch (_) {}
+  }
+
+  /// A recording that showed the imprint at any moment carries it: the upload form then knows not
+  /// to add it again, and its Gallery name says so (for the website).
+  void _markImprint(LiveOverlay o) {
+    final rec = _rec;
+    if (rec == null || !o.showLogo || rec.meta['imprint'] == true || _phase != _Phase.onAir) return;
+    unawaited(rec.update({'imprint': true}));
   }
 
   // ---- live ---------------------------------------------------------------------------
@@ -379,6 +388,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         }
         _rec = await Recordings.create(title: _title.text.trim(), lang: _lang, kind: _offline ? 'offline' : 'live', test: _test && !_offline);
         recordPath = _rec!.local.path;
+        if (_shown.showLogo) await _rec!.update({'imprint': true});
       }
       final url = _offline ? '' : await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
       // From here the shape of the live is fixed: lock the screen as it is.

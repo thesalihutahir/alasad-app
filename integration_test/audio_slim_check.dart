@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:alasad_app/admin/admin_push.dart';
 import 'package:alasad_app/admin/live.dart';
+import 'package:alasad_app/admin/video_upload.dart';
 import 'package:alasad_app/admin/live_stage.dart';
 import 'package:image/image.dart' as img;
 import 'package:alasad_app/config.dart';
@@ -173,6 +174,22 @@ Future<void> _restartCheck(String src) async {
   } catch (e) {
     // ignore: avoid_print
     print('RESTART_RESULT ok=false error=$e');
+  }
+  // The foundation's imprint drawn into an uploaded video (the upload form's switch): a picture
+  // from the result is kept as ci_imprint.jpg in the app's external folder for CI to show.
+  try {
+    final ext = await getExternalStorageDirectory();
+    final out = '${dir.path}/imprint.mp4';
+    final shape = await VideoUploader.probeFile(src);
+    final art = (await rootBundle.load(imprintAsset((shape?['width'] as num?)?.toInt() ?? 0, (shape?['height'] as num?)?.toInt() ?? 0))).buffer.asUint8List();
+    await ch.invokeMethod('slim', {'path': src, 'out': out, 'side': 480, 'bitrate': 600000, 'audioBitrate': 64000, 'imprint': art});
+    final pic = await ch.invokeMapMethod<String, dynamic>('frame', {'path': out, 'out': '${ext!.path}/ci_imprint.jpg', 'atMs': 1000, 'maxSide': 960});
+    final bytes = File(out).existsSync() ? File(out).lengthSync() : 0;
+    // ignore: avoid_print
+    print('IMPRINT_RESULT ok=${bytes > 10000 && pic != null} bytes=$bytes frame=${pic?['width']}x${pic?['height']}');
+  } catch (e) {
+    // ignore: avoid_print
+    print('IMPRINT_RESULT ok=false error=$e');
   }
 }
 

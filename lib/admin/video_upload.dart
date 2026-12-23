@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart' show MethodChannel, PlatformException, MissingPluginException;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException, MissingPluginException, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,11 +78,18 @@ class VideoResult {
 
 /// A video chosen on the phone (the picker keeps its own copy in the app's cache).
 class ChosenVideo {
-  ChosenVideo(this.file, this.name, this.size);
+  ChosenVideo(this.file, this.name, this.size, {this.imprinted = false});
   final File file;
   final String name;
   final int size;
+
+  /// The video already carries the foundation's imprint (a recording from the live studio).
+  final bool imprinted;
 }
+
+/// The foundation's imprint artwork for a video of this shape: landscape (AEF-01) when the shown
+/// width is at least the height, otherwise portrait (AEF-02). Same files as the website.
+String imprintAsset(int width, int height) => width >= height || width <= 0 || height <= 0 ? 'assets/images/live_imprint_land.png' : 'assets/images/live_imprint_port.png';
 
 /// Makes a video smaller on the phone, then uploads it in parts straight to the
 /// foundation's video storage, through the website's /api/admin/video-upload.
@@ -146,6 +153,26 @@ class VideoUploader {
     await clearRecord();
   }
 
+  /// The video's shown size (after rotation) and length, or null if it cannot be read.
+  static Future<Map<String, dynamic>?> probeFile(String path) async {
+    try {
+      return await _ch.invokeMapMethod<String, dynamic>('probe', {'path': path});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A still picture from the video (JPEG), or null.
+  static Future<File?> frameOf(String path, String out, {int atMs = 0, int maxSide = 720}) async {
+    try {
+      await _ch.invokeMethod('frame', {'path': path, 'out': out, 'atMs': atMs, 'maxSide': maxSide});
+      final f = File(out);
+      return await f.exists() && await f.length() > 0 ? f : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>?> _probe(String path) async {
     try {
       return await _ch.invokeMapMethod<String, dynamic>('probe', {'path': path});
@@ -178,7 +205,10 @@ class VideoUploader {
     void Function(bool waiting)? onWaiting,
     required Future<bool> Function(int bytes) askOriginal,
     required VideoCancel cancel,
+    bool imprint = false,
   }) async {
+    // Drawing the imprint means making the video again, whatever its size.
+    if (chosen.imprinted) imprint = false;
     final file = chosen.file;
     final size = chosen.size;
     final probe = await _probe(file.path).catchError((Object _) => null, test: (e) => e is MissingPluginException);
@@ -193,7 +223,7 @@ class VideoUploader {
     final usable = isMp4 && probe['videoMime'] == 'video/avc' && (audio.isEmpty || audio == 'audio/mp4a-latm');
     final small = quality.side == 0 || (durationS > 0 && size * 8 / durationS <= (quality.bitrate + videoAudioBitrate) * 1.25);
     final modified = (await file.lastModified()).millisecondsSinceEpoch;
-    final fp = [chosen.name, size, modified, quality.id].join('|');
+    final fp = [chosen.name, size, modified, quality.id, if (imprint) 'imprint'].join('|');
 
     File out = file;
     var rec = await _read();
@@ -204,7 +234,7 @@ class VideoUploader {
     } else {
       await discard();
       rec = {};
-      if (!(usable && small)) {
+      if (imprint || !(usable && small)) {
         onStage('prepare');
         final dir = await getApplicationSupportDirectory();
         final target = File('${dir.path}/video_${DateTime.now().millisecondsSinceEpoch}.mp4');
@@ -220,12 +250,13 @@ class VideoUploader {
           });
           final off = cancel.on(() => _ch.invokeMethod('cancel').catchError((Object _) {}));
           try {
-            await _ch.invokeMethod('slim', {'path': file.path, 'out': target.path, 'side': quality.side, 'bitrate': quality.bitrate, 'audioBitrate': videoAudioBitrate});
+            final art = imprint ? (await rootBundle.load(imprintAsset(w, h))).buffer.asUint8List() : null;
+            await _ch.invokeMethod('slim', {'path': file.path, 'out': target.path, 'side': quality.side, 'bitrate': quality.bitrate, 'audioBitrate': videoAudioBitrate, 'imprint': art});
           } finally {
             off();
           }
           slimmed = target;
-          if (usable && await target.length() >= size * 0.9) {
+          if (!imprint && usable && await target.length() >= size * 0.9) {
             slimmed = null; // not worth it
             await target.delete();
           }
@@ -234,6 +265,9 @@ class VideoUploader {
             await target.delete();
           } catch (_) {}
           if (cancel.cancelled || e.code == 'cancelled') throw VideoCancelled();
+          if (imprint) {
+            throw VideoUploadError('This phone could not add the imprint to that video. Turn the imprint off to upload it as it is, or try another copy of it (MP4 works best).');
+          }
           if (!usable) {
             throw VideoUploadError('This phone could not convert that video. Please try another copy of it (MP4 works best), or upload it from the website on a computer.');
           }
@@ -267,7 +301,14 @@ class VideoUploader {
     onProgress(0);
     final up = await _upload(out, outSize, rec, onProgress: (b) => onProgress(b / outSize), onWaiting: onWaiting, cancel: cancel);
     return VideoResult(
-      file: {'key': up['key'], 'size': up['size'], 'duration': dur, 'width': (info['width'] as num?)?.toInt() ?? w, 'height': (info['height'] as num?)?.toInt() ?? h},
+      file: {
+        'key': up['key'],
+        'size': up['size'],
+        'duration': dur,
+        'width': (info['width'] as num?)?.toInt() ?? w,
+        'height': (info['height'] as num?)?.toInt() ?? h,
+        'imprint': imprint || chosen.imprinted,
+      },
       cover: cover,
       before: size,
       after: outSize,

@@ -42,6 +42,15 @@ done
 adb logcat -d > media-check/video-slim-logcat.txt 2>&1
 echo "$vline foregroundService=$service"
 echo "$vline foregroundService=$service" > media-check/video-slim-result.txt
+# The imprint drawn into an uploaded video (informational): the result line and one picture.
+iline=""
+for i in $(seq 1 24); do
+  iline=$(adb logcat -d 2>/dev/null | grep -m1 "IMPRINT_RESULT" || true)
+  [ -n "$iline" ] && break
+  sleep 5
+done
+echo "${iline:-IMPRINT_RESULT none}" | tee media-check/imprint-result.txt
+adb pull /sdcard/Android/data/org.alasadfoundation.app.admin/files/ci_imprint.jpg media-check/imprint-frame.jpg >/dev/null 2>&1 || true
 # Admin alerts: report whether the Admin app gets a push token (informational).
 for i in $(seq 1 18); do
   pline=$(adb logcat -d 2>/dev/null | grep -m1 "ADMIN_PUSH_RESULT" || true)

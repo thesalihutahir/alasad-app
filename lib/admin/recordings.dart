@@ -33,6 +33,14 @@ class Recording {
   String get galleryPath => '${meta['galleryPath'] ?? ''}';
   bool get inGallery => gallery.isNotEmpty;
   bool get onWebsite => meta['website'] == true;
+
+  /// The foundation's imprint was shown at some moment of the recording, so it is in the video.
+  /// Recordings from before this was noted had the imprint on by default, so they count as having it.
+  bool get imprinted => meta['imprint'] != false;
+
+  /// The name in the Gallery. One that carries the imprint ends in " (AEF imprint)", which the
+  /// website reads to know it should not add it again.
+  String get galleryName => imprinted ? '$title (AEF imprint)' : title;
   String get name => local.path.split('/').last;
   DateTime get at => DateTime.fromMillisecondsSinceEpoch((meta['at'] as num?)?.toInt() ?? 0);
 
@@ -71,7 +79,7 @@ class Recordings {
       f = File('${dir.path}/${base}_$n.mp4');
     }
     final r = Recording(f, {});
-    await r.update({'title': title, 'lang': lang, 'kind': kind, 'test': test, 'at': t.millisecondsSinceEpoch});
+    await r.update({'title': title, 'lang': lang, 'kind': kind, 'test': test, 'imprint': false, 'at': t.millisecondsSinceEpoch});
     return r;
   }
 
@@ -121,7 +129,7 @@ class Recordings {
     if (running != null) return running;
     final job = () async {
       try {
-        final m = await _engine.toGallery(path, r.title);
+        final m = await _engine.toGallery(path, r.galleryName);
         await r.update({'gallery': '${m['where'] ?? 'Gallery'}', 'galleryUri': '${m['uri'] ?? ''}', 'galleryPath': '${m['path'] ?? ''}', 'bytes': (m['bytes'] as num?)?.toInt() ?? r.bytes});
         return r.gallery;
       } finally {

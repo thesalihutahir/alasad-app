@@ -3,6 +3,11 @@ package org.alasadfoundation.app;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
@@ -21,7 +26,11 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor;
 import androidx.media3.common.audio.ChannelMixingMatrix;
 import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.effect.CanvasOverlay;
 import androidx.media3.effect.FrameDropEffect;
+import androidx.media3.effect.OverlayEffect;
+import androidx.media3.effect.TextureOverlay;
+import com.google.common.collect.ImmutableList;
 import androidx.media3.effect.Presentation;
 import androidx.media3.transformer.AudioEncoderSettings;
 import androidx.media3.transformer.Composition;
@@ -115,7 +124,7 @@ final class VideoSlimmer {
                     try {
                         slim(app, call.argument("path"), call.argument("out"), num(call.argument("side"), 480),
                                 num(call.argument("bitrate"), 600_000), num(call.argument("audioBitrate"), 64_000),
-                                channel, result);
+                                call.argument("imprint"), channel, result);
                     } catch (Throwable e) {
                         running = null;
                         pending = null;
@@ -309,7 +318,44 @@ final class VideoSlimmer {
         }
     }
 
-    private static void slim(Context app, String path, String out, int side, int bitrate, int audioBitrate,
+    /**
+     * The foundation's imprint drawn into every frame (a full-frame design: logo top right, artwork
+     * bottom left). The same fit as the website: scale = min(W / artW, H / artH); the art's top half
+     * sits in the top-right corner and its bottom half in the bottom-left corner, so on 16:9 and 9:16
+     * it is exactly the full frame and on other shapes the corners stay in the corners.
+     */
+    static final class ImprintOverlay extends CanvasOverlay {
+        private final Bitmap art;
+        private int drawnW, drawnH;
+
+        ImprintOverlay(Bitmap art) {
+            super(/* useInputFrameSize= */ true);
+            this.art = art;
+        }
+
+        @Override
+        public void onDraw(Canvas c, long presentationTimeUs) {
+            final int W = c.getWidth(), H = c.getHeight();
+            if (W == drawnW && H == drawnH) return; // the picture never changes: draw it once
+            drawnW = W;
+            drawnH = H;
+            c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
+            drawImprint(c, art, W, H);
+        }
+    }
+
+    static void drawImprint(Canvas c, Bitmap art, int W, int H) {
+        final int aw = art.getWidth(), ah = art.getHeight();
+        final float scale = Math.min(W / (float) aw, H / (float) ah);
+        final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        final int half = ah / 2;
+        // Top half, anchored to the top-right corner.
+        c.drawBitmap(art, new Rect(0, 0, aw, half), new RectF(W - aw * scale, 0, W, half * scale), p);
+        // Bottom half, anchored to the bottom-left corner.
+        c.drawBitmap(art, new Rect(0, half, aw, ah), new RectF(0, H - (ah - half) * scale, aw * scale, H), p);
+    }
+
+    private static void slim(Context app, String path, String out, int side, int bitrate, int audioBitrate, byte[] imprint,
                              MethodChannel channel, MethodChannel.Result result) throws Exception {
         final Map<String, Object> info = probe(path);
         final long w = (Long) info.get("width");
@@ -321,6 +367,11 @@ final class VideoSlimmer {
         // Never enlarge: only shrink when the short side is bigger than the target.
         if (Math.min(w, h) > side) video.add(Presentation.createForShortSide(side));
         if (fps > 31) video.add(FrameDropEffect.createDefaultFrameDropEffect(30f));
+        // After resizing, so the imprint is drawn at the size of the final video.
+        if (imprint != null && imprint.length > 0) {
+            final Bitmap art = BitmapFactory.decodeByteArray(imprint, 0, imprint.length);
+            if (art != null) video.add(new OverlayEffect(ImmutableList.<TextureOverlay>of(new ImprintOverlay(art))));
+        }
 
         final List<AudioProcessor> audio = new ArrayList<>();
         if (hasAudio) {

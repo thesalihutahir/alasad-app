@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/widgets/aef_video_player.dart';
 import '../live.dart';
 import '../recordings.dart';
 import '../schema.dart';
@@ -79,7 +81,7 @@ Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q) 
       def: collections['videos']!,
       preset: EditorPreset(
         values: {'title': r.title, 'date': '${t.year}-${two(t.month)}-${two(t.day)}', 'category': r.lang == 'ar' ? 'Arabic' : (r.lang == 'ha' ? 'Hausa' : 'English')},
-        video: ChosenVideo(file, r.name, r.bytes),
+        video: ChosenVideo(file, r.name, r.bytes, imprinted: r.imprinted),
         quality: q,
       ),
     ),
@@ -98,6 +100,76 @@ class RecordingsScreen extends StatefulWidget {
 class _RecordingsScreenState extends State<RecordingsScreen> {
   List<Recording>? _items;
   String? _error;
+
+  /// The recording playing in its card (one at a time).
+  String? _playing;
+  static final Map<String, Future<File?>> _thumbs = {};
+
+  Future<File?> _thumb(Recording r) => _thumbs.putIfAbsent(r.file.path, () async {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/recording_thumbs');
+    await dir.create(recursive: true);
+    final out = File('${dir.path}/${r.name}.jpg');
+    if (await out.exists() && await out.length() > 0) return out;
+    final at = r.lengthMs > 0 ? (r.lengthMs * 0.1).round().clamp(0, 60000) : 2000;
+    return VideoUploader.frameOf(r.file.path, out.path, atMs: at, maxSide: 720);
+  });
+
+  void _play(Recording r) {
+    if (!r.file.existsSync()) {
+      toast(context, 'The video is no longer on this phone.');
+      return;
+    }
+    setState(() => _playing = r.file.path);
+  }
+
+  Widget _player(Recording r) {
+    final ratio = r.portrait ? 3 / 4 : 16 / 9;
+    final playing = _playing == r.file.path;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: playing
+          ? AefVideoPlayer(key: ValueKey('rec:${r.file.path}'), url: '', localPath: r.file.path, mediaKey: 'recording:${r.name}', title: r.title, aspectRatio: ratio, compact: true)
+          : AspectRatio(
+              aspectRatio: ratio,
+              child: Material(
+                color: Brand.brownDark,
+                child: InkWell(
+                  onTap: () => _play(r),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      FutureBuilder<File?>(
+                        future: _thumb(r),
+                        builder: (c, snap) => snap.data == null ? const SizedBox() : Image.file(snap.data!, fit: BoxFit.contain),
+                      ),
+                      Center(
+                        child: Container(
+                          width: 58,
+                          height: 58,
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
+                          child: const Icon(Icons.play_arrow_rounded, size: 34, color: Brand.brownDark),
+                        ),
+                      ),
+                      if (r.lengthMs > 0)
+                        Positioned(
+                          right: 10,
+                          bottom: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(8)),
+                            child: Text(
+                              fmtClock(Duration(milliseconds: r.lengthMs)),
+                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
 
   @override
   void initState() {
@@ -214,6 +286,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (!recording) ...[_player(r), const SizedBox(height: 12)],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
