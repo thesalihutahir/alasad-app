@@ -661,9 +661,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             children: [
                               for (final sp in s.speakers)
                                 ChoiceChip(
-                                  label: Text(sp.name, style: const TextStyle(fontSize: 12.5)),
+                                  label: Text(
+                                    sp.name,
+                                    style: TextStyle(fontSize: 12.5, color: Brand.brownDark, fontWeight: _name.text == sp.name ? FontWeight.w700 : FontWeight.w500),
+                                  ),
                                   selected: _name.text == sp.name,
                                   selectedColor: const Color(0xFFFDF3E4),
+                                  labelStyle: TextStyle(fontSize: 12.5, color: Brand.brownDark, fontWeight: _name.text == sp.name ? FontWeight.w700 : FontWeight.w500),
+                                  checkmarkColor: Brand.brownDark,
                                   onSelected: (_) => both(() => _useSpeaker(sp)),
                                 ),
                             ],
@@ -877,18 +882,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
-      // Inside the picture: the state at the top, the title and any problem at the bottom.
-      Positioned(
-        left: leftW,
-        right: rightW,
-        top: 10,
-        child: Center(child: onAir ? _audienceLine() : _readyChip()),
-      ),
+      // Inside the picture, all at the top: the state, the title and any problem, so the lower third stays visible.
       Positioned(
         left: leftW + 8,
         right: rightW + 8,
-        bottom: 10,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [..._banners(), _titlePill(onAir)]),
+        top: 10,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [onAir ? _audienceLine() : _readyChip(), const SizedBox(height: 8), _titlePill(onAir), const SizedBox(height: 8), ..._banners()]),
       ),
     ];
   }
@@ -944,6 +943,11 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                 ],
               ),
             if (onAir) ...[const SizedBox(height: 8), _audienceLine()],
+            // The title, the mode switch and any problem sit up here, so the lower third at the bottom stays visible.
+            const SizedBox(height: 10),
+            ..._banners(),
+            _titlePill(onAir),
+            if (!onAir) ...[const SizedBox(height: 10), _modeSwitch()],
           ],
         ),
       ),
@@ -954,10 +958,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ..._banners(),
-            _titlePill(onAir),
-            if (!onAir) ...[const SizedBox(height: 12), _modeSwitch()],
-            const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               crossAxisAlignment: CrossAxisAlignment.end,
