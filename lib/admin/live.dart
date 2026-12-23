@@ -333,6 +333,18 @@ class LiveService {
     }
   }
 
+  /// During a public Facebook live: viewers and the newest comments, for admins only.
+  /// {available, viewers, comments: [{id, name, message, at, fromPage}], note, needsPermission}.
+  /// Null when the website does not have it yet.
+  Future<Map<String, dynamic>?> audience({String after = ''}) async {
+    try {
+      return await api.get('/api/admin/live/audience${after.isEmpty ? '' : '?after=${Uri.encodeQueryComponent(after)}'}');
+    } catch (e) {
+      if (_missing(e)) return null;
+      rethrow;
+    }
+  }
+
   /// The shared live state (lower third, title...) that a second admin can change:
   /// {sessionId, state: idle|live, title, logo, lowerThird, rev, updatedBy}.
   /// Null when the website does not have Live control yet.

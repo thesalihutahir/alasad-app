@@ -22,6 +22,7 @@ import 'live_preview.dart';
 import 'recordings_screen.dart';
 import 'scope.dart';
 import '../errors.dart';
+import 'live_audience.dart';
 
 const _red = Color(0xFFD7372B);
 const _amber = Color(0xFFC8891C);
@@ -81,6 +82,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   LiveMedia? _picked;
   MediaPlace? _pickStart;
   Timer? _pickTimer;
+  AudienceFeed? _aud;
   Timer? _recTicker;
 
   /// During a private test: whether Facebook receives the picture (null: not known yet).
@@ -146,6 +148,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _overlayDebounce?.cancel();
     _recTicker?.cancel();
     _pickTimer?.cancel();
+    _aud?.dispose();
     _stage.dispose();
     if (_phase == _Phase.onAir) {
       // Leaving during a live: the recording is closed, then copied to the Gallery like any other.
@@ -415,6 +418,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _path = recordPath;
       // The intro plays over the first seconds of the live and the recording; the imprint's
       // animation then comes back every few minutes.
+      if (!_offline && !_test) {
+        // Viewers and comments from Facebook, for the broadcaster only (never drawn into the live).
+        _aud?.dispose();
+        _aud = AudienceFeed(_svc)..addListener(_audChanged);
+        _aud!.start();
+      }
       if (_st.intro) unawaited(_stage.intro(sound: _st.introSound));
       _stage.startLoop(_st.imprintEvery);
       if (_offline) {
@@ -565,6 +574,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (_phase != _Phase.onAir) return;
     setState(() => _phase = _Phase.ending);
     _poll?.cancel();
+    _aud?.stop();
     _stage.stopLoop();
     // The outro plays to viewers and into the recording, then the live stops on it.
     if (_st.outro && !remote) {
@@ -1187,7 +1197,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           children: [
             if (onAir) _statsColumn() else _circle(Icons.close_rounded, () => Navigator.maybePop(context), tip: 'Close', color: _soft, size: 42),
             Column(mainAxisSize: MainAxisSize.min, children: [_flipTool(), const SizedBox(height: 12), _micTool()]),
-            if (!onAir && s != null && s.canManage) _circle(Icons.settings_outlined, _openSettings, tip: 'Live settings', color: _soft, size: 42) else const SizedBox(height: 42),
+            if (!onAir && s != null && s.canManage)
+              _circle(Icons.settings_outlined, _openSettings, tip: 'Live settings', color: _soft, size: 42)
+            else if (onAir && _audOn)
+              _commentsTool()
+            else
+              const SizedBox(height: 42),
           ],
         ),
       ),
@@ -1203,7 +1218,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (onAir) ...[_liveBadge(small: true), const SizedBox(height: 8)] else ...[_modeSwitch(vertical: true), const SizedBox(height: 10)],
+                if (onAir) ...[
+                  _liveBadge(small: true),
+                  if (_audOn) ...[const SizedBox(height: 4), ViewerCount(feed: _aud!, pill: false)],
+                  const SizedBox(height: 8),
+                ] else ...[
+                  _modeSwitch(vertical: true),
+                  const SizedBox(height: 10),
+                ],
                 _bigButton(onAir),
               ],
             ),
@@ -1218,6 +1240,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         top: 10,
         child: Column(mainAxisSize: MainAxisSize.min, children: [onAir ? _audienceLine() : _readyChip(), const SizedBox(height: 8), _titlePill(onAir), const SizedBox(height: 8), ..._banners()]),
       ),
+      if (onAir && _audOn)
+        Positioned(
+          right: rightW + 10,
+          bottom: box.maxHeight * 0.2,
+          child: CommentStack(feed: _aud!, width: 250, alignEnd: true, onOpen: () => showCommentsSheet(context, _aud!)),
+        ),
     ];
   }
 
@@ -1260,6 +1288,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   Expanded(
                     child: Align(alignment: Alignment.centerLeft, child: _statsRow()),
                   ),
+                  if (_audOn) ...[ViewerCount(feed: _aud!), const SizedBox(width: 6)],
                   _liveBadge(),
                 ],
               )
@@ -1280,6 +1309,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
+      if (onAir && _audOn)
+        Positioned(
+          left: 12,
+          bottom: pad.bottom + 120,
+          child: CommentStack(feed: _aud!, width: box.maxWidth * 0.72, hideButton: true, onOpen: () => showCommentsSheet(context, _aud!)),
+        ),
       Positioned(
         left: 12,
         right: 12,
@@ -1299,6 +1334,40 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   }
 
   static const _soft = Color(0x26FFFFFF);
+
+  bool _audShown = false;
+  void _audChanged() {
+    final on = _aud != null && (_aud!.available || _aud!.comments.isNotEmpty);
+    if (on != _audShown && mounted) setState(() => _audShown = on);
+  }
+
+  bool get _audOn => _audShown && _aud != null && (_phase == _Phase.onAir || _phase == _Phase.ending);
+
+  Widget _commentsTool() => ListenableBuilder(
+    listenable: _aud!,
+    builder: (context, _) {
+      final a = _aud!;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          _tool(a.hidden ? Icons.speaker_notes_off_outlined : Icons.chat_bubble_outline_rounded, 'Comments', () => a.setHidden(!a.hidden), on: !a.hidden),
+          if (a.hidden && a.unseen > 0)
+            Positioned(
+              right: -2,
+              top: -4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(color: _red, borderRadius: BorderRadius.circular(10)),
+                child: Text(
+                  a.unseen > 99 ? '99+' : '${a.unseen}',
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 
   Future<void> _openSettings() async {
     final s = _s;
@@ -2271,6 +2340,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
   bool _dirty = false;
   bool _busy = false;
   Uint8List? _preview;
+  AudienceFeed? _aud;
 
   final _title = TextEditingController();
   final _name = TextEditingController();
@@ -2295,6 +2365,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _aud?.dispose();
     for (final c in [_title, _name, _topic, _tag]) {
       c.dispose();
     }
@@ -2334,6 +2405,14 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
 
   void _apply(Map<String, dynamic> st, {bool keepEdits = false}) {
     final o = LiveOverlay.from(st);
+    // Viewers and comments only for a public live.
+    final public = st['state'] == 'live' && st['test'] != true;
+    if (public && _aud == null) {
+      _aud = AudienceFeed(_svc)..start();
+    } else if (!public && _aud != null) {
+      _aud!.dispose();
+      _aud = null;
+    }
     setState(() {
       _state = st;
       _showLower = o.showLower;
@@ -2430,6 +2509,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
               ),
             ),
           ),
+          if (_aud != null) AudienceCard(feed: _aud!),
           FormSection(
             title: 'On the picture',
             note: 'Changes show on the live within about 2 seconds.',
