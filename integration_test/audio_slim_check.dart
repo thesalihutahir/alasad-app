@@ -98,7 +98,7 @@ Future<void> _liveCheck() async {
     await engine.start('rtmp://10.0.2.2:1935/live/test', path);
     var layers = 'ok';
     try {
-      final introDone = stage.intro('CI check');
+      final introDone = stage.intro();
       await stage.apply(const LiveOverlay(name: 'Sheikh Test', topic: 'CI check', showTag: true, tag: 'Karatun Mako'));
       // Two frames: an orange square with a see-through middle, then a white square.
       final gifFrames = img.Image(width: 64, height: 64, numChannels: 4);

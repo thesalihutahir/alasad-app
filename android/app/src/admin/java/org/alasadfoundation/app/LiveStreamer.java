@@ -76,6 +76,7 @@ final class LiveStreamer implements ConnectChecker {
     private Surface previewSurface;
     private ImageObjectFilterRender overlay;
     final LiveLayers layers = new LiveLayers(() -> stream == null ? null : stream.getGlInterface());
+    final ClipMixer mixer = new ClipMixer();
 
     private static Float flt(Object v) {
         return v instanceof Number ? ((Number) v).floatValue() : null;
@@ -118,14 +119,16 @@ final class LiveStreamer implements ConnectChecker {
                         result.success(null);
                         break;
                     case "layer":
-                        live.layers.set(call.argument("id"), call.argument("png"), call.argument("gif"), flt(call.argument("x")), flt(call.argument("y")),
-                                flt(call.argument("w")), flt(call.argument("h")), flt(call.argument("alpha")), call.argument("z"));
+                        live.layers.set(call.argument("id"), call.argument("png"), call.argument("gif"), call.argument("seq"), call.argument("seqEnd"), call.argument("fps"),
+                                flt(call.argument("x")), flt(call.argument("y")), flt(call.argument("w")), flt(call.argument("h")), flt(call.argument("alpha")), call.argument("z"),
+                                flt(call.argument("clipL")), flt(call.argument("clipR")));
                         result.success(null);
                         break;
                     case "layerAnim": {
                         final Number ms = call.argument("ms");
                         live.layers.animate(call.argument("id"), flt(call.argument("x")), flt(call.argument("y")), flt(call.argument("w")), flt(call.argument("h")),
-                                flt(call.argument("alpha")), ms == null ? 400 : ms.longValue(), call.argument("ease"), Boolean.TRUE.equals(call.argument("remove")));
+                                flt(call.argument("alpha")), flt(call.argument("clipL")), flt(call.argument("clipR")), ms == null ? 400 : ms.longValue(), call.argument("ease"),
+                                Boolean.TRUE.equals(call.argument("remove")));
                         result.success(null);
                         break;
                     }
@@ -151,12 +154,16 @@ final class LiveStreamer implements ConnectChecker {
                         result.success(null);
                         break;
                     case "mute": {
-                        final Boolean on = call.argument("on");
-                        if (live.stream != null && live.stream.getAudioSource() instanceof MicrophoneSource) {
-                            final MicrophoneSource mic = (MicrophoneSource) live.stream.getAudioSource();
-                            if (Boolean.TRUE.equals(on)) mic.mute();
-                            else mic.unMute();
-                        }
+                        // Muted in the mixer, so the intro's and outro's sounds still play.
+                        live.mixer.micMuted = Boolean.TRUE.equals(call.argument("on"));
+                        result.success(null);
+                        break;
+                    }
+                    case "sound": {
+                        final byte[] pcm = call.argument("pcm");
+                        final Number gain = call.argument("gain");
+                        if (pcm == null) live.mixer.stop();
+                        else live.mixer.play(pcm, gain == null ? 0.9f : gain.floatValue());
                         result.success(null);
                         break;
                     }
@@ -302,6 +309,8 @@ final class LiveStreamer implements ConnectChecker {
         }
         if (!ok) throw new IllegalStateException("This phone's camera could not start at " + h + "p.");
         if (!stream.prepareAudio(44100, true, AUDIO_BITRATE, true, true)) throw new IllegalStateException("The microphone could not start.");
+        if (stream.getAudioSource() instanceof MicrophoneSource) ((MicrophoneSource) stream.getAudioSource()).setAudioEffect(mixer);
+        mixer.stop();
         adapter = new QueueAwareBitrateAdapter(videoBitrate + AUDIO_BITRATE, rate -> {
             if (stream != null) stream.setVideoBitrateOnFly(Math.max(300_000, rate - AUDIO_BITRATE));
         });

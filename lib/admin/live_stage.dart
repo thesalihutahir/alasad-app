@@ -161,6 +161,13 @@ class StageSettings {
   bool intro = true;
   bool outro = true;
 
+  /// Their sounds (made for the foundation), mixed into the live and the recording.
+  bool introSound = true;
+  bool outroSound = true;
+
+  /// 1080p to Facebook instead of 720p (chosen before the live).
+  bool fullHd = false;
+
   /// Minutes between the imprint's animations; 0 = never.
   int imprintEvery = 10;
 
@@ -169,6 +176,9 @@ class StageSettings {
     return StageSettings()
       ..intro = p.getBool('live_intro') ?? true
       ..outro = p.getBool('live_outro') ?? true
+      ..introSound = p.getBool('live_intro_sound') ?? true
+      ..outroSound = p.getBool('live_outro_sound') ?? true
+      ..fullHd = p.getBool('live_full_hd') ?? false
       ..imprintEvery = p.getInt('live_imprint_every') ?? 10;
   }
 
@@ -176,6 +186,9 @@ class StageSettings {
     final p = await SharedPreferences.getInstance();
     await p.setBool('live_intro', intro);
     await p.setBool('live_outro', outro);
+    await p.setBool('live_intro_sound', introSound);
+    await p.setBool('live_outro_sound', outroSound);
+    await p.setBool('live_full_hd', fullHd);
     await p.setInt('live_imprint_every', imprintEvery);
   }
 }
@@ -232,57 +245,157 @@ class LiveStage {
     _ => '',
   };
 
-  int _z(String part) => switch (part) {
-    'imprint' => _zImprint,
-    'tag' => _zTag,
-    _ => _zLower,
-  };
+  // ---- the animations' frames and sounds (assets/live, made with tool/anim) ----------------
 
-  /// Where a part comes in from and goes out to (it rests at 0, 0, 100, 100).
-  ({double x, double y, double w, double h}) _away(String part, LiveOverlay o) => switch (part) {
-    'imprint' => (x: -3.0, y: -3.0, w: 106.0, h: 106.0),
-    'tag' => (x: 0.0, y: -6.0, w: 100.0, h: 100.0),
-    _ => (x: o.lang == 'ar' ? 12.0 : -12.0, y: 0.0, w: 100.0, h: 100.0),
-  };
+  static final Map<String, Uint8List> _assets = {};
+  static Future<Uint8List> asset(String name) async => _assets[name] ??= (await rootBundle.load('assets/live/$name')).buffer.asUint8List();
+  String get _shape => portrait ? 'port' : 'land';
 
-  /// Shows what changed: a part turned on slides or fades in, one turned off goes out, and new
-  /// words swap with a quick fade.
+  /// How long a pack of frames plays, in milliseconds (header: AEFS, fps, count, width, height).
+  static int seqMs(Uint8List seq) {
+    final b = ByteData.sublistView(seq);
+    return (b.getInt32(8) * 1000 / b.getInt32(4)).round();
+  }
+
+  double _px(double v, int of) => v / of * 100;
+
+  /// Shows what changed: a part turned on animates in, one turned off goes out, and new words swap.
   Future<void> apply(LiveOverlay o, {bool animate = true}) => _serial(() async {
     _o = o;
     for (final part in const ['imprint', 'tag', 'lower']) {
       final want = _keyOf(part, o);
       final now = _shownKey[part] ?? '';
       if (want == now) continue;
-      final a = _away(part, o);
+      if (now.isNotEmpty) await _out(part, animate: animate && want.isEmpty);
       if (want.isEmpty) {
         _shownKey.remove(part);
-        if (animate) {
-          await engine.layerAnim(part, x: a.x, y: a.y, w: a.w, h: a.h, alpha: 0, ms: 380, ease: 'in', remove: true);
-        } else {
-          await engine.layerRemove(part);
-        }
         continue;
       }
-      final png = await OverlayPainter.renderPart(part, o, width: fw, height: fh);
-      if (now.isEmpty) {
-        if (animate) {
-          await engine.layer(part, png: png, x: a.x, y: a.y, w: a.w, h: a.h, alpha: 0, z: _z(part));
-          await engine.layerAnim(part, x: 0, y: 0, w: 100, h: 100, alpha: 1, ms: part == 'imprint' ? 900 : 650, ease: part == 'imprint' ? 'out' : 'back');
-        } else {
-          await engine.layer(part, png: png, x: 0, y: 0, w: 100, h: 100, alpha: 1, z: _z(part));
-        }
-      } else if (animate) {
-        // New words: fade the old ones out, then the new ones in.
-        await engine.layerAnim(part, alpha: 0, ms: 160, ease: 'in');
-        await Future<void>.delayed(const Duration(milliseconds: 170));
-        await engine.layer(part, png: png, x: 0, y: 0, w: 100, h: 100, alpha: 0, z: _z(part));
-        await engine.layerAnim(part, alpha: 1, ms: 260);
-      } else {
-        await engine.layer(part, png: png, x: 0, y: 0, w: 100, h: 100, alpha: 1, z: _z(part));
-      }
+      await _in(part, o, animate: animate);
       _shownKey[part] = want;
     }
   });
+
+  Future<void> _in(String part, LiveOverlay o, {required bool animate}) async {
+    switch (part) {
+      case 'imprint':
+        final png = await OverlayPainter.renderPart('imprint', o, width: fw, height: fh);
+        if (!animate) {
+          await engine.layer('imprint', png: png, x: 0, y: 0, w: 100, h: 100, alpha: 1, z: _zImprint);
+          return;
+        }
+        await _imprintSeq('imprint_in', png);
+      case 'tag':
+        final pieces = await OverlayPainter.tagPieces(o, fw, fh);
+        for (final e in pieces.entries) {
+          final r = e.value.r;
+          final x = _px(r.left, fw), y = _px(r.top, fh), w = _px(r.width, fw), h = _px(r.height, fh);
+          final z = _zTag + (e.key == 'tag_label' ? 1 : 0);
+          if (!animate) {
+            await engine.layer(e.key, png: e.value.png, x: x, y: y, w: w, h: h, alpha: 1, z: z);
+          } else if (e.key == 'tag_label') {
+            // The label drops in from above and settles.
+            await engine.layer(e.key, png: e.value.png, x: x, y: -h - 2, w: w, h: h, alpha: 1, z: z);
+            unawaited(engine.layerAnim(e.key, y: y, ms: 550, ease: 'back'));
+          } else {
+            // The white strip slides out from under it.
+            await engine.layer(e.key, png: e.value.png, x: x, y: y - h * 0.9, w: w, h: h, alpha: 0, z: z);
+            unawaited(Future<void>.delayed(const Duration(milliseconds: 300), () => engine.layerAnim(e.key, y: y, alpha: 1, ms: 450)));
+          }
+        }
+      default: // lower
+        final rtl = o.lang == 'ar';
+        final pieces = await OverlayPainter.lowerPieces(o, fw, fh);
+        final m = OverlayPainter.medalRect(o, fw, fh);
+        final mx = _px(m.left, fw), my = _px(m.top, fh), mw = _px(m.width, fw), mh = _px(m.height, fh);
+        const zs = {'lower_white': 0, 'lower_orange': 1, 'lower_name': 2, 'lower_topic': 3};
+        if (!animate) {
+          for (final e in pieces.entries) {
+            final r = e.value.r;
+            await engine.layer(e.key, png: e.value.png, x: _px(r.left, fw), y: _px(r.top, fh), w: _px(r.width, fw), h: _px(r.height, fh), alpha: 1, z: _zLower + zs[e.key]!);
+          }
+          await engine.layer('lower_medal', png: await asset('medal.png'), x: mx, y: my, w: mw, h: mh, alpha: 1, z: _zLower + 5);
+          return;
+        }
+        // The medallion pops in turning and its lion draws itself (frames); the bars open from it;
+        // the words wipe in, in reading order.
+        await engine.layer('lower_medal', seq: await asset('medal.aefs'), seqEnd: 'hold', x: mx, y: my, w: mw, h: mh, alpha: 1, z: _zLower + 5);
+        final closed = rtl ? (clipL: 100.0, clipR: 100.0) : (clipL: 0.0, clipR: 0.0);
+        for (final e in pieces.entries) {
+          final r = e.value.r;
+          final y = _px(r.top, fh);
+          final slide = e.key == 'lower_white' ? _px(OverlayPainter.lowerTopicHeight(o, fw, fh) * 0.9, fh) : 0.0;
+          await engine.layer(
+            e.key,
+            png: e.value.png,
+            x: _px(r.left, fw),
+            y: y - slide,
+            w: _px(r.width, fw),
+            h: _px(r.height, fh),
+            alpha: 1,
+            z: _zLower + zs[e.key]!,
+            clipL: closed.clipL,
+            clipR: closed.clipR,
+          );
+        }
+        Future<void> open(String id, int at, int ms, {double? y, String ease = 'out'}) =>
+            Future<void>.delayed(Duration(milliseconds: at), () => engine.layerAnim(id, clipL: 0, clipR: 100, y: y, ms: ms, ease: ease));
+        unawaited(open('lower_orange', 250, 700));
+        final white = pieces['lower_white']!.r;
+        unawaited(open('lower_white', 400, 700, y: _px(white.top, fh)));
+        unawaited(open('lower_name', 650, 650));
+        if (pieces.containsKey('lower_topic')) unawaited(open('lower_topic', 850, 750));
+    }
+  }
+
+  /// Takes a part away: animated (the lower third closes towards its medallion) or at once.
+  Future<void> _out(String part, {required bool animate}) async {
+    final ids = switch (part) {
+      'imprint' => const ['imprint'],
+      'tag' => const ['tag_label', 'tag_strip'],
+      _ => const ['lower_topic', 'lower_name', 'lower_white', 'lower_orange', 'lower_medal'],
+    };
+    if (!animate) {
+      for (final id in ids) {
+        await engine.layerRemove(id);
+      }
+      return;
+    }
+    switch (part) {
+      case 'imprint':
+        await engine.layer('imprint', seq: await asset('imprint_out_$_shape.aefs'), seqEnd: 'remove', x: 0, y: 0, w: 100, h: 100, alpha: 1, z: _zImprint);
+      case 'tag':
+        await engine.layerAnim('tag_label', y: -12, alpha: 0, ms: 380, ease: 'in', remove: true);
+        await engine.layerAnim('tag_strip', alpha: 0, ms: 300, ease: 'in', remove: true);
+      default:
+        final rtl = _o?.lang == 'ar';
+        final shut = rtl ? (clipL: 100.0, clipR: 100.0) : (clipL: 0.0, clipR: 0.0);
+        for (final id in const ['lower_topic', 'lower_name']) {
+          await engine.layerAnim(id, alpha: 0, ms: 220, ease: 'in', remove: true);
+        }
+        await engine.layerAnim('lower_white', clipL: shut.clipL, clipR: shut.clipR, ms: 380, ease: 'in', remove: true);
+        await engine.layerAnim('lower_orange', clipL: shut.clipL, clipR: shut.clipR, ms: 420, ease: 'in', remove: true);
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await engine.layerAnim('lower_medal', alpha: 0, ms: 300, ease: 'in', remove: true);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+  }
+
+  /// Plays one of the imprint's animations, then puts the still imprint back (sharper than a frame).
+  Future<void> _imprintSeq(String name, Uint8List still) async {
+    final seq = await asset('${name}_$_shape.aefs');
+    await engine.layer('imprint', seq: seq, seqEnd: 'hold', x: 0, y: 0, w: 100, h: 100, alpha: 1, z: _zImprint);
+    final key = _shownKey['imprint'];
+    unawaited(
+      Future<void>.delayed(Duration(milliseconds: seqMs(seq) + 150), () async {
+        if (_shownKey['imprint'] != key && key != null) return;
+        if ((_shownKey['imprint'] ?? '').isEmpty && name != 'imprint_in') return;
+        try {
+          await engine.layer('imprint', png: still);
+        } catch (_) {}
+      }),
+    );
+  }
 
   // ---- pictures and GIFs ----------------------------------------------------------------
 
@@ -332,70 +445,71 @@ class LiveStage {
 
   void stopLoop() => _loop?.cancel();
 
-  /// The imprint lifts away and settles back (about two seconds).
+  /// Each stroke of the lion is wiped and drawn again by a gold pen, the corner bands breathe and
+  /// the name is traced again (about three seconds).
   Future<void> playImprintLoop() => _serial(() async {
-    if ((_shownKey['imprint'] ?? '').isEmpty || _busyIntro) return;
-    await engine.layerAnim('imprint', x: -2.5, y: -2.5, w: 105, h: 105, alpha: 0, ms: 650, ease: 'in');
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    await engine.layer('imprint', x: 3, y: 3, w: 94, h: 94, alpha: 0);
-    await engine.layerAnim('imprint', x: 0, y: 0, w: 100, h: 100, alpha: 1, ms: 1100, ease: 'back');
-    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    final o = _o;
+    if ((_shownKey['imprint'] ?? '').isEmpty || _busyIntro || o == null) return;
+    await _imprintSeq('imprint_loop', await OverlayPainter.renderPart('imprint', o, width: fw, height: fh));
+    await Future<void>.delayed(const Duration(milliseconds: 3300));
   });
 
   // ---- intro and outro -----------------------------------------------------------------
 
-  /// About five seconds over the start of the live and the recording: the foundation's mark and
-  /// the title, then the camera.
-  Future<void> intro(String title) => _serial(() => _titles(title: title, outro: false));
-
-  /// About five seconds at the end, before the live stops.
-  Future<void> outro() => _serial(() => _titles(title: '', outro: true));
-
-  Future<void> _titles({required String title, required bool outro}) async {
+  /// About six seconds at the start of the live and the recording: white with soft gold, the logo
+  /// draws itself, then it turns see-through and melts into the camera; the imprint comes in.
+  Future<void> intro({bool sound = true}) => _serial(() async {
     _busyIntro = true;
     try {
-      final art = await IntroPainter.render(fw, fh, title: title, outro: outro);
-      const z = _zIntro;
-      // 1. A dark, glowing background comes over the camera.
-      await engine.layer('intro_bg', png: art.bg, x: 0, y: 0, w: 100, h: 100, alpha: 0, z: z);
-      await engine.layerAnim('intro_bg', alpha: 1, ms: outro ? 700 : 350);
-      // 2. Light beams sweep across.
-      await engine.layer('intro_beam1', png: art.beam, x: -100, y: 0, w: 100, h: 100, alpha: 1, z: z + 1);
-      await engine.layer('intro_beam2', png: art.beam2, x: 100, y: 0, w: 100, h: 100, alpha: 1, z: z + 2);
-      await engine.layerAnim('intro_beam1', x: 100, ms: 1500, ease: 'inOut', remove: true);
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      await engine.layerAnim('intro_beam2', x: -100, ms: 1500, ease: 'inOut', remove: true);
-      // 3. A ring of light opens behind the mark.
-      final rw = 44.0 * (portrait ? 1.6 : 1), rh = rw * fw / fh;
-      await engine.layer('intro_ring', png: art.ring, x: (100 - rw * 0.3) / 2, y: (100 - rh * 0.3) / 2, w: rw * 0.3, h: rh * 0.3, alpha: 0, z: z + 3);
-      await engine.layerAnim('intro_ring', x: (100 - rw) / 2, y: (100 - rh) / 2, w: rw, h: rh, alpha: 1, ms: 1100, ease: 'out');
-      // 4. The foundation's name grows in, then the title rises.
-      await engine.layer('intro_mark', png: art.mark, x: 4, y: 4, w: 92, h: 92, alpha: 0, z: z + 4);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await engine.layerAnim('intro_mark', x: 0, y: 0, w: 100, h: 100, alpha: 1, ms: 900, ease: 'back');
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      await engine.layer('intro_title', png: art.title, x: 0, y: 5, w: 100, h: 100, alpha: 0, z: z + 5);
-      await engine.layerAnim('intro_title', y: 0, alpha: 1, ms: 800, ease: 'out');
-      // The ring keeps opening slowly and fades.
-      await engine.layerAnim('intro_ring', x: (100 - rw * 1.5) / 2, y: (100 - rh * 1.5) / 2, w: rw * 1.5, h: rh * 1.5, alpha: 0, ms: 2600, ease: 'out', remove: true);
-      await Future<void>.delayed(Duration(milliseconds: outro ? 2600 : 2000));
-      if (outro) return; // the live stops on this picture
-      // 5. Everything lifts away and the camera comes back.
-      await engine.layerAnim('intro_title', y: -4, alpha: 0, ms: 500, ease: 'in', remove: true);
-      await engine.layerAnim('intro_mark', x: -6, y: -6, w: 112, h: 112, alpha: 0, ms: 650, ease: 'in', remove: true);
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      await engine.layerAnim('intro_bg', alpha: 0, ms: 700, ease: 'inOut', remove: true);
+      final seq = await asset('intro_$_shape.aefs');
+      if (sound) unawaited(engine.sound(await asset('intro.pcm')));
+      final hadImprint = (_shownKey['imprint'] ?? '').isNotEmpty;
+      await engine.layer('intro', seq: seq, seqEnd: 'hold', x: 0, y: 0, w: 100, h: 100, alpha: 1, z: _zIntro);
+      if (hadImprint) await engine.layer('imprint', alpha: 0);
+      await Future<void>.delayed(const Duration(milliseconds: 4400));
+      await engine.layerAnim('intro', alpha: 0.78, ms: 800, ease: 'inOut');
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await engine.layerAnim('intro', alpha: 0, ms: 1100, ease: 'inOut', remove: true);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      final o = _o;
+      if (hadImprint && o != null && (_shownKey['imprint'] ?? '').isNotEmpty) {
+        await _imprintSeq('imprint_in', await OverlayPainter.renderPart('imprint', o, width: fw, height: fh));
+      }
       await Future<void>.delayed(const Duration(milliseconds: 700));
     } finally {
       _busyIntro = false;
     }
-  }
+  });
+
+  /// About six seconds at the end, before the live stops: it comes in see-through over the camera,
+  /// the logo draws itself with the website and the social pages below. The live stops on it.
+  Future<void> outro({bool sound = true}) => _serial(() async {
+    _busyIntro = true;
+    try {
+      final seq = await asset('outro_$_shape.aefs');
+      if (sound) unawaited(engine.sound(await asset('outro.pcm')));
+      await engine.layer('outro', seq: seq, seqEnd: 'hold', x: 0, y: 0, w: 100, h: 100, alpha: 0, z: _zIntro);
+      await engine.layerAnim('outro', alpha: 0.78, ms: 1200, ease: 'inOut');
+      if ((_shownKey['imprint'] ?? '').isNotEmpty) unawaited(engine.layerAnim('imprint', alpha: 0, ms: 1000, ease: 'inOut'));
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      await engine.layerAnim('outro', alpha: 1, ms: 700, ease: 'inOut');
+      await Future<void>.delayed(Duration(milliseconds: seqMs(seq) - 1200 + 900));
+    } finally {
+      _busyIntro = false;
+    }
+  });
 
   /// Takes the outro's picture away (after the live has stopped, or if it is cancelled).
   Future<void> clearTitles() async {
-    for (final id in const ['intro_bg', 'intro_beam1', 'intro_beam2', 'intro_ring', 'intro_mark', 'intro_title']) {
+    unawaited(engine.sound(null));
+    for (final id in const ['intro', 'outro']) {
       try {
         await engine.layerRemove(id);
+      } catch (_) {}
+    }
+    if ((_shownKey['imprint'] ?? '').isNotEmpty) {
+      try {
+        await engine.layer('imprint', alpha: 1);
       } catch (_) {}
     }
   }
@@ -403,195 +517,4 @@ class LiveStage {
   void dispose() => _loop?.cancel();
 
   LiveOverlay? get shown => _o;
-}
-
-/// The intro and outro artwork, drawn on the phone in the foundation's colours.
-class IntroPainter {
-  static const _orange = Color(0xFFD17600);
-  static const _gold = Color(0xFFF2B33D);
-  static const _deep = Color(0xFF1A1108);
-  static const _brown = Color(0xFF432E16);
-
-  static Future<Uint8List> _png(void Function(Canvas c) draw, int w, int h) async {
-    final rec = ui.PictureRecorder();
-    draw(Canvas(rec));
-    final img = await rec.endRecording().toImage(w, h);
-    final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    img.dispose();
-    return data!.buffer.asUint8List();
-  }
-
-  static ui.Image? _logo;
-
-  static Future<({Uint8List bg, Uint8List beam, Uint8List beam2, Uint8List ring, Uint8List mark, Uint8List title})> render(int w, int h, {required String title, required bool outro}) async {
-    final short = math.min(w, h).toDouble();
-    final size = Size(w.toDouble(), h.toDouble());
-    final center = size.center(Offset.zero);
-    final logo = _logo ??= await (() async {
-      final bytes = (await rootBundle.load('assets/images/logo.png')).buffer.asUint8List();
-      return (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
-    })();
-
-    final bg = await _png(
-      (c) {
-        c.drawRect(Offset.zero & size, Paint()..color = _deep);
-        // A warm glow in the middle.
-        c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.radial(center, math.max(w, h) * 0.62, [_brown.withValues(alpha: 0.95), _deep.withValues(alpha: 0)], [0, 1]));
-        c.drawCircle(center, short * 0.34, Paint()..shader = ui.Gradient.radial(center, short * 0.34, [_orange.withValues(alpha: 0.28), _orange.withValues(alpha: 0)]));
-        // A fine grid, fading towards the edges.
-        final grid = Paint()
-          ..color = Colors.white.withValues(alpha: 0.05)
-          ..strokeWidth = 1;
-        final step = short / 14;
-        for (var x = center.dx % step; x < w; x += step) {
-          c.drawLine(Offset(x, 0), Offset(x, h.toDouble()), grid);
-        }
-        for (var y = center.dy % step; y < h; y += step) {
-          c.drawLine(Offset(0, y), Offset(w.toDouble(), y), grid);
-        }
-        c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.radial(center, math.max(w, h) * 0.75, [_deep.withValues(alpha: 0), _deep.withValues(alpha: 0.9)], [0.45, 1]));
-        // Corner brackets.
-        final br = Paint()
-          ..color = _orange.withValues(alpha: 0.85)
-          ..strokeWidth = short * 0.006
-          ..style = PaintingStyle.stroke;
-        final m = short * 0.06, l = short * 0.08;
-        for (final (sx, sy) in const [(0, 0), (1, 0), (0, 1), (1, 1)]) {
-          final ox = sx == 0 ? m : w - m, oy = sy == 0 ? m : h - m;
-          final dx = sx == 0 ? l : -l, dy = sy == 0 ? l : -l;
-          c.drawPath(
-            Path()
-              ..moveTo(ox + dx, oy)
-              ..lineTo(ox, oy)
-              ..lineTo(ox, oy + dy),
-            br,
-          );
-        }
-      },
-      w,
-      h,
-    );
-
-    Future<Uint8List> beam(double slope, Color color) => _png(
-      (c) {
-        // A diagonal light beam across the frame, with a soft glow.
-        final p1 = Offset(w * 0.15, h * (0.5 + slope)), p2 = Offset(w * 0.85, h * (0.5 - slope));
-        final shader = ui.Gradient.linear(p1, p2, [color.withValues(alpha: 0), color, Colors.white, color, color.withValues(alpha: 0)], [0, 0.35, 0.5, 0.65, 1]);
-        c.drawLine(
-          p1,
-          p2,
-          Paint()
-            ..shader = shader
-            ..strokeWidth = short * 0.05
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, short * 0.03),
-        );
-        c.drawLine(
-          p1,
-          p2,
-          Paint()
-            ..shader = shader
-            ..strokeWidth = short * 0.006,
-        );
-      },
-      w,
-      h,
-    );
-
-    final ringSize = (short * 0.9).round();
-    final ring = await _png(
-      (c) {
-        final o = Offset(ringSize / 2, ringSize / 2);
-        final r = ringSize * 0.42;
-        c.drawCircle(
-          o,
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = ringSize * 0.04
-            ..color = _orange.withValues(alpha: 0.55)
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, ringSize * 0.025),
-        );
-        c.drawCircle(
-          o,
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = ringSize * 0.006
-            ..color = _gold,
-        );
-        // Small ticks around the ring.
-        final tick = Paint()
-          ..color = _gold.withValues(alpha: 0.7)
-          ..strokeWidth = ringSize * 0.004;
-        for (var i = 0; i < 60; i++) {
-          final a = i * math.pi * 2 / 60;
-          final len = i % 5 == 0 ? 0.05 : 0.025;
-          c.drawLine(o + Offset(math.cos(a), math.sin(a)) * (r * 1.06), o + Offset(math.cos(a), math.sin(a)) * (r * (1.06 + len)), tick);
-        }
-      },
-      ringSize,
-      ringSize,
-    );
-
-    final mark = await _png(
-      (c) {
-        // The foundation's logo in white, in the middle.
-        final lw = w * (w > h ? 0.5 : 0.82);
-        final lh = logo.height * lw / logo.width;
-        final rect = Rect.fromCenter(center: center - Offset(0, h * 0.04), width: lw, height: lh);
-        c.saveLayer(rect.inflate(4), Paint());
-        paintImage(canvas: c, rect: rect, image: logo, filterQuality: FilterQuality.high);
-        c.drawRect(
-          rect.inflate(4),
-          Paint()
-            ..color = Colors.white
-            ..blendMode = BlendMode.srcIn,
-        );
-        c.restore();
-        // An orange line opening under it.
-        final y = rect.bottom + short * 0.045;
-        c.drawLine(
-          Offset(center.dx - lw * 0.42, y),
-          Offset(center.dx + lw * 0.42, y),
-          Paint()
-            ..shader = ui.Gradient.linear(Offset(center.dx - lw * 0.42, y), Offset(center.dx + lw * 0.42, y), [_orange.withValues(alpha: 0), _gold, _orange.withValues(alpha: 0)], [0, 0.5, 1])
-            ..strokeWidth = short * 0.006,
-        );
-      },
-      w,
-      h,
-    );
-
-    final words = outro ? 'JAZAKUMULLAHU KHAIRAN' : title.trim().toUpperCase();
-    final sub = outro ? 'Thank you for watching · alasadfoundation.org' : 'LIVE · ${_today()}';
-    final titleArt = await _png(
-      (c) {
-        final top = center.dy + short * 0.14;
-        TextPainter tp(String s, double size, Color color, {double spacing = 0, FontWeight weight = FontWeight.w400}) => TextPainter(
-          text: TextSpan(
-            text: s,
-            style: TextStyle(fontFamily: 'Agency', fontFamilyFallback: const ['Lato', 'Tajawal'], fontSize: size, color: color, letterSpacing: spacing, fontWeight: weight),
-          ),
-          textDirection: TextDirection.ltr,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          ellipsis: '…',
-        )..layout(maxWidth: w * 0.84);
-        final big = tp(words, short * (outro ? 0.075 : 0.07), Colors.white, spacing: short * 0.004);
-        big.paint(c, Offset(center.dx - big.width / 2, top));
-        final small = tp(sub, short * 0.034, _gold, spacing: short * 0.006);
-        small.paint(c, Offset(center.dx - small.width / 2, top + big.height + short * 0.02));
-      },
-      w,
-      h,
-    );
-
-    return (bg: bg, beam: await beam(0.18, _orange), beam2: await beam(-0.22, _gold), ring: ring, mark: mark, title: titleArt);
-  }
-
-  static String _today() {
-    final t = DateTime.now();
-    const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-    return '${t.day} ${months[t.month - 1]} ${t.year}';
-  }
 }

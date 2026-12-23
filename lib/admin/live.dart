@@ -15,9 +15,13 @@ import 'data.dart';
 /// Facebook's live server (RTMPS). The stream key is added to the end.
 const facebookServer = 'rtmps://live-api-s.facebook.com:443/rtmp/';
 
-/// What the live sends: 720p at 30 frames a second, about 3 Mbps (Facebook's advice for 720p),
+/// What the live sends: 720p at 30 frames a second, about 3 Mbps (Facebook's advice for 720p), or 1080p,
 /// and a 1080p copy at about 5 Mbps kept on the phone (about 2.2 GB an hour).
-const liveWidth = 1280, liveHeight = 720, liveBitrate = 3000000;
+/// 1080p (about 5 Mbps) can be chosen in the live settings; it is fixed once live.
+bool liveFullHd = false;
+int get liveWidth => liveFullHd ? 1920 : 1280;
+int get liveHeight => liveFullHd ? 1080 : 720;
+int get liveBitrate => liveFullHd ? 5000000 : 3000000;
 const recordWidth = 1920, recordHeight = 1080, recordBitrate = 5000000;
 
 class LiveSpeaker {
@@ -382,12 +386,17 @@ class LiveEngine {
 
   /// One layer over the camera: a picture (png) or animated GIF, at x, y (top left), w, h in
   /// percent of the frame, drawn in z order. Leave out the picture to only move or fade it.
-  Future<void> layer(String id, {Uint8List? png, Uint8List? gif, double? x, double? y, double? w, double? h, double? alpha, int? z}) =>
-      _ch.invokeMethod('layer', {'id': id, 'png': png, 'gif': gif, 'x': x, 'y': y, 'w': w, 'h': h, 'alpha': alpha, 'z': z});
+  /// [seq]: a pack of frames played from now (see tool/anim); [seqEnd]: hold, loop or remove.
+  /// [clipL] and [clipR]: only this part of the picture shows (percent of its width).
+  Future<void> layer(String id, {Uint8List? png, Uint8List? gif, Uint8List? seq, String? seqEnd, double? x, double? y, double? w, double? h, double? alpha, int? z, double? clipL, double? clipR}) =>
+      _ch.invokeMethod('layer', {'id': id, 'png': png, 'gif': gif, 'seq': seq, 'seqEnd': seqEnd, 'x': x, 'y': y, 'w': w, 'h': h, 'alpha': alpha, 'z': z, 'clipL': clipL, 'clipR': clipR});
 
   /// Animates a layer to these values over [ms] (ease: out, in, inOut, back, linear).
-  Future<void> layerAnim(String id, {double? x, double? y, double? w, double? h, double? alpha, int ms = 400, String ease = 'out', bool remove = false}) =>
-      _ch.invokeMethod('layerAnim', {'id': id, 'x': x, 'y': y, 'w': w, 'h': h, 'alpha': alpha, 'ms': ms, 'ease': ease, 'remove': remove});
+  Future<void> layerAnim(String id, {double? x, double? y, double? w, double? h, double? alpha, double? clipL, double? clipR, int ms = 400, String ease = 'out', bool remove = false}) =>
+      _ch.invokeMethod('layerAnim', {'id': id, 'x': x, 'y': y, 'w': w, 'h': h, 'alpha': alpha, 'clipL': clipL, 'clipR': clipR, 'ms': ms, 'ease': ease, 'remove': remove});
+
+  /// Plays a sound (16-bit PCM, 44.1 kHz stereo) mixed into the microphone; null stops it.
+  Future<void> sound(Uint8List? pcm, {double gain = 0.9}) => _ch.invokeMethod('sound', {'pcm': pcm, 'gain': gain}).catchError((Object _) {});
 
   Future<void> layerRemove(String id) => _ch.invokeMethod('layerRemove', {'id': id});
   Future<void> layersClear() => _ch.invokeMethod('layersClear');
@@ -510,7 +519,7 @@ class OverlayPainter {
     final u = portrait ? width / 1950 : height / 1800;
     final rtl = o.lang == 'ar';
     final medal = _medallion ??= await (() async {
-      final bytes = (await rootBundle.load('assets/images/live_lower_medallion.png')).buffer.asUint8List();
+      final bytes = (await rootBundle.load('assets/live/medal.png')).buffer.asUint8List();
       return (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
     })();
     const textStart = 364.0, textEnd = 290.0;
@@ -518,7 +527,7 @@ class OverlayPainter {
     final maxText = maxBar - (textStart + textEnd) * u;
     final name = _text(o.name.trim(), 56 * u, Colors.white, rtl: rtl, maxWidth: maxText);
     final hasTopic = o.topic.trim().isNotEmpty;
-    final topic = hasTopic ? _text(o.topic.trim(), 56 * u, _brown, rtl: rtl, maxWidth: maxText) : null;
+    final topic = hasTopic ? _text(o.topic.trim(), 50 * u, _brown, rtl: rtl, maxWidth: maxText) : null;
     final textW = [name.width, topic?.width ?? 0.0].reduce((a, b) => a > b ? a : b);
     final barW = (textW + (textStart + textEnd) * u).clamp(1500 * u, maxBar);
     final nameH = 106 * u, topicH = hasTopic ? 84 * u : 44 * u;
@@ -546,23 +555,125 @@ class OverlayPainter {
     c.restore();
 
     // The medallion: placed by the mirrored position, drawn the right way round.
-    final md = 263 * u;
-    final cx = mx(left + 195 * u), cy = top + (hasTopic ? 90 * u : 70 * u);
-    c.drawCircle(Offset(cx + 6 * u, cy + 12 * u), md / 2, blur);
-    paintImage(
-      canvas: c,
-      rect: Rect.fromCenter(center: Offset(cx, cy), width: md, height: md),
-      image: medal,
-      filterQuality: FilterQuality.high,
-    );
+    // The medallion picture carries its own shadow and a margin round it (see medalRect).
+    paintImage(canvas: c, rect: medalRect(o, width, height), image: medal, filterQuality: FilterQuality.high);
 
     final tx = mx(left + textStart * u);
     name.paint(c, Offset(rtl ? tx - name.width : tx, top + (nameH - name.height) / 2 + 3 * u));
     if (topic != null) topic.paint(c, Offset(rtl ? tx - topic.width : tx, top + nameH + (topicH - topic.height) / 2 + 2 * u));
   }
 
-  /// The programme tag at the top left, like the design's "Karatun Mako": an orange label on a white strip
-  /// (top right, mirrored, for Arabic).
+  /// The lower third's layout (also used to place its animated parts).
+  static ({double u, double left, double top, double barW, double nameH, double topicH, bool rtl, TextPainter name, TextPainter? topic}) _lowerLayout(LiveOverlay o, int width, int height) {
+    final portrait = height > width;
+    final u = portrait ? width / 1950 : height / 1800;
+    final rtl = o.lang == 'ar';
+    const textStart = 364.0, textEnd = 290.0;
+    final maxBar = width * (portrait ? 0.94 : 0.9);
+    final maxText = maxBar - (textStart + textEnd) * u;
+    final name = _text(o.name.trim(), 56 * u, Colors.white, rtl: rtl, maxWidth: maxText);
+    final hasTopic = o.topic.trim().isNotEmpty;
+    final topic = hasTopic ? _text(o.topic.trim(), 50 * u, _brown, rtl: rtl, maxWidth: maxText) : null;
+    final textW = [name.width, topic?.width ?? 0.0].reduce((a, b) => a > b ? a : b);
+    final barW = (textW + (textStart + textEnd) * u).clamp(1500 * u, maxBar);
+    final nameH = 106 * u, topicH = hasTopic ? 84 * u : 44 * u;
+    final top = portrait ? height * 0.8 : 1472 * u;
+    return (u: u, left: (width - barW) / 2, top: top, barW: barW, nameH: nameH, topicH: topicH, rtl: rtl, name: name, topic: topic);
+  }
+
+  /// Height of the white (topic) bar, for its slide.
+  static double lowerTopicHeight(LiveOverlay o, int width, int height) => _lowerLayout(o, width, height).topicH;
+
+  /// Where the medallion picture goes: centred on the medallion, with room for its shadow and for
+  /// the little overshoot when it pops in (the same box as its animation's frames).
+  static Rect medalRect(LiveOverlay o, int width, int height) {
+    final l = _lowerLayout(o, width, height);
+    final md = 263 * l.u;
+    final x = l.left + 195 * l.u;
+    final cx = l.rtl ? width - x : x, cy = l.top + (l.topic != null ? 90 * l.u : 70 * l.u);
+    final half = md * 0.62 + 50 * l.u;
+    return Rect.fromCenter(center: Offset(cx, cy), width: 2 * half, height: 2 * half);
+  }
+
+  static Future<({Uint8List png, Rect r})> _piece(Rect r, void Function(Canvas c) draw) async {
+    final box = Rect.fromLTRB(r.left.floorToDouble(), r.top.floorToDouble(), r.right.ceilToDouble(), r.bottom.ceilToDouble());
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec)..translate(-box.left, -box.top);
+    draw(c);
+    final img = await rec.endRecording().toImage(box.width.toInt().clamp(1, 8000), box.height.toInt().clamp(1, 8000));
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
+    return (png: data!.buffer.asUint8List(), r: box);
+  }
+
+  /// The lower third in separate pieces for its animation: white bar, orange bar, name, topic.
+  /// Each picture is only as big as its piece; [r] is where it goes in the frame (pixels).
+  static Future<Map<String, ({Uint8List png, Rect r})>> lowerPieces(LiveOverlay o, int width, int height) async {
+    final l = _lowerLayout(o, width, height);
+    final u = l.u;
+    final white = _bar(l.left + 30 * u, l.top + l.nameH - 30 * u, l.barW - 60 * u + 30 * u * 0.62, l.topicH + 30 * u, rTop: 0, rBottom: 30 * u);
+    final orange = _bar(l.left, l.top, l.barW, l.nameH, rTop: 42 * u, rBottom: 24 * u);
+    final blur = Paint()
+      ..color = _shadow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 14 * u);
+    Rect mirror(Rect r) => l.rtl ? Rect.fromLTRB(width - r.right, r.top, width - r.left, r.bottom) : r;
+    void flip(Canvas c) {
+      if (l.rtl) {
+        c.translate(width.toDouble(), 0);
+        c.scale(-1, 1);
+      }
+    }
+
+    final pad = 40 * u;
+    final out = <String, ({Uint8List png, Rect r})>{};
+    out['lower_white'] = await _piece(mirror(white.getBounds().inflate(pad).shift(Offset(6 * u, 12 * u)).expandToInclude(white.getBounds())), (c) {
+      flip(c);
+      c.drawPath(white.shift(Offset(6 * u, 12 * u)), blur);
+      c.drawPath(white, Paint()..color = Colors.white);
+    });
+    out['lower_orange'] = await _piece(mirror(orange.getBounds().inflate(pad).shift(Offset(6 * u, 12 * u)).expandToInclude(orange.getBounds())), (c) {
+      flip(c);
+      c.drawPath(orange.shift(Offset(6 * u, 12 * u)), blur);
+      c.drawPath(orange, Paint()..color = _orange);
+    });
+    const textStart = 364.0;
+    final x = l.left + textStart * u;
+    final tx = l.rtl ? width - x : x;
+    final nameAt = Offset(l.rtl ? tx - l.name.width : tx, l.top + (l.nameH - l.name.height) / 2 + 3 * u);
+    out['lower_name'] = await _piece((nameAt & l.name.size).inflate(4 * u), (c) => l.name.paint(c, nameAt));
+    final topic = l.topic;
+    if (topic != null) {
+      final at = Offset(l.rtl ? tx - topic.width : tx, l.top + l.nameH + (l.topicH - topic.height) / 2 + 2 * u);
+      out['lower_topic'] = await _piece((at & topic.size).inflate(4 * u), (c) => topic.paint(c, at));
+    }
+    return out;
+  }
+
+  /// The tag in two pieces for its animation: the white strip and the orange label with its words.
+  static Future<Map<String, ({Uint8List png, Rect r})>> tagPieces(LiveOverlay o, int width, int height) async {
+    final portrait = height > width;
+    final u = portrait ? width / 1950 : height / 1800;
+    final rtl = o.lang == 'ar';
+    final t = _text(o.tag.trim(), 52 * u, Colors.white, rtl: rtl, maxWidth: width * 0.5);
+    final w = (t.width + 155 * u).clamp(420 * u, width * 0.6), h = 90 * u;
+    final left = 175 * u, top = (portrait ? 160 : 95) * u;
+    final strip = _bar(left + 53 * u, top + h - 6 * u, w - 106 * u, 43 * u, rTop: 0, rBottom: 26 * u, slope: -0.3);
+    final label = _bar(left, top, w, h, rTop: 34 * u, rBottom: 16 * u, slope: 0.17);
+    final blur = Paint()
+      ..color = _shadow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * u);
+    return {
+      'tag_strip': await _piece(strip.getBounds().inflate(4 * u), (c) => c.drawPath(strip, Paint()..color = Colors.white)),
+      'tag_label': await _piece(label.getBounds().inflate(30 * u).shift(Offset(4 * u, 8 * u)).expandToInclude(label.getBounds()), (c) {
+        c.drawPath(label.shift(Offset(4 * u, 8 * u)), blur);
+        c.drawPath(label, Paint()..color = _orange);
+        t.paint(c, Offset(left + w / 2 - t.width / 2, top + (h - t.height) / 2 + 2 * u));
+      }),
+    };
+  }
+
+  /// The programme tag at the top left, like the design's "Karatun Mako": an orange label on a white strip.
+  /// Always top left, also in Arabic: the foundation's logo is in the top-right corner.
   static void _tag(Canvas c, LiveOverlay o, int width, int height) {
     final portrait = height > width;
     final u = portrait ? width / 1950 : height / 1800;
@@ -570,11 +681,6 @@ class OverlayPainter {
     final t = _text(o.tag.trim(), 52 * u, Colors.white, rtl: rtl, maxWidth: width * 0.5);
     final w = (t.width + 155 * u).clamp(420 * u, width * 0.6), h = 90 * u;
     final left = 175 * u, top = (portrait ? 160 : 95) * u;
-    c.save();
-    if (rtl) {
-      c.translate(width.toDouble(), 0);
-      c.scale(-1, 1);
-    }
     final strip = _bar(left + 53 * u, top + h - 6 * u, w - 106 * u, 43 * u, rTop: 0, rBottom: 26 * u, slope: -0.3);
     final label = _bar(left, top, w, h, rTop: 34 * u, rBottom: 16 * u, slope: 0.17);
     final blur = Paint()
@@ -583,8 +689,7 @@ class OverlayPainter {
     c.drawPath(label.shift(Offset(4 * u, 8 * u)), blur);
     c.drawPath(strip, Paint()..color = Colors.white);
     c.drawPath(label, Paint()..color = _orange);
-    c.restore();
-    final cx = rtl ? width - left - w / 2 : left + w / 2;
+    final cx = left + w / 2;
     t.paint(c, Offset(cx - t.width / 2, top + (h - t.height) / 2 + 2 * u));
   }
 
@@ -598,7 +703,9 @@ class OverlayPainter {
 
   /// Everything in one picture (the Live control preview, and phones that only draw one layer).
   /// The foundation's imprint is the default frame; there is no corner logo any more (owner, 23 Dec).
-  static Future<Uint8List> render(LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
+  static Future<Uint8List> render(LiveOverlay o, {int? width, int? height}) async {
+    width ??= liveWidth;
+    height ??= liveHeight;
     final rec = ui.PictureRecorder();
     final c = Canvas(rec);
     if (o.showLogo) await _paintPart(c, 'imprint', o, width, height);
@@ -609,7 +716,9 @@ class OverlayPainter {
 
   /// One part on its own, the size of the whole frame: 'imprint', 'lower' or 'tag'. The phone
   /// draws each as its own layer so it can be animated in and out.
-  static Future<Uint8List> renderPart(String part, LiveOverlay o, {int width = liveWidth, int height = liveHeight}) async {
+  static Future<Uint8List> renderPart(String part, LiveOverlay o, {int? width, int? height}) async {
+    width ??= liveWidth;
+    height ??= liveHeight;
     final rec = ui.PictureRecorder();
     await _paintPart(Canvas(rec), part, o, width, height);
     return _png(rec, width, height);

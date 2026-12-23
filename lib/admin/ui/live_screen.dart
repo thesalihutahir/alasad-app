@@ -238,6 +238,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (_reopening) return;
     _reopening = true;
     try {
+      liveFullHd = _st.fullHd;
       final r = await _engine.open();
       if (!mounted) return;
       setState(() {
@@ -413,7 +414,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _path = recordPath;
       // The intro plays over the first seconds of the live and the recording; the imprint's
       // animation then comes back every few minutes.
-      if (_st.intro) unawaited(_stage.intro(_title.text.trim()));
+      if (_st.intro) unawaited(_stage.intro(sound: _st.introSound));
       _stage.startLoop(_st.imprintEvery);
       if (_offline) {
         // No connection to wait for: the recording starts now. Its size is read from the file.
@@ -567,7 +568,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     // The outro plays to viewers and into the recording, then the live stops on it.
     if (_st.outro && !remote) {
       try {
-        await _stage.outro();
+        await _stage.outro(sound: _st.outroSound);
       } catch (_) {}
     }
     _clock?.cancel();
@@ -783,29 +784,55 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     ),
                     FormSection(
                       title: 'Intro and outro',
-                      note: 'About five seconds with the foundation\'s name and the title, at the start and at the end. They are in the live and in the recording.',
+                      note: 'About six seconds of the foundation\'s logo drawing itself, at the start and at the end, with their own sounds. They are in the live and in the recording.',
                       children: [
                         _switch('Play the intro when starting', _st.intro, (v) {
                           both(() => _st.intro = v);
                           _st.save();
                         }),
+                        if (_st.intro)
+                          _switch('Sound with the intro', _st.introSound, (v) {
+                            both(() => _st.introSound = v);
+                            _st.save();
+                          }),
                         _switch('Play the outro when ending', _st.outro, (v) {
                           both(() => _st.outro = v);
                           _st.save();
                         }),
+                        if (_st.outro)
+                          _switch('Sound with the outro', _st.outroSound, (v) {
+                            both(() => _st.outroSound = v);
+                            _st.save();
+                          }),
                         if (_phase == _Phase.ready)
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
                               onPressed: () {
                                 Navigator.pop(c);
-                                _stage.intro(_title.text.trim().isEmpty ? 'Title of the live' : _title.text.trim());
+                                _stage.intro(sound: _st.introSound);
                               },
                               child: const Text('Preview the intro'),
                             ),
                           ),
                       ],
                     ),
+                    if (_phase == _Phase.ready)
+                      FormSection(
+                        title: 'Picture sent to Facebook',
+                        note: '720p suits most connections. 1080p is sharper but needs a strong connection (about 5 Mbps up). The copy on this phone is always 1080p. It cannot change once live.',
+                        children: [
+                          Segmented(
+                            options: const [('720', '720p', null), ('1080', '1080p', null)],
+                            value: _st.fullHd ? '1080' : '720',
+                            onChanged: (v) async {
+                              both(() => _st.fullHd = v == '1080');
+                              await _st.save();
+                              await _openCamera();
+                            },
+                          ),
+                        ],
+                      ),
                     if (_phase == _Phase.ready)
                       FormSection(
                         title: 'This live',
@@ -1418,7 +1445,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final ready = _offline || (_s?.ready ?? false);
     final text = [
       if (_offline) 'Offline recording' else if (ready) 'Facebook Page · ready' else 'Facebook · no stream key',
-      '${_portrait ? 'Portrait' : 'Landscape'} 720p',
+      '${_portrait ? 'Portrait' : 'Landscape'} ${liveHeight}p',
       if (_record) 'copy ${_recordHeight}p',
       if (_free >= 0) '${fmtSize(_free)} free',
     ].join(' · ');

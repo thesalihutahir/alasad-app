@@ -89,6 +89,10 @@ flutter:
   assets:
     - assets/images/
     - assets/images/heroes/
+    # The live studio's animations and sounds (Admin app only; made with tool/anim).
+    - path: assets/live/
+      flavors:
+        - admin
 
   fonts:
     - family: Lato

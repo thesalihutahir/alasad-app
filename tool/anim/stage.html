@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Agency; src: url('fonts/AgencyRegular.ttf'); }
+@font-face { font-family: Tajawal; src: url('fonts/Tajawal-Bold.ttf'); font-weight: 700; }
+@font-face { font-family: Tajawal; src: url('fonts/Tajawal-Regular.ttf'); font-weight: 400; }
+html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+#root { position: relative; overflow: hidden; }
+#bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 45%; }
+svg { position: absolute; left: 0; top: 0; }
+</style></head>
+<body><div id="root"><img id="bg"><svg id="s" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script src="paths.js"></script>
+<script src="corners.js"></script>
+<script>
+// ---------------------------------------------------------------------------------------------
+// The foundation's imprint, lower third, tag, intro and outro, redrawn from the real SVG files
+// and animated frame by frame: render(t) draws the moment t (seconds) of the chosen scene.
+// ---------------------------------------------------------------------------------------------
+const GOLD = '#d17600', BROWN = '#432e16', DARK = '#1c1309', WHITE = '#ffffff';
+const NS = 'http://www.w3.org/2000/svg';
+const q = new URLSearchParams(location.search);
+const PORT = q.get('o') === 'port';
+const W = PORT ? 1080 : 1920, H = PORT ? 1920 : 1080;
+const SCENE = q.get('scene') || 'imprint';
+const BG = q.get('bg');
+const root = document.getElementById('root');
+root.style.width = W + 'px'; root.style.height = H + 'px';
+const svg = document.getElementById('s');
+svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+const bg = document.getElementById('bg');
+if (BG) bg.src = BG; else bg.style.display = 'none';
+
+function el(tag, attrs = {}, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = {
+  out: x => 1 - Math.pow(1 - x, 3),
+  in: x => x * x * x,
+  inOut: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
+  back: x => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+  expo: x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x),
+  sine: x => -(Math.cos(Math.PI * x) - 1) / 2,
+};
+const lerp = (a, b, x) => a + (b - a) * x;
+
+const defs = el('defs');
+function shadow(id, dx, dy, sd, op) {
+  const f = el('filter', { id, x: '-30%', y: '-30%', width: '160%', height: '160%' }, defs);
+  el('feDropShadow', { dx, dy, stdDeviation: sd, 'flood-color': '#000', 'flood-opacity': op }, f);
+}
+shadow('sh', 2, 4, 5, 0.38);
+shadow('shBand', +(q.get('sdx')||0), +(q.get('sdy')||4), +(q.get('ssd')||9), +(q.get('sop')||0.45));
+shadow('shSoft', 4, 8, 9, 0.4);
+let uid = 0;
+
+// A filled path that paints itself in along its outline (like a pen): p from 0 to 1.
+class Brush {
+  constructor(parent, d, fill, opts = {}) {
+    this.g = el('g', {}, parent);
+    this.id = 'm' + (uid++);
+    this.mask = el('mask', { id: this.id, maskUnits: 'userSpaceOnUse', x: -20000, y: -20000, width: 60000, height: 60000 }, defs);
+    this.stroke = el('path', { d, fill: 'none', stroke: '#fff', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, this.mask);
+    this.path = el('path', { d, fill, 'fill-rule': 'evenodd' }, this.g);
+    this.len = this.stroke.getTotalLength();
+    const bb = this.stroke.getBBox();
+    this.bb = bb;
+    this.stroke.setAttribute('stroke-width', opts.width || Math.min(Math.max(bb.width, bb.height) * 0.22, 260));
+    this.stroke.setAttribute('stroke-dasharray', this.len + ' ' + this.len);
+    this.outline = null;
+    if (opts.outline) {
+      this.outline = el('path', { d, fill: 'none', stroke: opts.outline, 'stroke-width': opts.outlineWidth || 14, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': this.len + ' ' + this.len }, this.g);
+    }
+    this.set(1);
+  }
+  set(p, outlineP = 0) {
+    p = clamp(p);
+    if (p >= 1) { this.path.removeAttribute('mask'); this.path.style.opacity = 1; }
+    else if (p <= 0) { this.path.style.opacity = 0; }
+    else { this.path.setAttribute('mask', `url(#${this.id})`); this.path.style.opacity = 1; this.stroke.setAttribute('stroke-dashoffset', this.len * (1 - p)); }
+    if (this.outline) {
+      // A gold line travelling along the outline (a moving dash), for the loop and the pen tip.
+      const o = clamp(outlineP);
+      if (o <= 0 || o >= 1) this.outline.style.opacity = 0;
+      else {
+        const dash = this.len * 0.22;
+        this.outline.style.opacity = Math.sin(Math.PI * o);
+        this.outline.setAttribute('stroke-dasharray', `${dash} ${this.len}`);
+        this.outline.setAttribute('stroke-dashoffset', -(this.len + dash) * o + dash);
+      }
+    }
+  }
+}
+
+const P = {};
+for (const [k, arr] of Object.entries(PATHS)) { P[k] = {}; if (Array.isArray(arr)) for (const [id, d] of arr) P[k][id] = d; }
+const LION_ORDER = ['LH7', 'LH8', 'LH9', 'LH6', 'LH5', 'LH1', 'LH4', 'LH3', 'LH2'];
+const WORD_ORDER = ['الأسد', 'مؤسسة', 'التعليميــــــة', 'Curve'];
+
+// ---------------------------------------------------------------------------------------------
+// IMPRINT
+// ---------------------------------------------------------------------------------------------
+function buildImprint() {
+  const g = el('g', { id: 'imprint' });
+  const C = CORNERS[PORT ? 'port' : 'land'];
+  const poly = pts => 'M' + pts.map(p => p.join(',')).join('L') + 'Z';
+  // The corner bands, each slightly larger than the frame edge so it can slide in from outside.
+  const bands = {};
+  for (const key of ['top_brown', 'top_orange', 'bottom_brown', 'bottom_orange']) { // orange in front, as in the original
+    const color = key.endsWith('orange') ? GOLD : BROWN;
+    const wrap = el('g', { filter: 'url(#shBand)' }, g);
+    const inner = el('g', {}, wrap);
+    // Extend the shape past the frame edge a little so sliding never shows a gap.
+    const pts = C[key].map(([x, y]) => [x <= 0.5 ? -40 : x, y]);
+    el('path', { d: poly(pts), fill: color }, inner);
+    const xs = C[key].map(p => p[0]), ys = C[key].map(p => p[1]);
+    bands[key] = { wrap, inner, cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2, top: key.startsWith('top') };
+  }
+  // The logo (real SVG, white), placed where the imprint has it.
+  const L = PORT ? { s: 0.0814, x: 773, y: 47 } : { s: 0.0765, x: 1635, y: 43 };
+  const logoWrap = el('g', { filter: 'url(#sh)' }, g);
+  const logo = el('g', { transform: `translate(${L.x - 14 * L.s},${L.y - 37 * L.s}) scale(${L.s})` }, logoWrap);
+  const lion = LION_ORDER.map(id => new Brush(logo, P.logo[id], WHITE, { outline: GOLD, outlineWidth: 16 }));
+  const words = WORD_ORDER.map(id => new Brush(logo, P.logo[id], WHITE, { outline: GOLD, outlineWidth: 16, width: 420 }));
+  // The faint name in the middle (outline only), Arabic over English.
+  const N = PORT ? { s: 0.0897, x: 145, ar: 1143.5, en: 1261, sw: 3.4 } : { s: 0.1031, x: 507, ar: 616.5, en: 748.5, sw: 2.6 };
+  const nameG = el('g', {}, g);
+  const ar = P.name['مؤســــــسة_الأســــــد_التعليميــــــة'], en = P.name['Al-Asad_Education_Foundation'];
+  const arT = el('g', { transform: `translate(${N.x + 1.5 - 110 * N.s + (PORT ? 3 : 4)},${N.ar - 209 * N.s}) scale(${N.s})` }, nameG);
+  const enT = el('g', { transform: `translate(${N.x + 1.5 - 58 * N.s},${N.en - 1478 * N.s}) scale(${N.s})` }, nameG);
+  const mk = (parent, d) => {
+    const p = el('path', { d, fill: 'none', stroke: WHITE, 'stroke-opacity': 0.3, 'stroke-width': N.sw / N.s, 'stroke-linejoin': 'round' }, parent);
+    const len = p.getTotalLength(); p.setAttribute('stroke-dasharray', `${len} ${len}`); return { p, len };
+  };
+  const names = [mk(arT, ar), mk(enT, en)];
+  return { g, bands, lion, words, names, logoWrap };
+}
+
+// p: 0 = gone, 1 = in place. The bands travel out along the diagonal of their corner.
+function placeBand(b, p, key) {
+  const dist = PORT ? 260 : 300;
+  const dirX = b.top ? 1 : -1, dirY = b.top ? -1 : 1;
+  const k = 1 - p;
+  b.inner.setAttribute('transform', `translate(${dirX * dist * k * 0.6},${dirY * dist * k * 0.8})`);
+  b.wrap.style.opacity = clamp(p * 3);
+}
+
+function imprintIn(I, t) {
+  // 0.0-0.9 bands; 0.35-1.9 lion strokes; 1.1-2.2 the words (right to left); 1.5-2.8 the name.
+  const order = ['top_orange', 'top_brown', 'bottom_orange', 'bottom_brown'];
+  order.forEach((k, i) => placeBand(I.bands[k], ease.back(seg(t, 0.05 + i * 0.12, 0.75 + i * 0.12)), k));
+  I.lion.forEach((b, i) => { const a = 0.35 + i * 0.13; const p = seg(t, a, a + 0.75); b.set(ease.inOut(p), p < 1 && p > 0 ? 0.15 + p * 0.85 : 0); });
+  I.words.forEach((b, i) => { const a = 1.1 + i * 0.18; const p = seg(t, a, a + 0.8); b.set(ease.inOut(p), p < 1 && p > 0 ? p : 0); });
+  I.names.forEach((n, i) => { const p = ease.inOut(seg(t, 1.5 + i * 0.25, 2.8 + i * 0.25)); n.p.setAttribute('stroke-dashoffset', n.len * (1 - p)); });
+}
+function imprintLoop(I, t) {
+  // About 3 seconds every few minutes: a gold light runs through the lion and the words, the bands
+  // breathe out from their corners, and the name is traced again.
+  const order = ['top_orange', 'top_brown', 'bottom_orange', 'bottom_brown'];
+  order.forEach((k, i) => {
+    const b = I.bands[k];
+    const x = seg(t, 0.1 + i * 0.1, 1.3 + i * 0.1);
+    const s = 1 + 0.07 * Math.sin(Math.PI * ease.sine(x));
+    const ox = b.top ? W : 0, oy = b.top ? 0 : H;
+    b.inner.setAttribute('transform', `translate(${ox},${oy}) scale(${s}) translate(${-ox},${-oy})`);
+    b.wrap.style.opacity = 1;
+  });
+  // Each stroke of the lion is wiped away and drawn again by a gold pen, one after another.
+  I.lion.forEach((b, i) => {
+    const a = 0.2 + i * 0.12, x = seg(t, a, a + 1.1);
+    const p = x < 0.35 ? 1 - ease.in(x / 0.35) : ease.inOut((x - 0.35) / 0.65);
+    b.set(x <= 0 || x >= 1 ? 1 : p, x > 0.35 && x < 1 ? (x - 0.35) / 0.65 : 0);
+  });
+  I.words.forEach((b, i) => { const a = 1.2 + i * 0.15; b.set(1, seg(t, a, a + 1.0)); });
+  I.names.forEach((n, i) => {
+    const x = seg(t, 1.2 + i * 0.2, 2.9 + i * 0.2);
+    // The outline fades out a little and is drawn again.
+    const p = x < 0.3 ? 1 - ease.inOut(x / 0.3) : ease.inOut((x - 0.3) / 0.7);
+    n.p.setAttribute('stroke-dashoffset', n.len * (x <= 0 || x >= 1 ? 0 : (x < 0.3 ? -(1 - p) : (1 - p))));
+  });
+}
+function imprintOut(I, t) {
+  // About 1.2 seconds: the name and the words go first, the lion unwinds, the bands slide away.
+  I.names.forEach(n => { const p = 1 - ease.in(seg(t, 0, 0.5)); n.p.setAttribute('stroke-dashoffset', -n.len * (1 - p)); });
+  I.words.forEach((b, i) => b.set(1 - ease.inOut(seg(t, 0.05 + (3 - i) * 0.06, 0.55 + (3 - i) * 0.06))));
+  I.lion.forEach((b, i) => b.set(1 - ease.inOut(seg(t, 0.15 + (8 - i) * 0.05, 0.6 + (8 - i) * 0.05))));
+  const order = ['bottom_brown', 'bottom_orange', 'top_brown', 'top_orange'];
+  order.forEach((k, i) => placeBand(I.bands[k], 1 - ease.in(seg(t, 0.45 + i * 0.08, 1.0 + i * 0.08)), k));
+}
+
+// ---------------------------------------------------------------------------------------------
+// LOWER THIRD and TAG (geometry from the app's traced design, 3200 x 1800 frame)
+// ---------------------------------------------------------------------------------------------
+function rounded(pts, radii) {
+  let d = '';
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n], cur = pts[i], next = pts[(i + 1) % n];
+    const toward = (f, to, r) => { const vx = to[0] - f[0], vy = to[1] - f[1], l = Math.hypot(vx, vy); const k = clamp(r / l, 0, 0.5); return [f[0] + vx * k, f[1] + vy * k]; };
+    const a = toward(cur, prev, radii[i]), b = toward(cur, next, radii[i]);
+    d += (i === 0 ? 'M' : 'L') + a[0] + ',' + a[1] + 'Q' + cur[0] + ',' + cur[1] + ' ' + b[0] + ',' + b[1];
+  }
+  return d + 'Z';
+}
+function bar(left, top, w, h, rTop, rBottom, slope = 0.31) {
+  if (slope < 0) { const lean = -h * slope; return rounded([[left, top], [left + w, top], [left + w - lean, top + h], [left + lean, top + h]], [rTop, rTop, rBottom, rBottom]); }
+  const lean = h * slope;
+  return rounded([[left + lean, top], [left + w - lean, top], [left + w, top + h], [left, top + h]], [rTop, rTop, rBottom, rBottom]);
+}
+function measure(text, font) { const c = measure.c || (measure.c = document.createElement('canvas').getContext('2d')); c.font = font; return c.measureText(text).width; }
+
+function buildLower(name, topic, rtl) {
+  const u = PORT ? W / 1950 : H / 1800;
+  const g = el('g', { id: 'lower' });
+  const textStart = 364, textEnd = 290;
+  const fs = 56 * u;
+  const font = (rtl ? `700 ${fs * 1.05}px Tajawal` : `${fs * 1.18}px Agency`);
+  const tw = Math.max(measure(name, font), topic ? measure(topic, font) : 0);
+  const maxBar = W * (PORT ? 0.94 : 0.9);
+  const barW = clamp(tw + (textStart + textEnd) * u, 1500 * u, maxBar);
+  const nameH = 106 * u, topicH = topic ? 84 * u : 44 * u;
+  const top = PORT ? H * 0.8 : 1472 * u, left = (W - barW) / 2;
+  const flip = el('g', rtl ? { transform: `translate(${W},0) scale(-1,1)` } : {}, g);
+  const whiteD = bar(left + 30 * u, top + nameH - 30 * u, barW - 60 * u + 30 * u * 0.62, topicH + 30 * u, 0, 30 * u);
+  const orangeD = bar(left, top, barW, nameH, 42 * u, 24 * u);
+  // Bars: each in a clip that opens from the medallion's side.
+  const mkClip = () => { const id = 'c' + (uid++); const cp = el('clipPath', { id }, defs); const r = el('rect', { x: left - 40 * u, y: top - 60 * u, width: 0, height: nameH + topicH + 200 * u }, cp); return { id, r }; };
+  const cw = mkClip(), co = mkClip();
+  const whiteG = el('g', { filter: 'url(#shSoft)' }, flip);
+  const whiteIn = el('g', { 'clip-path': `url(#${cw.id})` }, whiteG);
+  const whiteSlide = el('g', {}, whiteIn);
+  el('path', { d: whiteD, fill: WHITE }, whiteSlide);
+  const orangeG = el('g', { filter: 'url(#shSoft)' }, flip);
+  const orangeIn = el('g', { 'clip-path': `url(#${co.id})` }, orangeG);
+  el('path', { d: orangeD, fill: GOLD }, orangeIn);
+  // A thin white light that runs along the orange bar as it opens.
+  const glint = el('rect', { x: 0, y: top, width: 10 * u, height: nameH, fill: WHITE, opacity: 0 }, orangeIn);
+  // Texts (not mirrored), revealed by a wipe in the reading direction.
+  const tx = rtl ? W - (left + textStart * u) : left + textStart * u;
+  const mkText = (str, y, color, size) => {
+    const id = 'c' + (uid++); const cp = el('clipPath', { id }, defs); const r = el('rect', { x: 0, y: y - size * 1.2, width: 0, height: size * 1.8 }, cp);
+    const tg = el('g', { 'clip-path': `url(#${id})` }, g);
+    const te = el('text', { x: tx, y, fill: color, 'font-size': size, 'font-family': rtl ? 'Tajawal' : 'Agency', 'font-weight': rtl ? 700 : 400, 'text-anchor': 'start', direction: rtl ? 'rtl' : 'ltr' }, tg);
+    te.textContent = str;
+    return { r, te, tg, w: measure(str, rtl ? `700 ${size}px Tajawal` : `${size}px Agency`), size };
+  };
+  const nameT = mkText(name, top + nameH / 2 + fs * 0.42, WHITE, rtl ? fs * 1.05 : fs * 1.18);
+  const topicT = topic ? mkText(topic, top + nameH + topicH / 2 + fs * 0.36, BROWN, rtl ? fs * 0.92 : fs * 1.0) : null;
+  // The medallion: orange disc, brown crescent, white disc, the brown lion (real SVG), never mirrored.
+  const md = 263 * u, cx = rtl ? W - (left + 195 * u) : left + 195 * u, cy = top + (topic ? 90 * u : 70 * u);
+  const medG = el('g', { filter: 'url(#shSoft)' }, g);
+  const med = el('g', {}, medG);
+  const k = md / 241;
+  const ring = el('circle', { cx: 0, cy: 0, r: 119.5 * k, fill: GOLD }, med);
+  const cres = el('circle', { cx: (124 - 120.5) * k, cy: (122 - 120.5) * k, r: 108 * k, fill: BROWN }, med);
+  const disc = el('circle', { cx: (130.5 - 120.5) * k, cy: (127.5 - 120.5) * k, r: 104.5 * k, fill: WHITE }, med);
+  const ls = 0.02509 * k;
+  const lionG = el('g', { transform: `translate(${(55 - 120.5) * k - 1365 * ls + 8 * k},${(42 - 120.5) * k - 686 * ls + 4 * k}) scale(${ls})` }, med);
+  const lion = LION_ORDER.map(id => new Brush(lionG, P.lion[id], BROWN, { width: 900 }));
+  // Fit the whole lion inside the white disc with a clear margin (it must never touch the ring).
+  const bb = lionG.getBBox();
+  const fit = (2 * 104.5 * k * 0.74) / Math.hypot(bb.width, bb.height) * 1.18;
+  const dcx = (130.5 - 120.5) * k, dcy = (127.5 - 120.5) * k;
+  // Optical centre: the lion's own artwork centre (x 5000 of its 10000 canvas), i.e. 0.089 x its
+  // height to the left of its box centre, so the mane and the face balance inside the circle.
+  const optical = q.get('optical') === '0' ? 0 : 0.089 * bb.height;
+  lionG.setAttribute('transform', `translate(${dcx - (bb.x + bb.width / 2 + optical) * fit},${dcy - (bb.y + bb.height / 2) * fit + 2 * k}) scale(${fit})`);
+  return { g, u, left, top, barW, nameH, topicH, cw, co, whiteSlide, glint, nameT, topicT, med, medG, cx, cy, ring, cres, disc, lion, rtl, md };
+}
+function lowerSet(L, p) {
+  // p: progress of the in-animation (0..1.6 s); also played backwards (faster) to go out.
+  const t = p;
+  const { u, left, barW, rtl } = L;
+  const full = barW + 200 * u;
+  const oP = ease.expo(seg(t, 0.25, 0.95));
+  const wP = ease.out(seg(t, 0.4, 1.05));
+  // Clips open from the medallion end (left, or right for Arabic: the group is mirrored).
+  L.co.r.setAttribute('width', full * oP);
+  L.cw.r.setAttribute('width', full * wP);
+  L.whiteSlide.setAttribute('transform', `translate(0,${-L.topicH * 0.9 * (1 - ease.out(seg(t, 0.45, 1.1)))})`);
+  const gx = left + barW * oP;
+  L.glint.setAttribute('x', gx - 14 * u); L.glint.setAttribute('opacity', oP > 0 && oP < 1 ? 0.55 * Math.sin(Math.PI * oP) : 0);
+  // Medallion: pops in turning, then the lion draws itself.
+  const mP = seg(t, 0, 0.6);
+  const sc = ease.back(mP), rot = -120 * (1 - ease.out(mP));
+  L.med.setAttribute('transform', `translate(${L.cx},${L.cy}) rotate(${rot}) scale(${sc})`);
+  L.medG.style.opacity = clamp(mP * 4);
+  L.lion.forEach((b, i) => b.set(ease.inOut(seg(t, 0.35 + i * 0.07, 0.95 + i * 0.07))));
+  // Texts wipe in, in reading direction.
+  const wipe = (T, a, b) => {
+    if (!T) return;
+    const x = ease.out(seg(t, a, b));
+    const tx = +T.te.getAttribute('x');
+    if (rtl) { T.r.setAttribute('x', tx - (T.w + 20) * x); T.r.setAttribute('width', (T.w + 40) * x); }
+    else { T.r.setAttribute('x', tx - 10); T.r.setAttribute('width', (T.w + 30) * x); }
+    T.te.setAttribute('transform', `translate(${(rtl ? -1 : 1) * 24 * u * (1 - x)},0)`);
+  };
+  wipe(L.nameT, 0.65, 1.3);
+  wipe(L.topicT, 0.85, 1.6);
+}
+
+function buildTag(text, rtl) {
+  const u = PORT ? W / 1950 : H / 1800;
+  const g = el('g', { id: 'tag' });
+  const fs = 52 * u;
+  const font = rtl ? `700 ${fs}px Tajawal` : `${fs * 1.15}px Agency`;
+  const tw = measure(text, font);
+  const w = clamp(tw + 155 * u, 420 * u, W * 0.6), h = 90 * u;
+  const left = 175 * u, top = (PORT ? 160 : 95) * u;
+  // Always top left, also in Arabic: the foundation's logo is in the top-right corner.
+  const flip = el('g', {}, g);
+  const stripG = el('g', {}, flip);
+  el('path', { d: bar(left + 53 * u, top + h - 6 * u, w - 106 * u, 43 * u, 0, 26 * u, -0.3), fill: WHITE }, stripG);
+  const labelG = el('g', { filter: 'url(#sh)' }, flip);
+  const label = el('g', {}, labelG);
+  el('path', { d: bar(left, top, w, h, 34 * u, 16 * u, 0.17), fill: GOLD }, label);
+  const cx = left + w / 2;
+  const te = el('text', { x: cx, y: top + h / 2 + fs * 0.38, fill: WHITE, 'font-size': rtl ? fs : fs * 1.15, 'font-family': rtl ? 'Tajawal' : 'Agency', 'font-weight': rtl ? 700 : 400, 'text-anchor': 'middle', 'letter-spacing': 0 }, g);
+  te.textContent = text;
+  return { g, u, left, top, w, h, stripG, label, labelG, te, cx };
+}
+function tagSet(T, t) {
+  const { u, left, top, w, h } = T;
+  const lp = ease.back(seg(t, 0, 0.55));
+  // The label drops in from above and settles; the white strip slides out below it; the text spaces in.
+  T.label.setAttribute('transform', `translate(0,${-(top + h + 30 * u) * (1 - lp)})`);
+  T.labelG.style.opacity = clamp(seg(t, 0, 0.15));
+  const sp = ease.out(seg(t, 0.3, 0.75));
+  T.stripG.setAttribute('transform', `translate(0,${-40 * u * (1 - sp)})`);
+  T.stripG.style.opacity = sp;
+  const xp = ease.out(seg(t, 0.4, 0.9));
+  T.te.style.opacity = xp;
+  T.te.setAttribute('letter-spacing', (1 - xp) * 12 * u);
+}
+
+// ---------------------------------------------------------------------------------------------
+// INTRO and OUTRO: the camera melts into soft brand colour, fine flowing lines sweep across,
+// the title appears, then the logo draws itself; the outro ends on the logo.
+// ---------------------------------------------------------------------------------------------
+function buildTitles(title, sub, outro) {
+  const g = el('g', { id: 'titles' });
+  const fid = 'blur' + (uid++);
+  const f = el('filter', { id: fid, x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+  el('feGaussianBlur', { stdDeviation: Math.min(W, H) * 0.09 }, f);
+  const base = el('rect', { x: 0, y: 0, width: W, height: H, fill: DARK }, g);
+  const blobs = el('g', { filter: `url(#${fid})` }, g);
+  const S = Math.min(W, H);
+  const B = [
+    { c: GOLD, r: S * 0.36, x: 0.22, y: 0.28, ax: 0.10, ay: 0.06, f: 0.23, ph: 0 , o: 0.55},
+    { c: '#7a4b12', r: S * 0.42, x: 0.78, y: 0.72, ax: 0.08, ay: 0.08, f: 0.19, ph: 1.7, o: 0.75 },
+    { c: BROWN, r: S * 0.5, x: 0.5, y: 0.5, ax: 0.05, ay: 0.04, f: 0.13, ph: 2.9, o: 0.9 },
+    { c: '#e39a3a', r: S * 0.2, x: 0.68, y: 0.3, ax: 0.07, ay: 0.05, f: 0.31, ph: 4.1, o: 0.35 },
+  ].map(b => ({ ...b, e: el('circle', { r: b.r, fill: b.c, opacity: b.o }, blobs) }));
+  // Fine lines: a ribbon of thin curves that flows across the lower half.
+  const lines = el('g', {}, g);
+  const NL = 26;
+  const L = [];
+  for (let i = 0; i < NL; i++) L.push(el('path', { fill: 'none', stroke: i === Math.floor(NL * 0.35) ? '#ffd9a3' : GOLD, 'stroke-width': i === Math.floor(NL * 0.35) ? 2.4 : 1.3, 'stroke-opacity': i === Math.floor(NL * 0.35) ? 0.95 : 0.22 + 0.3 * Math.sin(Math.PI * i / (NL - 1)) }, lines));
+  // Corner brackets, thin, in gold (a frame for the title).
+  const bracket = el('g', { stroke: GOLD, 'stroke-width': 2, fill: 'none', opacity: 0 }, g);
+  const m = S * 0.06, bl = S * 0.05;
+  for (const [x, y, sx, sy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) el('path', { d: `M${x},${y + sy * bl}V${y}H${x + sx * bl}` }, bracket);
+  // Title and subtitle (Agency, white; subtitle in gold, spaced).
+  const tsize = (PORT ? W * 0.085 : H * 0.085) * (outro ? 0.9 : 1);
+  const words = el('g', {}, g);
+  const tLines = title.split('\n');
+  const tTexts = tLines.map((ln, i) => {
+    const te = el('text', { x: W / 2, y: H * (PORT ? 0.46 : 0.47) + (i - (tLines.length - 1) / 2) * tsize * 1.1, fill: WHITE, 'font-size': tsize, 'font-family': 'Agency', 'text-anchor': 'middle', 'letter-spacing': tsize * 0.04 }, words);
+    te.textContent = ln; return te;
+  });
+  const subT = el('text', { x: W / 2, y: H * (PORT ? 0.46 : 0.47) + tLines.length * tsize * 0.55 + tsize * 0.75, fill: GOLD, 'font-size': tsize * 0.32, 'font-family': 'Agency', 'text-anchor': 'middle', 'letter-spacing': tsize * 0.12 }, words);
+  subT.textContent = sub;
+  const rule = el('rect', { x: W / 2, y: H * (PORT ? 0.46 : 0.47) + tLines.length * tsize * 0.55 + tsize * 0.15, width: 0, height: 2, fill: GOLD }, words);
+  // The logo with the name (real SVG, white; the separator line in gold), drawn in by the pen.
+  const lw = PORT ? W * 0.82 : W * 0.52;
+  const ls = lw / 12349;
+  const logo = el('g', { transform: `translate(${(W - lw) / 2},${H * (PORT ? 0.45 : 0.44) - 1699 * ls / 2}) scale(${ls})` }, g);
+  const lion = LION_ORDER.map(id => new Brush(logo, P.full[id], WHITE, { outline: GOLD, outlineWidth: 22 / (ls * 12) }));
+  const wordB = WORD_ORDER.map(id => new Brush(logo, P.full[id], WHITE, { outline: GOLD, outlineWidth: 22 / (ls * 12), width: 420 }));
+  const sep = el('path', { d: P.full['Separator_Line'], fill: GOLD }, logo);
+  const nameB = ['مؤســــــسة_الأســــــد_التعليميــــــة', 'Al-Asad_Education_Foundation'].map(id => new Brush(logo, P.full[id], WHITE, { width: 700 }));
+  const site = el('text', { x: W / 2, y: H * (PORT ? 0.45 : 0.44) + 1699 * ls / 2 + tsize * 0.9, fill: GOLD, 'font-size': tsize * 0.34, 'font-family': 'Agency', 'text-anchor': 'middle', 'letter-spacing': tsize * 0.1, opacity: 0 }, g);
+  site.textContent = outro ? 'ALASADFOUNDATION.ORG' : '';
+  return { g, base, blobs, B, L, NL, bracket, tTexts, subT, rule, logo, lion, wordB, sep, nameB, site, tsize };
+}
+function wave(i, n, t, along) {
+  // Points of line i at time t: a ribbon that rises from the lower left and flows to the right.
+  const pts = [];
+  const k = i / (n - 1);
+  const yBase = H * (PORT ? 0.72 : 0.7) + (k - 0.5) * H * 0.22;
+  const steps = 40;
+  for (let s = 0; s <= steps; s++) {
+    const x = -W * 0.1 + (W * 1.2) * s / steps;
+    const u = s / steps;
+    const y = yBase
+      + Math.sin(u * 3.2 + t * 0.9 + k * 1.4) * H * 0.07 * (0.6 + k)
+      + Math.sin(u * 7.1 - t * 0.6 + k * 2.2) * H * 0.018
+      - u * H * 0.12 * (1 - k * 0.5);
+    pts.push([x, y]);
+  }
+  let d = 'M' + pts[0].join(',');
+  for (let s = 1; s < pts.length; s++) d += 'L' + pts[s][0].toFixed(1) + ',' + pts[s][1].toFixed(1);
+  return d;
+}
+function titlesSet(T, t, outro) {
+  // Timeline (seconds). Intro: 0-1 melt in; 0.6-2.6 title; 2.6-3.1 title out; 2.8-4.8 logo draws;
+  // 5.2-6.2 melt out back to the camera. Outro: same until the logo; it stays (the live ends on it).
+  const melt = outro ? ease.inOut(seg(t, 0, 1.0)) : ease.inOut(seg(t, 0, 1.0)) * (1 - ease.inOut(seg(t, 5.3, 6.3)));
+  T.base.setAttribute('opacity', melt);
+  T.blobs.setAttribute('opacity', melt);
+  T.B.forEach(b => {
+    b.e.setAttribute('cx', W * (b.x + b.ax * Math.sin(t * b.f * 6.283 + b.ph)));
+    b.e.setAttribute('cy', H * (b.y + b.ay * Math.cos(t * b.f * 5.1 + b.ph)));
+  });
+  // Lines sweep in from the left, flow, and (intro) sweep out to the right.
+  const lin = ease.out(seg(t, 0.2, 1.6));
+  const lout = outro ? 0 : ease.in(seg(t, 5.0, 6.1));
+  T.L.forEach((p, i) => {
+    p.setAttribute('d', wave(i, T.NL, t, 0));
+    const len = 3000;
+    p.setAttribute('stroke-dasharray', `${len} ${len}`);
+    p.setAttribute('stroke-dashoffset', len * (1 - lin) + (-len * lout));
+  });
+  T.bracket.setAttribute('opacity', ease.out(seg(t, 0.5, 1.3)) * (outro ? 1 : 1 - ease.in(seg(t, 4.9, 5.6))));
+  // Title: letters gather in (spacing closes), then lift away.
+  const tin = ease.out(seg(t, 0.6, 1.6)), tout = ease.in(seg(t, 2.6, 3.1));
+  T.tTexts.forEach((te, i) => {
+    const a = clamp(tin * 1.2 - i * 0.15);
+    te.setAttribute('opacity', a * (1 - tout));
+    te.setAttribute('letter-spacing', T.tsize * (0.04 + 0.35 * (1 - ease.out(a))));
+    te.setAttribute('transform', `translate(0,${-T.tsize * 0.4 * tout})`);
+  });
+  const rw = T.tsize * 4.2 * ease.inOut(seg(t, 1.0, 1.8)) * (1 - tout);
+  T.rule.setAttribute('x', W / 2 - rw / 2); T.rule.setAttribute('width', rw);
+  T.subT.setAttribute('opacity', ease.out(seg(t, 1.3, 2.0)) * (1 - tout));
+  T.subT.setAttribute('letter-spacing', T.tsize * (0.12 + 0.2 * (1 - ease.out(seg(t, 1.3, 2.2)))));
+  // Logo: the pen draws the lion, then the words, the gold line grows, the name writes in.
+  const L0 = 2.8;
+  const lgOut = outro ? 0 : ease.in(seg(t, 4.9, 5.5));
+  T.lion.forEach((b, i) => { const a = L0 + i * 0.12; const p = seg(t, a, a + 0.8); b.set(ease.inOut(p) * (1 - lgOut), p > 0 && p < 1 ? p : 0); });
+  T.wordB.forEach((b, i) => { const a = L0 + 0.7 + i * 0.16; const p = seg(t, a, a + 0.8); b.set(ease.inOut(p) * (1 - lgOut), p > 0 && p < 1 ? p : 0); });
+  const sp = ease.inOut(seg(t, L0 + 1.2, L0 + 1.7)) * (1 - lgOut);
+  T.sep.setAttribute('transform', `translate(0,${842 * (1 - sp)}) scale(1,${sp}) translate(0,${-842 * (1 - sp) / Math.max(sp, 0.001) * 0})`);
+  T.sep.style.transformOrigin = '9213px 842px'; T.sep.style.transform = `scaleY(${sp})`; T.sep.removeAttribute('transform');
+  T.nameB.forEach((b, i) => b.set(ease.inOut(seg(t, L0 + 1.3 + i * 0.25, L0 + 2.3 + i * 0.25)) * (1 - lgOut)));
+  T.logo.style.opacity = 1;
+  T.site.setAttribute('opacity', outro ? ease.out(seg(t, L0 + 2.0, L0 + 2.8)) : 0);
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// INTRO / OUTRO v2 (owner, 23 Dec): white with subtle Al-Asad gold, no frame lines, no text;
+// only the animated logo (outro: the website address and the footer's social icons below it).
+// The intro melts into the video at its end; the outro starts see-through over the video's end.
+// ---------------------------------------------------------------------------------------------
+const ICONS = [ // Same order as the website footer: Facebook, YouTube, Instagram, Telegram, X, TikTok.
+  { s: ['M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z'] },
+  { s: ['M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17', 'm10 15 5-3-5-3z'] },
+  { s: ['M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z', 'M17.5 6.5h.01'] },
+  { s: ['M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z', 'm21.854 2.147-10.94 10.939'] },
+  { s: ['M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z'] },
+  { f: 'M19.6 6.7a4.9 4.9 0 0 1-3.8-4.2h-3.4v13.2a2.8 2.8 0 1 1-2-2.7V9.5a6.3 6.3 0 1 0 5.4 6.2V9.2a8.2 8.2 0 0 0 4.8 1.5V7.3a4.9 4.9 0 0 1-1-.6z' },
+];
+function buildCard(outro) {
+  const g = el('g', { id: 'card' });
+  const S = Math.min(W, H);
+  const fid = 'blur' + (uid++);
+  const f = el('filter', { id: fid, x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+  el('feGaussianBlur', { stdDeviation: S * 0.11 }, f);
+  const base = el('rect', { x: -10, y: -10, width: W + 20, height: H + 20, fill: '#fffdf9' }, g);
+  const blobs = el('g', { filter: `url(#${fid})` }, g);
+  const B = [
+    { c: GOLD, r: S * 0.34, x: 0.16, y: 0.22, ax: 0.08, ay: 0.06, f: 0.11, ph: 0, o: 0.16 },
+    { c: '#e9b56a', r: S * 0.42, x: 0.86, y: 0.8, ax: 0.07, ay: 0.06, f: 0.09, ph: 1.7, o: 0.22 },
+    { c: '#f5dcb4', r: S * 0.5, x: 0.6, y: 0.35, ax: 0.06, ay: 0.05, f: 0.07, ph: 2.9, o: 0.45 },
+    { c: GOLD, r: S * 0.18, x: 0.72, y: 0.18, ax: 0.06, ay: 0.05, f: 0.15, ph: 4.1, o: 0.10 },
+  ].map(b => ({ ...b, e: el('circle', { r: b.r, fill: b.c, opacity: b.o }, blobs) }));
+  const lines = el('g', {}, g);
+  const NL = 22, L = [];
+  for (let i = 0; i < NL; i++) L.push(el('path', { fill: 'none', stroke: GOLD, 'stroke-width': i === 8 ? 1.8 : 1.1, 'stroke-opacity': i === 8 ? 0.5 : 0.06 + 0.16 * Math.sin(Math.PI * i / (NL - 1)) }, lines));
+  // The logo with the name (real SVG, its own colours), drawn by a gold pen.
+  const lw = PORT ? W * 0.86 : W * 0.6;
+  const ls = lw / 12349;
+  const cy = H * 0.48;
+  const logoWrap = el('g', {}, g);
+  const logo = el('g', { transform: `translate(${(W - lw) / 2},${cy - 1699 * ls / 2}) scale(${ls})` }, logoWrap);
+  const ow = 26 / (ls * 12);
+  const lion = LION_ORDER.map(id => new Brush(logo, P.full[id], BROWN, { outline: GOLD, outlineWidth: ow }));
+  const wordB = WORD_ORDER.map(id => new Brush(logo, P.full[id], BROWN, { outline: GOLD, outlineWidth: ow, width: 420 }));
+  const sep = el('path', { d: P.full['Separator_Line'], fill: GOLD }, logo);
+  const nameB = ['مؤســــــسة_الأســــــد_التعليميــــــة', 'Al-Asad_Education_Foundation'].map(id => new Brush(logo, P.full[id], BROWN, { width: 700 }));
+  // A soft gold light that sweeps once across the finished logo.
+  let site = null, icons = [];
+  if (outro) {
+    // Smaller, near the bottom with a clear margin (owner, 23 Dec).
+    const fs = PORT ? W * 0.036 : H * 0.034;
+    const y0 = H - (PORT ? H * 0.075 : H * 0.085) - fs * 1.9;
+    site = el('text', { x: W / 2, y: y0, fill: BROWN, 'font-size': fs, 'font-family': 'Agency', 'text-anchor': 'middle', 'letter-spacing': fs * 0.06, opacity: 0 }, g);
+    site.textContent = 'alasadfoundation.org';
+    const isz = fs * 1.05, gap = isz * 0.75, n = ICONS.length;
+    const total = n * isz + (n - 1) * gap;
+    ICONS.forEach((ic, i) => {
+      const x = W / 2 - total / 2 + i * (isz + gap), y = y0 + fs * 0.9;
+      const outer = el('g', { transform: `translate(${x + isz / 2},${y + isz / 2})`, opacity: 0 }, g);
+      const inner = el('g', {}, outer);
+      const k = isz / 24;
+      const ig = el('g', { transform: `scale(${k}) translate(-12,-12)` }, inner);
+      if (ic.f) el('path', { d: ic.f, fill: GOLD }, ig);
+      else for (const d of ic.s) el('path', { d, fill: 'none', stroke: GOLD, 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ig);
+      icons.push({ outer, inner });
+    });
+  }
+  return { g, base, blobs, B, L, NL, logoWrap, logo, lion, wordB, sep, nameB, site, icons };
+}
+function wave2(i, n, t) {
+  const pts = [], k = i / (n - 1);
+  const yBase = H * (PORT ? 0.76 : 0.74) + (k - 0.5) * H * 0.2;
+  for (let s = 0; s <= 40; s++) {
+    const u = s / 40, x = -W * 0.1 + W * 1.2 * u;
+    pts.push([x, yBase + Math.sin(u * 3.0 + t * 0.7 + k * 1.3) * H * 0.06 * (0.6 + k) + Math.sin(u * 6.6 - t * 0.5 + k * 2.1) * H * 0.016 - u * H * 0.1 * (1 - k * 0.5)]);
+  }
+  return 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
+}
+// t: seconds since the card's own start. Returns nothing; sets the whole card.
+function cardSet(C, t, outro, cover) {
+  C.g.style.opacity = cover;
+  C.B.forEach(b => {
+    b.e.setAttribute('cx', W * (b.x + b.ax * Math.sin(t * b.f * 6.283 + b.ph)));
+    b.e.setAttribute('cy', H * (b.y + b.ay * Math.cos(t * b.f * 5.1 + b.ph)));
+  });
+  const lin = ease.out(seg(t, 0.0, 1.6));
+  C.L.forEach((p, i) => {
+    p.setAttribute('d', wave2(i, C.NL, t));
+    p.setAttribute('stroke-dasharray', '3000 3000');
+    p.setAttribute('stroke-dashoffset', 3000 * (1 - lin));
+  });
+  const L0 = 0.45;
+  C.lion.forEach((b, i) => { const a = L0 + i * 0.12; const p = seg(t, a, a + 0.8); b.set(ease.inOut(p), p > 0 && p < 1 ? p : 0); });
+  C.wordB.forEach((b, i) => { const a = L0 + 0.75 + i * 0.16; const p = seg(t, a, a + 0.8); b.set(ease.inOut(p), p > 0 && p < 1 ? p : 0); });
+  const sp = ease.inOut(seg(t, L0 + 1.3, L0 + 1.8));
+  C.sep.style.transformOrigin = '9213px 842px'; C.sep.style.transform = `scaleY(${sp})`;
+  C.nameB.forEach((b, i) => b.set(ease.inOut(seg(t, L0 + 1.45 + i * 0.25, L0 + 2.4 + i * 0.25))));
+  // The finished logo settles: a very slow push in.
+  const sc = 0.97 + 0.03 * ease.out(seg(t, 0, 4.5)) + (outro ? 0 : 0.03 * ease.in(seg(t, 4.3, 5.8)));
+  C.logoWrap.setAttribute('transform', `translate(${W / 2},${H / 2}) scale(${sc}) translate(${-W / 2},${-H / 2})`);
+  if (outro) {
+    const a = L0 + 2.6;
+    const sw = ease.out(seg(t, a, a + 0.6));
+    C.site.setAttribute('opacity', sw);
+    C.site.setAttribute('letter-spacing', (PORT ? W * 0.036 : H * 0.034) * (0.06 + 0.25 * (1 - sw)));
+    C.icons.forEach((ic, i) => {
+      const p = seg(t, a + 0.35 + i * 0.1, a + 0.75 + i * 0.1);
+      ic.outer.setAttribute('opacity', clamp(p * 2));
+      ic.inner.setAttribute('transform', `translate(0,${18 * (1 - ease.out(p))}) scale(${0.6 + 0.4 * ease.back(p)})`);
+    });
+  }
+}
+// ---------------------------------------------------------------------------------------------
+// SCENES (what each preview video shows)
+// ---------------------------------------------------------------------------------------------
+let render;
+function build() {
+const titleText = q.get('title') || 'KARATUN LITTAFIN\nANNAHJUL-HAMEED';
+if (SCENE === 'imprint') {
+  const I = buildImprint();
+  // 0-3 in, hold, 4.2-7.4 the loop animation, hold, 9-10.4 out, 10.8-13.6 in again.
+  render = t => {
+    if (t < 4.2) imprintIn(I, t);
+    else if (t < 8.9) { imprintIn(I, 10); imprintLoop(I, t - 4.2); }
+    else if (t < 10.6) { imprintLoop(I, 99); imprintIn(I, 10); imprintOut(I, t - 8.9); }
+    else imprintIn(I, t - 10.8);
+  };
+} else if (SCENE === 'lower') {
+  const I = buildImprint(); imprintIn(I, 10);
+  const rtl = q.get('lang') === 'ar';
+  const T = buildTag(rtl ? 'كراتون ماكو' : 'Karatun Mako', rtl);
+  const L = buildLower(rtl ? 'الشيخ أبو بكر الأسد' : 'Sheikh Abubakar Al-Asad', rtl ? 'شرح كتاب نهج الحميد' : 'Karatun Littafin Annahjul-Hameed', rtl);
+  render = t => {
+    tagSet(T, t - 0.3);
+    lowerSet(L, t - 0.8);
+    if (t > 6.2) { lowerSet(L, Math.max(0, 1.6 - (t - 6.2) * 2.2)); }
+    if (t > 7.0) tagSet(T, Math.max(0, 1 - (t - 7.0) * 2.4));
+  };
+} else if (SCENE === 'asset') {
+  // Frames for the app (transparent background). what = imprint_in | imprint_loop | imprint_out |
+  // medal | intro | outro.
+  const what = q.get('what');
+  if (what.startsWith('imprint')) {
+    const I = buildImprint();
+    render = t => {
+      if (what === 'imprint_in') imprintIn(I, t);
+      else if (what === 'imprint_loop') { imprintIn(I, 10); imprintLoop(I, t); }
+      else { imprintLoop(I, 99); imprintIn(I, 10); imprintOut(I, t); }
+    };
+  } else if (what === 'medal') {
+    const L = buildLower('Name', 'Topic', false);
+    window.medal = { cx: L.cx, cy: L.cy, md: L.md };
+    render = t => {
+      lowerSet(L, t);
+      for (const r of [L.co.r, L.cw.r, L.nameT.r, L.topicT.r]) r.setAttribute('width', 0);
+    };
+  } else {
+    const C = buildCard(what === 'outro');
+    render = t => cardSet(C, t, what === 'outro', 1);
+  }
+} else if (SCENE === 'intro' || SCENE === 'outro') {
+  const outro = SCENE === 'outro';
+  const I = buildImprint();
+  const C = buildCard(outro);
+  // Intro preview: 0-4.4 card; 4.4-5.2 it turns slightly see-through; 5.2-6.3 it melts into the
+  // video; the imprint comes in after. Outro preview: 0-1.4 video; 1.4-2.6 the card arrives
+  // see-through; 2.6-3.3 it becomes solid; the logo draws from 1.6.
+  render = t => {
+    if (!outro) {
+      const cover = 1 - 0.22 * ease.inOut(seg(t, 4.4, 5.2)) - 0.78 * ease.inOut(seg(t, 5.2, 6.3));
+      cardSet(C, t, false, cover);
+      I.g.style.opacity = 1; imprintIn(I, t - 5.6);
+    } else {
+      const cover = 0.78 * ease.inOut(seg(t, 1.4, 2.6)) + 0.22 * ease.inOut(seg(t, 2.6, 3.3));
+      cardSet(C, t - 1.6, true, cover);
+      imprintIn(I, 10); I.g.style.opacity = 1 - ease.inOut(seg(t, 1.4, 2.4));
+    }
+  };
+}
+}
+window.render = t => { render(t); };
+window.setBg = (scale) => { bg.style.transform = `scale(${scale})`; };
+window.ready = Promise.all([document.fonts.load('40px Agency'), document.fonts.load('700 40px Tajawal'), document.fonts.load('400 40px Tajawal')]).then(() => document.fonts.ready).then(() => { build(); return true; });
+</script></body></html>
