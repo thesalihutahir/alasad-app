@@ -177,8 +177,23 @@ jobs:
               mv keep/alasad-admin-arm32.apk keep/alasad-admin-presentation-arm32.apk
               gh release upload test-build keep/alasad-admin-presentation.apk keep/alasad-admin-presentation-arm32.apk
             fi
+            MODE=$(cat .github/publish-mode-admin 2>/dev/null)
+            # "features": new features under their own names; the crash-fix build the owner was sent stays
+            # as alasad-admin-candidate.apk and is also kept, once, as alasad-admin-crashfix.apk.
+            if [ "$MODE" = "features" ]; then
+              if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-crashfix.apk; then
+                mkdir -p keep3 && gh release download test-build -p alasad-admin-candidate.apk -p alasad-admin-candidate-arm32.apk -D keep3
+                mv keep3/alasad-admin-candidate.apk keep3/alasad-admin-crashfix.apk
+                mv keep3/alasad-admin-candidate-arm32.apk keep3/alasad-admin-crashfix-arm32.apk
+                gh release upload test-build keep3/alasad-admin-crashfix.apk keep3/alasad-admin-crashfix-arm32.apk
+              fi
+              cp alasad-admin.apk alasad-admin-features.apk && cp alasad-admin-arm32.apk alasad-admin-features-arm32.apk
+              cp alasad-admin.apk "alasad-admin-${SHA:0:7}.apk"
+              gh release upload test-build alasad-admin-features.apk alasad-admin-features-arm32.apk "alasad-admin-${SHA:0:7}.apk" --clobber
+              exit 0
+            fi
             # "candidate" uploads under other names until the emulator check has passed.
-            if [ "$(cat .github/publish-mode-admin 2>/dev/null)" = "candidate" ]; then
+            if [ "$MODE" = "candidate" ]; then
               cp alasad-admin.apk alasad-admin-candidate.apk && cp alasad-admin-arm32.apk alasad-admin-candidate-arm32.apk
               gh release upload test-build alasad-admin-candidate.apk alasad-admin-candidate-arm32.apk --clobber
               # The same build under its commit, so a link sent to the owner never changes under them.
