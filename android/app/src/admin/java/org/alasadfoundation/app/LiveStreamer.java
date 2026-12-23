@@ -55,7 +55,7 @@ import io.flutter.view.TextureRegistry;
  *   stop                                          -> {path, bytes}: ends the live and the recording
  *   flip / mute {on}                              -> camera and microphone
  *   keepScreenOn {on}
- *   toGallery {path, name}                        -> moves the recording to the phone's Gallery (Movies/Al-Asad Live)
+ *   toGallery {path, name, keep}                  -> copies the recording to the phone's Gallery (Movies/Al-Asad Live)
  *   close                                         -> releases the camera
  * Events on "alasad/live/events": {type: connected|failed|retrying|disconnected|auth|stats|record|error, ...}
  */
@@ -145,9 +145,10 @@ final class LiveStreamer implements ConnectChecker {
                     case "toGallery": {
                         final String path = call.argument("path");
                         final String name = call.argument("name");
+                        final Boolean keep = call.argument("keep");
                         new Thread(() -> {
                             try {
-                                final String where = toGallery(activity.getApplicationContext(), path, name);
+                                final String where = toGallery(activity.getApplicationContext(), path, name, keep == null || keep);
                                 live.main.post(() -> result.success(where));
                             } catch (Throwable e) {
                                 live.main.post(() -> result.error("gallery_failed", String.valueOf(e.getMessage()), null));
@@ -335,7 +336,7 @@ final class LiveStreamer implements ConnectChecker {
     }
 
     /** Moves a finished recording into the Gallery: Movies/Al-Asad Live. Returns where it went. */
-    private static String toGallery(Context context, String path, String name) throws Exception {
+    private static String toGallery(Context context, String path, String name, boolean keep) throws Exception {
         final File src = new File(path);
         if (!src.exists()) throw new IllegalStateException("The recording is no longer on this phone.");
         final String file = (name == null || name.isEmpty() ? src.getName() : name.replaceAll("[\\\\/:*?\"<>|]", " ").trim() + ".mp4");
@@ -360,8 +361,9 @@ final class LiveStreamer implements ConnectChecker {
             final ContentValues done = new ContentValues();
             done.put(MediaStore.Video.Media.IS_PENDING, 0);
             cr.update(uri, done, null, null);
+            // The app keeps its own copy unless asked not to: a recording is never lost on the way.
             //noinspection ResultOfMethodCallIgnored
-            src.delete();
+            if (!keep) src.delete();
             return "Gallery › Al-Asad Live";
         }
         // Older Android: it stays in the app's own folder, which file managers can open.

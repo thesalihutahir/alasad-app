@@ -52,7 +52,16 @@ class VideoFileField extends StatefulWidget {
   State<VideoFileField> createState() => _VideoFileFieldState();
 }
 
-class _VideoFileFieldState extends State<VideoFileField> {
+class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAliveClientMixin {
+  // The form is a scrolling list that lets go of what is off screen. Without this, scrolling the
+  // video card away stopped its upload, and scrolling back started it again from the beginning
+  // (the crash after a live: the phone's video encoder was started and stopped over and over).
+  @override
+  bool get wantKeepAlive => true;
+
+  // The recording of a live is started once only, whatever happens to this card.
+  static final Set<String> _startedOnce = {};
+
   String _quality = 'small';
   String _stage = ''; // '', prepare, upload
   double _progress = 0;
@@ -79,7 +88,7 @@ class _VideoFileFieldState extends State<VideoFileField> {
   void initState() {
     super.initState();
     final v = widget.initialVideo;
-    if (v != null) {
+    if (v != null && _startedOnce.add('${v.file.path}|${identityHashCode(widget.initialVideo)}')) {
       if (widget.initialQuality != null && videoQualities.any((q) => q.id == widget.initialQuality!.id)) _quality = widget.initialQuality!.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _startUpload(v, widget.initialQuality);
@@ -276,6 +285,7 @@ class _VideoFileFieldState extends State<VideoFileField> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final v = widget.value;
     final empty = _stage.isEmpty;
     return Container(

@@ -371,7 +371,9 @@ class LiveEngine {
   Future<void> mute(bool on) => _ch.invokeMethod('mute', {'on': on});
   Future<void> keepScreenOn(bool on) => _ch.invokeMethod('keepScreenOn', {'on': on}).catchError((Object _) {});
   Future<void> close() => _ch.invokeMethod('close').catchError((Object _) {});
-  Future<String> toGallery(String path, String name) async => await _ch.invokeMethod<String>('toGallery', {'path': path, 'name': name}) ?? '';
+
+  /// Copies a recording into the Gallery (Movies/Al-Asad Live). The app keeps its own copy.
+  Future<String> toGallery(String path, String name) async => await _ch.invokeMethod<String>('toGallery', {'path': path, 'name': name, 'keep': true}) ?? '';
 
   static Future<int> freeSpace(String path) async {
     try {

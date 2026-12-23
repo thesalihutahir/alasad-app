@@ -94,13 +94,51 @@ Future<void> _liveCheck() async {
     final out = await engine.stop();
     await engine.close();
     final ok = connected && out.bytes > 100000;
+    // The recording goes to the Gallery and the app keeps its own copy.
+    var gallery = '';
+    try {
+      gallery = await engine.toGallery(path, 'CI live');
+    } catch (e) {
+      gallery = 'failed:$e';
+    }
+    final kept = File(path).existsSync() && File(path).lengthSync() == out.bytes;
     // ignore: avoid_print
-    print('LIVE_RESULT ok=$ok connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} events=${events.toSet().join(',')}');
+    print('LIVE_RESULT ok=$ok connected=$connected recordBytes=${out.bytes} recordHeight=${r.recordHeight} gallery=$gallery appCopyKept=$kept events=${events.toSet().join(',')}');
+    await _restartCheck(path);
   } catch (e) {
     // ignore: avoid_print
     print('LIVE_RESULT ok=false error=$e events=${events.toSet().join(',')}');
   } finally {
     await sub.cancel();
+  }
+}
+
+/// What the old upload form did to the phone when its card was scrolled away and back: the
+/// encoder started and stopped again and again on a live recording. It must survive that,
+/// then finish one real run.
+Future<void> _restartCheck(String src) async {
+  const ch = MethodChannel('alasad/video');
+  final dir = await getTemporaryDirectory();
+  var errors = <String>[];
+  try {
+    for (var i = 0; i < 6; i++) {
+      final out = '${dir.path}/restart_$i.mp4';
+      final run = ch.invokeMethod('slim', {'path': src, 'out': out, 'side': 480, 'bitrate': 600000, 'audioBitrate': 64000}).catchError((Object e) {
+        errors.add('$e'.split('\n').first);
+        return null;
+      });
+      await Future<void>.delayed(Duration(milliseconds: 300 + 150 * i));
+      await ch.invokeMethod('cancel');
+      await run;
+    }
+    final out = '${dir.path}/restart_final.mp4';
+    await ch.invokeMethod('slim', {'path': src, 'out': out, 'side': 480, 'bitrate': 600000, 'audioBitrate': 64000});
+    final bytes = File(out).existsSync() ? File(out).lengthSync() : 0;
+    // ignore: avoid_print
+    print('RESTART_RESULT ok=${bytes > 10000} finalBytes=$bytes cancelled=${errors.length}');
+  } catch (e) {
+    // ignore: avoid_print
+    print('RESTART_RESULT ok=false error=$e');
   }
 }
 

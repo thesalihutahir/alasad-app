@@ -5,6 +5,7 @@ import '../../ui/shell.dart' show NavBar, NavTab;
 import '../../ui/theme.dart';
 import '../../update/update_check.dart';
 import '../admin_push.dart';
+import '../recordings.dart';
 import 'content_screen.dart';
 import 'home_screen.dart';
 import 'inbox_screen.dart';
@@ -41,6 +42,8 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) checkForUpdate(context, app: 'admin', force: true);
     });
+    // A recording that is not in the Gallery yet (left by a crash, or from an older version) goes there now.
+    Future.delayed(const Duration(seconds: 4), Recordings.backupAll);
   }
 
   @override

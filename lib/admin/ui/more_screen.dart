@@ -14,6 +14,7 @@ import 'info_sheet.dart';
 import 'kit.dart';
 import 'live_screen.dart';
 import 'notify_screen.dart';
+import 'recordings_screen.dart';
 import 'scope.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -53,6 +54,7 @@ class MoreScreen extends StatelessWidget {
         CardList(
           children: [
             item(Icons.live_tv_outlined, 'Go live', const LiveScreen(), note: 'Facebook, with logo and lower third'),
+            item(Icons.video_library_outlined, 'Recordings', const RecordingsScreen(), note: 'Lives and offline recordings kept on this phone'),
             item(Icons.tune_rounded, 'Live control', const LiveControlScreen(), note: 'Change the lower third from this phone'),
             item(Icons.send_outlined, 'App notifications', const NotifyScreen(), cap: 'push.send'),
             item(Icons.volunteer_activism_outlined, 'Donations', const DonationsScreen(), cap: 'finance.read'),

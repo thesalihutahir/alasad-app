@@ -12,12 +12,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../ui/theme.dart';
 import '../api.dart';
 import '../live.dart';
-import '../schema.dart';
+import '../recordings.dart';
 import '../uploads.dart';
 import '../video_upload.dart';
 import 'editor_screen.dart';
 import 'kit.dart';
 import 'live_preview.dart';
+import 'recordings_screen.dart';
 import 'scope.dart';
 
 const _red = Color(0xFFD7372B);
@@ -73,7 +74,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   /// The phone's own connection to Facebook, in words, for the Test check sheet.
   final _phoneState = ValueNotifier<String>('not started');
   int _ticks = 0;
-  bool _record = true;
+  // Every live is recorded on the phone; there is no switch to turn it off (owner, 23 Dec).
+  final bool _record = true;
+  Recording? _rec;
+  String _galleryNote = '';
   int _free = -1;
   bool _starting = false;
 
@@ -105,7 +109,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   Duration _length = Duration.zero;
   String _quality = 'small';
   bool _opened = false;
-  bool _moving = false;
 
   @override
   void initState() {
@@ -127,7 +130,14 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _poll?.cancel();
     _overlayDebounce?.cancel();
     if (_phase == _Phase.onAir) {
-      _engine.stop();
+      // Leaving during a live: the recording is closed, then copied to the Gallery like any other.
+      _engine
+          .stop()
+          .then((_) {
+            Recordings.active = null;
+            return Recordings.backupAll();
+          })
+          .catchError((Object _) {});
       _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     }
     // After the live everything was already let go (see _finish); doing it again here would
@@ -164,7 +174,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       final s = await _svc.load();
       OverlayPainter.setLogo(s.logo, s.logoChip);
       final prefs = await SharedPreferences.getInstance();
-      _record = prefs.getBool('live_record') ?? true;
       _test = prefs.getBool('live_test') ?? false;
       final last = prefs.getString('live_last');
       if (last != null) {
@@ -346,9 +355,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           );
           if (!go) return;
         }
-        final t = DateTime.now();
-        String two(int n) => n.toString().padLeft(2, '0');
-        recordPath = '${dir.path}/live_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}.mp4';
+        _rec = await Recordings.create(title: _title.text.trim(), lang: _lang, kind: 'live', test: _test);
+        recordPath = _rec!.file.path;
       }
       final url = await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
       // From here the shape of the live is fixed: lock the screen as it is.
@@ -368,6 +376,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted && _startedAt != null) setState(() => _elapsed = DateTime.now().difference(_startedAt!));
       });
+      Recordings.active = recordPath;
       await _engine.start(url, recordPath);
       _path = recordPath;
       if (_svc.videoUrl.isNotEmpty) _videoUrl.text = _svc.videoUrl;
@@ -501,6 +510,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _poll?.cancel();
     _clock?.cancel();
     final r = await _engine.stop();
+    Recordings.active = null;
     if (!remote) _svc.status('ended', title: _title.text.trim(), test: _test).catchError((Object _) => false);
     await _engine.foreground(false);
     await _engine.keepScreenOn(false);
@@ -517,79 +527,43 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _length = length;
       _quality = 'small';
     });
+    unawaited(_backup());
+  }
+
+  /// Straight after the live, with no question: the recording is copied to the Gallery, and the
+  /// app keeps its own copy too (Recordings). Nothing is ever deleted by the app.
+  Future<void> _backup() async {
+    final rec = _rec ?? (_path == null ? null : await Recordings.of(_path!));
+    if (rec == null || !rec.file.existsSync()) return;
+    _rec = rec;
+    await rec.update({'title': _title.text.trim(), 'lang': _lang, 'lengthMs': _length.inMilliseconds, 'height': _recordHeight, 'portrait': _portrait});
+    if (mounted) setState(() => _galleryNote = 'Copying it to the Gallery…');
+    try {
+      final where = await Recordings.toGallery(rec);
+      if (mounted) setState(() => _galleryNote = 'Saved in $where');
+    } catch (e) {
+      if (mounted) setState(() => _galleryNote = 'Kept in Recordings on this phone (the Gallery copy failed: $e)');
+    }
   }
 
   // ---- after the live -----------------------------------------------------------------
 
   Future<void> _saveToWebsite() async {
-    final path = _path;
-    if (path == null || !File(path).existsSync()) {
-      toast(context, 'The recording is no longer on this phone.');
+    final rec = _rec ?? (_path == null ? null : await Recordings.of(_path!));
+    if (rec == null || !rec.file.existsSync()) {
+      if (mounted) toast(context, 'The recording is no longer on this phone.');
       return;
     }
     final q = _quality == 'original' ? originalQuality : videoQualities.firstWhere((x) => x.id == _quality);
-    final t = DateTime.now();
-    String two(int n) => n.toString().padLeft(2, '0');
-    await pushFull(
-      context,
-      EditorScreen(
-        def: collections['videos']!,
-        preset: EditorPreset(
-          values: {'title': _title.text.trim(), 'date': '${t.year}-${two(t.month)}-${two(t.day)}', 'category': _lang == 'ar' ? 'Arabic' : (_lang == 'ha' ? 'Hausa' : 'English')},
-          video: ChosenVideo(File(path), path.split('/').last, _bytes),
-          quality: q,
-        ),
-      ),
-    );
+    if (!mounted) return;
+    await uploadRecording(context, rec, q);
     if (mounted) setState(() => _opened = true);
   }
 
-  Future<void> _keepOnPhone() async {
-    final path = _path;
-    if (path == null || !File(path).existsSync()) {
-      if (mounted) Navigator.pop(context);
-      return;
-    }
-    setState(() => _moving = true);
-    try {
-      final where = await _engine.toGallery(path, _title.text.trim().isEmpty ? 'Al-Asad Live' : _title.text.trim());
-      if (!mounted) return;
-      toast(context, 'Saved in $where');
-      Navigator.pop(context);
-    } catch (e) {
-      if (mounted) toast(context, 'Could not move it to the Gallery: $e');
-    } finally {
-      if (mounted) setState(() => _moving = false);
-    }
-  }
-
-  /// Back to the camera for another live. A recording still here goes to the Gallery first, so nothing is lost.
+  /// Back to the camera for another live. The recording is already kept (Recordings and the Gallery).
   Future<void> _again() async {
-    final path = _path;
-    if (path != null && File(path).existsSync()) {
-      setState(() => _moving = true);
-      try {
-        final where = await _engine.toGallery(path, _title.text.trim().isEmpty ? 'Al-Asad Live' : _title.text.trim());
-        if (mounted) toast(context, 'The recording is saved in $where');
-      } catch (e) {
-        if (mounted) {
-          setState(() => _moving = false);
-          toast(context, 'Could not move the recording to the Gallery: $e');
-        }
-        return;
-      }
-    }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LiveScreen()));
-  }
-
-  Future<void> _deleteRecording() async {
-    final ok = await confirm(context, title: 'Delete the recording from this phone?', message: 'Do this only if it is saved on the website.', action: 'Delete', danger: true);
-    if (!ok || _path == null) return;
-    try {
-      await File(_path!).delete();
-    } catch (_) {}
-    if (mounted) Navigator.pop(context);
   }
 
   // ---- sheets -------------------------------------------------------------------------
@@ -738,10 +712,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               padding: EdgeInsets.only(bottom: 8),
                               child: Text('Private test: nothing shows in our app and nobody is notified.', style: TextStyle(color: Brand.muted, fontSize: 13)),
                             ),
-                          _switch('Save a copy on this phone', _record, (v) async {
-                            both(() => _record = v);
-                            (await SharedPreferences.getInstance()).setBool('live_record', v);
-                          }),
+                          const Padding(
+                            padding: EdgeInsets.only(top: 4),
+                            child: Text('A copy is always recorded on this phone and put in the Gallery when the live ends.', style: TextStyle(color: Brand.muted, fontSize: 12.5)),
+                          ),
                         ],
                       ),
                     if (_phase == _Phase.onAir && _serverOk && !s.pageMode)
@@ -1495,23 +1469,44 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     height: 56,
                     child: FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: Brand.brownDark, shape: const StadiumBorder()),
-                      onPressed: _moving ? null : _saveToWebsite,
+                      onPressed: _saveToWebsite,
                       child: Text(_opened ? 'Open the upload again' : 'Save to website', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _moving ? null : _keepOnPhone,
-                    child: Text(
-                      _moving ? 'Moving it to the Gallery…' : (_opened ? 'Done (move the recording to the Gallery)' : 'Not now (keep it in the Gallery)'),
-                      style: const TextStyle(color: Brand.brown),
-                    ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(
+                        _galleryNote.startsWith('Saved') ? Icons.check_circle_rounded : Icons.photo_library_outlined,
+                        size: 18,
+                        color: _galleryNote.startsWith('Saved') ? const Color(0xFF2E7D4F) : Brand.brown,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(_galleryNote.isEmpty ? 'Copying it to the Gallery…' : _galleryNote, style: const TextStyle(fontSize: 13, color: Brand.brown)),
+                      ),
+                    ],
                   ),
-                  if (_opened)
-                    TextButton(
-                      onPressed: _moving ? null : _deleteRecording,
-                      child: const Text('Delete it from this phone', style: TextStyle(color: _red)),
-                    ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => pushFull(context, const RecordingsScreen()),
+                        child: const Text(
+                          'All recordings',
+                          style: TextStyle(color: Brand.brown, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(color: Brand.brown, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
                 ] else
                   GoldButton('Done', onTap: () => Navigator.pop(context)),
                 if (_test) ...[
@@ -1534,7 +1529,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   height: 52,
                   child: FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: _red, shape: const StadiumBorder()),
-                    onPressed: _moving ? null : _again,
+                    onPressed: _again,
                     child: const Text(
                       'Go live again',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),

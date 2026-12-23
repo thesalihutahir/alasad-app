@@ -1,0 +1,274 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/theme.dart';
+import '../live.dart';
+import '../recordings.dart';
+import '../schema.dart';
+import '../video_upload.dart';
+import 'editor_screen.dart';
+import 'kit.dart';
+
+const _red = Color(0xFFD93A2B);
+
+/// The three sizes a recording can go to the website in (the same choice as after a live).
+Future<VideoQuality?> pickRecordingQuality(BuildContext context, Recording r) {
+  final mins = r.lengthMs / 60000;
+  String est(int bitrate) => mins <= 0 ? '' : ' · about ${fmtSize((bitrate + videoAudioBitrate) / 8 * mins * 60)}';
+  return showModalBottomSheet<VideoQuality>(
+    context: context,
+    backgroundColor: Brand.sand,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Save to website',
+              style: TextStyle(fontFamily: 'Agency', fontSize: 26, color: Brand.brownDark),
+            ),
+            const SizedBox(height: 4),
+            const Text('Choose the size. You choose the playlist and the notification on the next page.', style: TextStyle(fontSize: 13, color: Brand.muted)),
+            const SizedBox(height: 12),
+            for (final q in [...videoQualities, originalQuality])
+              Card(
+                color: Colors.white,
+                elevation: 0,
+                margin: const EdgeInsets.only(bottom: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                child: ListTile(
+                  title: Text(
+                    q.label,
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                  ),
+                  subtitle: Text(
+                    q.side == 0 ? '${r.height > 0 ? '${r.height}p · ' : ''}${fmtSize(r.bytes)} · for special recordings' : '${q.side}p${est(q.bitrate)}',
+                    style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: Brand.brown),
+                  onTap: () => Navigator.pop(c, q),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Opens the new-video form with the recording attached; marks it "on the website" once saved.
+Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q) async {
+  if (!r.file.existsSync()) {
+    toast(context, 'The recording is no longer on this phone.');
+    return;
+  }
+  final t = r.at;
+  String two(int n) => n.toString().padLeft(2, '0');
+  final saved = await pushFull<bool>(
+    context,
+    EditorScreen(
+      def: collections['videos']!,
+      preset: EditorPreset(
+        values: {'title': r.title, 'date': '${t.year}-${two(t.month)}-${two(t.day)}', 'category': r.lang == 'ar' ? 'Arabic' : (r.lang == 'ha' ? 'Hausa' : 'English')},
+        video: ChosenVideo(r.file, r.name, r.bytes),
+        quality: q,
+      ),
+    ),
+  );
+  if (saved == true) await r.update({'website': true});
+}
+
+/// Every live and offline recording kept on this phone: save to the website or the Gallery later.
+class RecordingsScreen extends StatefulWidget {
+  const RecordingsScreen({super.key});
+
+  @override
+  State<RecordingsScreen> createState() => _RecordingsScreenState();
+}
+
+class _RecordingsScreenState extends State<RecordingsScreen> {
+  List<Recording>? _items;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final items = await Recordings.list();
+      if (!mounted) return;
+      setState(() => _items = items);
+      // Anything not in the Gallery yet goes there now (a recording is never kept in one place only).
+      for (final r in items) {
+        if (!r.inGallery && r.file.path != Recordings.active) unawaited(_gallery(r, quiet: true));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _gallery(Recording r, {bool quiet = false}) async {
+    setState(() {});
+    try {
+      final where = await Recordings.toGallery(r);
+      if (mounted && !quiet) toast(context, 'Saved in $where');
+    } catch (e) {
+      if (mounted) toast(context, 'Could not copy it to the Gallery: $e');
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _website(Recording r) async {
+    final q = await pickRecordingQuality(context, r);
+    if (q == null || !mounted) return;
+    await uploadRecording(context, r, q);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _delete(Recording r) async {
+    final ok = await confirm(
+      context,
+      title: 'Remove it from the app?',
+      message: 'The copy in ${r.gallery} stays on this phone. Delete that one from the Gallery yourself when you no longer need it.',
+      action: 'Remove',
+      danger: true,
+    );
+    if (!ok) return;
+    await Recordings.delete(r);
+    if (mounted) setState(() => _items?.remove(r));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    return AdminPage(
+      title: 'Recordings',
+      padBottom: 24,
+      onRefresh: _load,
+      children: [
+        const Text(
+          'Every live is recorded on this phone, and so is every offline recording. Each one is also copied to Gallery › Al-Asad Live. Nothing is deleted unless you delete it.',
+          style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
+        ),
+        const SizedBox(height: 14),
+        if (_error != null)
+          Text(_error!, style: const TextStyle(color: _red))
+        else if (items == null)
+          const Padding(
+            padding: EdgeInsets.all(40),
+            child: Center(child: CircularProgressIndicator(color: Brand.gold)),
+          )
+        else if (items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Text(
+              'No recordings on this phone yet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Brand.muted),
+            ),
+          )
+        else
+          for (final r in items) _card(r),
+      ],
+    );
+  }
+
+  Widget _card(Recording r) {
+    final t = r.at;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final when = '${t.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.month - 1]} ${t.year}, ${two(t.hour)}:${two(t.minute)}';
+    final busy = Recordings.copying(r.file.path);
+    final recording = r.file.path == Recordings.active;
+    Widget chip(IconData icon, String text, {bool on = true}) => Container(
+      margin: const EdgeInsets.only(right: 6, top: 6),
+      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+      decoration: BoxDecoration(color: on ? const Color(0xFFEAF5EC) : const Color(0xFFF3EDE4), borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: on ? const Color(0xFF2E7D4F) : Brand.brown),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: on ? const Color(0xFF2E7D4F) : Brand.brown),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      r.kind == 'offline' ? 'OFFLINE RECORDING' : (r.test ? 'LIVE · PRIVATE TEST' : 'LIVE'),
+                      style: const TextStyle(color: Brand.gold, fontWeight: FontWeight.w800, fontSize: 11, letterSpacing: 0.6),
+                    ),
+                    Text(
+                      r.title,
+                      style: const TextStyle(fontFamily: 'Agency', fontSize: 22, color: Brand.brownDark, height: 1.15),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [when, if (r.lengthMs > 0) fmtClock(Duration(milliseconds: r.lengthMs)), fmtSize(r.bytes), if (r.height > 0) '${r.height}p'].join(' · '),
+                      style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                    ),
+                  ],
+                ),
+              ),
+              if (r.inGallery && !recording)
+                IconButton(
+                  tooltip: 'Remove from the app',
+                  onPressed: () => _delete(r),
+                  icon: const Icon(Icons.delete_outline_rounded, color: Brand.muted),
+                ),
+            ],
+          ),
+          Wrap(
+            children: [
+              if (recording)
+                chip(Icons.fiber_manual_record, 'Recording now', on: false)
+              else if (r.inGallery)
+                chip(Icons.check_rounded, 'In ${r.gallery}')
+              else
+                chip(Icons.photo_library_outlined, busy ? 'Copying to the Gallery…' : 'Not in the Gallery yet', on: false),
+              if (r.onWebsite) chip(Icons.check_rounded, 'Saved to the website'),
+            ],
+          ),
+          if (!recording) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: GoldButton(r.onWebsite ? 'Upload again' : 'Save to website', dark: true, icon: Icons.cloud_upload_outlined, onTap: () => _website(r)),
+                ),
+                if (!r.inGallery) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: GoldButton('Save to Gallery', outline: true, busy: busy, onTap: busy ? null : () => _gallery(r)),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

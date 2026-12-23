@@ -182,6 +182,13 @@ jobs:
               cp alasad-admin.apk alasad-admin-candidate.apk && cp alasad-admin-arm32.apk alasad-admin-candidate-arm32.apk
               gh release upload test-build alasad-admin-candidate.apk alasad-admin-candidate-arm32.apk --clobber
             else
+              # The build the owner tested on 23 Dec morning stays available under its own name.
+              if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-23dec.apk; then
+                mkdir -p keep2 && gh release download test-build -p alasad-admin.apk -p alasad-admin-arm32.apk -D keep2
+                mv keep2/alasad-admin.apk keep2/alasad-admin-23dec.apk
+                mv keep2/alasad-admin-arm32.apk keep2/alasad-admin-23dec-arm32.apk
+                gh release upload test-build keep2/alasad-admin-23dec.apk keep2/alasad-admin-23dec-arm32.apk
+              fi
               gh release upload test-build alasad-admin.apk alasad-admin-arm32.apk --clobber
             fi
             exit 0

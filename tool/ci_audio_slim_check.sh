@@ -70,6 +70,14 @@ case "$lline" in
   *"ok=true"*) echo "going live works" ;;
   *) echo "::warning::Live check did not pass: ${lline:-no result}"; adb logcat -d | grep -iE "pedro|LiveStreamer|Camera2|rtmp|GlStream|exception" | tail -60 ;;
 esac
+rline=""
+for i in $(seq 1 24); do
+  rline=$(adb logcat -d 2>/dev/null | grep -m1 "RESTART_RESULT" || true)
+  [ -n "$rline" ] && break
+  sleep 5
+done
+echo "${rline:-RESTART_RESULT none}" | tee media-check/restart-result.txt
+if adb shell pidof org.alasadfoundation.app.admin >/dev/null 2>&1; then echo "admin app still running after the restart check"; else echo "::warning::admin app is not running after the restart check"; fi
 case "$vline" in
   *"ok=true"*) [ "$service" = "yes" ] && echo "video slimmer works" || { echo "::error::Video slimmer ran but its foreground service was not seen"; exit 1; } ;;
   *) echo "::error::Admin video slimmer check failed: ${vline:-no result}"; grep -iE "VideoSlimmer|Transformer|ExportException|MediaCodec|flutter|exception" media-check/video-slim-logcat.txt | tail -60; exit 1 ;;
