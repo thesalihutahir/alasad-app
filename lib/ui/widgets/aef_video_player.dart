@@ -609,7 +609,7 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
       overflow: TextOverflow.ellipsis,
       textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
       textAlign: ar ? TextAlign.right : TextAlign.left,
-      style: ar ? const TextStyle(fontFamily: 'Tajawal', fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white) : agencyStyle(24, color: Colors.white),
+      style: ar ? const TextStyle(fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white) : agencyStyle(16, color: Colors.white, height: 1.35),
     );
   }
 

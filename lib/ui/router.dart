@@ -15,6 +15,7 @@ import 'screens/notifications_screen.dart';
 import 'screens/programs_screen.dart';
 import 'screens/ebooks_screen.dart';
 import 'screens/gallery_screen.dart';
+import 'screens/live_screen.dart';
 import 'screens/media_screen.dart';
 import 'screens/placeholder_screen.dart';
 import 'screens/podcasts_screen.dart';
@@ -82,6 +83,7 @@ void go(BuildContext context, String path) {
     '/programs' => const ProgramsScreen(),
     '/events' => const EventsScreen(),
     '/notifications' => const NotificationsScreen(),
+    '/live' => const LiveScreen(),
     '/about' => const AboutScreen(),
     '/faq' => const FaqScreen(),
     '/terms-and-policies' => const TermsScreen(),

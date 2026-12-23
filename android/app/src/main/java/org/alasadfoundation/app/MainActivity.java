@@ -27,6 +27,7 @@ public class MainActivity extends AudioServiceActivity {
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        VideoFrames.register(engine.getDartExecutor().getBinaryMessenger());
         pip = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "alasad/pip");
         pip.setMethodCallHandler((call, result) -> {
             switch (call.method) {

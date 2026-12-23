@@ -71,6 +71,7 @@ class _VideoScreenState extends State<VideoScreen> {
               shape: CoverShape.none,
               backdrop: youtubeThumb(v),
               backLabel: 'Videos',
+              titleAbove: true,
               onBack: () => Navigator.of(context).maybePop(),
               top: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
@@ -91,16 +92,17 @@ class _VideoScreenState extends State<VideoScreen> {
                     ? AspectRatio(aspectRatio: 16 / 9, child: Img(youtubeThumb(v)))
                     : YoutubeBox(videoId: v.s('videoId'), thumbnail: youtubeThumb(v)),
               ),
-              chips: ['Now watching', v.s('category')],
+              chips: [v.s('category'), if (pl != null) 'Series'],
               subtitle: v.s('playlist'),
-              meta: [longDate(v.d('date') ?? v.d('createdAt')), if (c.offline && file == null) 'Videos play from YouTube and need internet'].where((x) => x.isNotEmpty).join('  ·  '),
-              child: file == null ? null : VideoDownloadAction(collection: 'videos', item: v, file: file, thumbnail: youtubeThumb(v)),
+              onSubtitle: pl == null ? null : () => push(context, VideoPlaylistScreen(id: pl.id)),
             ),
             InfoStrip(
               facts: [
+                (icon: Icons.calendar_today_rounded, label: longDate(v.d('date') ?? v.d('createdAt'))),
                 if (v.s('duration').isNotEmpty || (file?.duration ?? 0) > 0) (icon: Icons.schedule_rounded, label: v.s('duration').isNotEmpty ? v.s('duration') : formatDuration(Duration(seconds: file!.duration.round()))),
                 if (v.n('views') > 0) (icon: Icons.visibility_outlined, label: '${v.n('views')} views'),
               ],
+              bottom: file == null ? null : VideoDownloadAction(collection: 'videos', item: v, file: file, thumbnail: youtubeThumb(v), light: true),
               trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true),
             ),
             if (v.s('description').isNotEmpty) Panel(title: 'About this video', icon: Icons.info_outline_rounded, child: Prose(v.s('description'))),

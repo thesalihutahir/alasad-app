@@ -47,6 +47,7 @@ dependencies:
   youtube_player_iframe: ^6.0.4
   pdfrx: ^3.7.1
   url_launcher: ^6.3.3
+  webview_flutter: ^4.14.1
   share_plus: ^13.3.1
   path_drawing: ^1.0.1
   flutter_markdown_plus: ^1.1.0

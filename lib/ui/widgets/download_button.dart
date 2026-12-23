@@ -162,7 +162,10 @@ class DownloadAction extends StatelessWidget {
 /// Header button that saves an uploaded video for offline watching. The size
 /// is on the button, so people know how big it is before they tap.
 class VideoDownloadAction extends StatelessWidget {
-  const VideoDownloadAction({super.key, required this.collection, required this.item, required this.file, this.thumbnail});
+  const VideoDownloadAction({super.key, required this.collection, required this.item, required this.file, this.thumbnail, this.light = false});
+
+  /// Sand pill for white cards (the strip under the player).
+  final bool light;
   final String collection;
   final Map<String, dynamic> item;
   final VideoFile file;
@@ -171,8 +174,55 @@ class VideoDownloadAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final downloads = AppScope.of(context).downloads;
+    final key = Downloads.key(SavedKind.video, '${item['id']}');
+    if (light) {
+      return ListenableBuilder(
+        listenable: downloads,
+        builder: (context, _) {
+          final state = downloads.stateOf(key);
+          final p = downloads.progressOf(key);
+          final label = switch (state) {
+            DownloadState.done => 'Saved offline',
+            DownloadState.running => 'Saving ${(p * 100).round()}%',
+            DownloadState.queued => 'Waiting…',
+            DownloadState.failed => 'Try again',
+            DownloadState.none => file.size > 0 ? 'Download · ${formatBytes(file.size)}' : 'Download',
+          };
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: Material(
+              color: state == DownloadState.done ? Brand.brownDark : Brand.sand,
+              borderRadius: BorderRadius.circular(30),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(30),
+                onTap: switch (state) {
+                  DownloadState.done => null,
+                  DownloadState.running || DownloadState.queued => () => downloads.cancel(key),
+                  _ => () => downloads.downloadVideo(collection, item, thumbnail: thumbnail),
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        state == DownloadState.done ? Icons.download_done_rounded : (state == DownloadState.running || state == DownloadState.queued ? Icons.close_rounded : Icons.download_rounded),
+                        size: 17,
+                        color: state == DownloadState.done ? Colors.white : Brand.brownDark,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: state == DownloadState.done ? Colors.white : Brand.brownDark)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
     return DownloadAction(
-      saveKey: Downloads.key(SavedKind.video, '${item['id']}'),
+      saveKey: key,
       label: file.size > 0 ? 'Download video · ${formatBytes(file.size)}' : 'Download video',
       onStart: () => downloads.downloadVideo(collection, item, thumbnail: thumbnail),
     );

@@ -1,9 +1,12 @@
+import 'dart:io';
+
 // Building blocks that reproduce the website's mobile layout:
 // header with menu button and logo, brown side menu, page heroes,
 // section titles, dashed "View all" buttons, search and filter pills, footer.
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/video_cover.dart';
 import 'app_scope.dart';
 import 'router.dart';
 import 'shell.dart';
@@ -28,6 +31,7 @@ class Img extends StatelessWidget {
     const fallback = Image(image: AssetImage('assets/images/fallback.webp'), fit: BoxFit.cover);
     if (s == null || s.isEmpty) return fallback;
     if (s.startsWith('assets/')) return Image.asset(s, fit: fit, alignment: alignment);
+    if (s.startsWith('frame:')) return _FrameCover(s, fit: fit, alignment: alignment);
     return CachedNetworkImage(
       imageUrl: s,
       fit: fit,
@@ -35,6 +39,30 @@ class Img extends StatelessWidget {
       fadeInDuration: const Duration(milliseconds: 200),
       placeholder: (_, _) => Container(color: const Color(0xFFF3EFE9)),
       errorWidget: (_, _, _) => fallback,
+    );
+  }
+}
+
+/// A cover taken from the video itself, for uploaded videos without one.
+class _FrameCover extends StatelessWidget {
+  const _FrameCover(this.token, {required this.fit, required this.alignment});
+  final String token;
+  final BoxFit fit;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget show(String path) => Image.file(File(path), fit: fit, alignment: alignment, errorBuilder: (_, _, _) => const Img(null));
+    final have = VideoCovers.ready(token);
+    if (have != null) return show(have);
+    return FutureBuilder<String?>(
+      future: VideoCovers.of(token),
+      builder: (context, snap) {
+        final p = snap.data;
+        if (p != null) return show(p);
+        if (snap.connectionState == ConnectionState.done) return const Img(null);
+        return Container(color: const Color(0xFFF3EFE9));
+      },
     );
   }
 }

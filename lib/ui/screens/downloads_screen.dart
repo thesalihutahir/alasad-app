@@ -173,14 +173,19 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                       ),
                     ),
                     const SizedBox(height: 9),
-                    Row(
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
                       children: [
-                        for (final k in SavedKind.values) ...[
-                          Icon(Icons.circle, size: 8, color: _kindColor[k]),
-                          const SizedBox(width: 5),
-                          Text('${_kindLabel[k]} ${formatBytes(bytesOf(k))}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                          const SizedBox(width: 12),
-                        ],
+                        for (final k in SavedKind.values)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.circle, size: 8, color: _kindColor[k]),
+                              const SizedBox(width: 5),
+                              Text('${_kindLabel[k]} ${formatBytes(bytesOf(k))}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                            ],
+                          ),
                       ],
                     ),
                   ],

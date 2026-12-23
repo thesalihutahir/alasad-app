@@ -8,6 +8,7 @@ import 'data/firestore_rest.dart';
 import 'services/audio_handler.dart';
 import 'services/downloads.dart';
 import 'services/pip.dart';
+import 'services/video_cover.dart';
 import 'services/player.dart';
 import 'services/push.dart';
 import 'ui/app_scope.dart';
@@ -31,6 +32,8 @@ Future<void> main() async {
   final player = Player(api, downloads, audio);
 
   Pip.init();
+  VideoCovers.localVideo = (id) => downloads.localPath(Downloads.key(SavedKind.video, id));
+  await VideoCovers.init();
   runApp(AlAsadApp(content: content, downloads: downloads, player: player));
 
   // Android 13+ asks before showing notifications (downloads, pushes).

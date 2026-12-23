@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/content.dart';
 import '../../data/models.dart';
+import '../../data/video_file.dart';
+import '../../services/video_cover.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../router.dart';
@@ -16,6 +18,8 @@ import 'podcast_play_screen.dart';
 String? youtubeThumb(Doc d) {
   final t = d.opt('thumbnail');
   if (t != null) return t;
+  // Uploaded video without a cover: a frame from the video (made on the phone).
+  if (videoFileOf(d) != null && d.id.isNotEmpty) return VideoCovers.token(d.s('_col').isEmpty ? (d.containsKey('show') || d.containsKey('showId') ? 'podcasts' : 'videos') : d.s('_col'), d.id);
   final v = d.s('videoId');
   return v.isEmpty ? null : 'https://img.youtube.com/vi/$v/hqdefault.jpg';
 }
@@ -30,7 +34,10 @@ List<Doc> byDate(List<Doc> list, {required bool newestFirst}) {
 }
 
 /// Podcast episode as a playable/downloadable audio (when it has an audio file).
-AudioItem? episodeAudio(Doc ep) => ep.s('audioUrl').isEmpty ? null : AudioItem.fromPodcast(ep).withCover(youtubeThumb(ep));
+AudioItem? episodeAudio(Doc ep) => ep.s('audioUrl').isEmpty ? null : AudioItem.fromPodcast(ep).withCover(webCover(youtubeThumb(ep)));
+
+/// A cover the media notification can load (not a frame made on the phone).
+String? webCover(String? c) => c == null || c.startsWith('frame:') ? null : c;
 
 class EpisodeRow extends StatelessWidget {
   const EpisodeRow({super.key, required this.ep});

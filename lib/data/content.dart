@@ -82,7 +82,7 @@ class ContentStore extends ChangeNotifier {
     if (!_lists.containsKey(collection)) {
       final cached = await _readCache(collection);
       if (cached is List) {
-        _lists[collection] = [for (final x in cached) _revive(Map<String, dynamic>.from(x as Map))];
+        _lists[collection] = [for (final x in cached) _revive(Map<String, dynamic>.from(x as Map))..['_col'] = collection];
         notifyListeners();
       }
     }
@@ -91,7 +91,7 @@ class ContentStore extends ChangeNotifier {
       final now = DateTime.now();
       final raw = await api.list(collection, orderBy: _orderBy[collection]);
       final live = raw.where((m) => isLive(m, now)).toList();
-      _lists[collection] = live;
+      _lists[collection] = [for (final m in live) m..['_col'] = collection];
       offline = false;
       await _writeCache(collection, live);
     } catch (_) {
@@ -105,7 +105,7 @@ class ContentStore extends ChangeNotifier {
 
   /// Loads a single document such as general_settings/homepage.
   Future<Doc?> loadDoc(String path) async {
-    if (!_ready) return null;
+    if (!_ready) return _docs[path];
     if (!_docs.containsKey(path)) {
       final cached = await _readCache(path);
       if (cached is Map) _docs[path] = _revive(Map<String, dynamic>.from(cached));
@@ -124,7 +124,7 @@ class ContentStore extends ChangeNotifier {
   /// Fills the store without network or disk, for tests and previews.
   @visibleForTesting
   void seed(Map<String, List<Doc>> lists, [Map<String, Doc> docs = const {}]) {
-    _lists.addAll(lists);
+    lists.forEach((k, v) => _lists[k] = [for (final m in v) m..['_col'] = k]);
     _docs.addAll(docs);
     notifyListeners();
   }

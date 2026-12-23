@@ -96,6 +96,21 @@ class _PressableState extends State<Pressable> {
 
 enum CoverShape { book, square, wide, none }
 
+class _HeaderChip extends StatelessWidget {
+  const _HeaderChip(this.text, {required this.first});
+  final String text;
+  final bool first;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(color: first ? Brand.gold : Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(30)),
+    child: Text(
+      text.toUpperCase(),
+      style: TextStyle(color: first ? Colors.white : Colors.white.withValues(alpha: 0.85), fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1),
+    ),
+  );
+}
+
 /// Dark header card for a single item: blurred cover behind, the cover itself,
 /// chips (first one gold), title, subtitle, meta and actions.
 class DetailHeader extends StatelessWidget {
@@ -112,7 +127,16 @@ class DetailHeader extends StatelessWidget {
     this.top,
     this.backdrop,
     this.child,
+    this.titleAbove = false,
+    this.onSubtitle,
   });
+
+  /// Opens the playlist or show named in [subtitle].
+  final VoidCallback? onSubtitle;
+
+  /// The title sits on its own line just above [top] (video pages), at body
+  /// size in Agency, instead of the big centred title under it.
+  final bool titleAbove;
 
   final String title;
   final String? cover;
@@ -189,9 +213,9 @@ class DetailHeader extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (onBack != null)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Pressable(
+                        Row(
+                          children: [
+                          Pressable(
                             onTap: onBack,
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -206,8 +230,36 @@ class DetailHeader extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (titleAbove && chipList.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [for (var i = 0; i < chipList.length; i++) _HeaderChip(chipList[i], first: i == 0)],
+                              ),
+                            ),
+                          ],
+                          ],
                         ),
-                      if (top != null) ...[const SizedBox(height: 14), top!],
+                      if (titleAbove) ...[
+                        const SizedBox(height: 14),
+                        SmartText(
+                          title,
+                          textAlign: ar ? TextAlign.right : TextAlign.left,
+                          style: ar ? const TextStyle(fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, height: 1.35) : agencyStyle(16, color: Colors.white, height: 1.35),
+                        ),
+                        if (subtitle != null && subtitle!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          GestureDetector(
+                            onTap: onSubtitle,
+                            child: SmartText(subtitle!, textAlign: ar ? TextAlign.right : TextAlign.left, style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
+                          ),
+                        ],
+                      ],
+                      if (top != null) ...[SizedBox(height: titleAbove ? 10 : 14), top!],
+                      if (!titleAbove) ...[
                       if (coverBox != null) ...[const SizedBox(height: 16), Center(child: coverBox)],
                       const SizedBox(height: 18),
                       if (chipList.isNotEmpty) ...[
@@ -246,6 +298,7 @@ class DetailHeader extends StatelessWidget {
                         Text(meta!, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11.5)),
                       ],
                       if (child != null) ...[const SizedBox(height: 18), child!],
+                      ],
                     ],
                   ),
                 ),
@@ -336,9 +389,12 @@ typedef Fact = ({IconData icon, String label});
 
 /// White strip under the header: small facts on the left, like and share on the right. Wraps instead of overflowing.
 class InfoStrip extends StatelessWidget {
-  const InfoStrip({super.key, this.facts = const [], this.trailing});
+  const InfoStrip({super.key, this.facts = const [], this.trailing, this.bottom});
   final List<Fact> facts;
   final Widget? trailing;
+
+  /// An extra row under the facts (e.g. Download on video pages).
+  final Widget? bottom;
   @override
   Widget build(BuildContext context) {
     final f = facts.where((x) => x.label.trim().isNotEmpty).toList();
@@ -349,7 +405,10 @@ class InfoStrip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+          Row(
             children: [
               Expanded(
                 child: Wrap(
@@ -369,6 +428,9 @@ class InfoStrip extends StatelessWidget {
                 ),
               ),
               if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            ],
+          ),
+          if (bottom != null) ...[const SizedBox(height: 10), bottom!],
             ],
           ),
         ),

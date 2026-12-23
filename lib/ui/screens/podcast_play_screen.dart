@@ -92,6 +92,7 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
               backdrop: watch ? youtubeThumb(ep) : null,
               shape: watch ? CoverShape.none : CoverShape.square,
               backLabel: 'Podcasts',
+              titleAbove: watch,
               onBack: () => Navigator.of(context).maybePop(),
               top: file != null
                   ? AefVideoPlayer(
@@ -109,10 +110,13 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
                   : video.isEmpty
                   ? null
                   : ClipRRect(borderRadius: BorderRadius.circular(16), child: YoutubeBox(videoId: video, thumbnail: youtubeThumb(ep))),
-              chips: ['Podcast', ep.s('category')],
+              chips: watch ? [ep.s('category'), 'Podcast'] : ['Podcast', ep.s('category')],
               subtitle: ep.s('show'),
-              meta: longDate(ep.d('date') ?? ep.d('createdAt')),
-              child: audio == null || audio.audioUrl.isEmpty
+              onSubtitle: show == null ? null : () => push(context, PodcastShowScreen(id: show.id)),
+              meta: watch ? null : longDate(ep.d('date') ?? ep.d('createdAt')),
+              child: watch
+                  ? null
+                  : audio == null || audio.audioUrl.isEmpty
                   ? (file == null ? null : VideoDownloadAction(collection: 'podcasts', item: ep, file: file, thumbnail: youtubeThumb(ep) ?? show?.opt('cover')))
                   : Column(
                       children: [
@@ -128,7 +132,21 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
                     ),
             ),
             InfoStrip(
+              bottom: !watch
+                  ? null
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (audio != null && audio.audioUrl.isNotEmpty) ...[
+                          _LightPill(icon: Icons.headphones_rounded, label: 'Listen only', onTap: listen),
+                          DownloadButton(saveKey: audio.saveKey, onStart: () => AppScope.of(context).downloads.download(audio), label: 'Audio'),
+                        ],
+                        if (file != null) VideoDownloadAction(collection: 'podcasts', item: ep, file: file, thumbnail: youtubeThumb(ep) ?? show?.opt('cover'), light: true),
+                      ],
+                    ),
               facts: [
+                if (watch) (icon: Icons.calendar_today_rounded, label: longDate(ep.d('date') ?? ep.d('createdAt'))),
                 if (ep.s('duration').isNotEmpty || (file?.duration ?? 0) > 0) (icon: Icons.schedule_rounded, label: ep.s('duration').isNotEmpty ? ep.s('duration') : formatDuration(Duration(seconds: file!.duration.round()))),
                 if (ep.s('episodeNumber').isNotEmpty) (icon: Icons.tag_rounded, label: 'Episode ${ep.s('episodeNumber')}'),
               ],
@@ -171,4 +189,31 @@ class _PodcastPlayScreenState extends State<PodcastPlayScreen> {
       },
     );
   }
+}
+
+class _LightPill extends StatelessWidget {
+  const _LightPill({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Brand.sand,
+    borderRadius: BorderRadius.circular(30),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(30),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: Brand.brownDark),
+            const SizedBox(width: 7),
+            Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.brownDark)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
