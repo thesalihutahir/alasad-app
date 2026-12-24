@@ -153,6 +153,26 @@ final class LiveStreamer implements ConnectChecker {
                         }
                         result.success(null);
                         break;
+                    case "zoom": {
+                        // Pinch to zoom: level 1 = no zoom, kept inside what the camera allows. Answers {zoom, min, max}.
+                        final Map<String, Object> z = new HashMap<>();
+                        if (live.stream != null && live.stream.getVideoSource() instanceof Camera2Source) {
+                            final Camera2Source cam = (Camera2Source) live.stream.getVideoSource();
+                            final android.util.Range<Float> r = cam.getZoomRange();
+                            final Number want = call.argument("level");
+                            if (want != null && r != null) cam.setZoom(Math.max(r.getLower(), Math.min(r.getUpper(), want.floatValue())));
+                            z.put("zoom", (double) cam.getZoom());
+                            z.put("min", r == null ? 1.0 : (double) r.getLower());
+                            z.put("max", r == null ? 1.0 : (double) r.getUpper());
+                        }
+                        result.success(z);
+                        break;
+                    }
+                    case "stopStream":
+                        // Stop sending to Facebook only: the recording on the phone goes on.
+                        if (live.stream != null && live.stream.isStreaming()) live.stream.stopStream();
+                        result.success(null);
+                        break;
                     case "mute": {
                         // Muted in the mixer, so the intro's and outro's sounds still play.
                         live.mixer.micMuted = Boolean.TRUE.equals(call.argument("on"));

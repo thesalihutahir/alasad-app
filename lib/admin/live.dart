@@ -420,6 +420,19 @@ class LiveEngine {
 
   Future<void> flip() => _ch.invokeMethod('flip');
 
+  /// Camera zoom (1 = none). Gives back the zoom now and the camera's range.
+  Future<({double zoom, double min, double max})> zoom([double? level]) async {
+    try {
+      final m = await _ch.invokeMapMethod<String, dynamic>('zoom', {'level': level}) ?? const {};
+      return (zoom: (m['zoom'] as num?)?.toDouble() ?? 1.0, min: (m['min'] as num?)?.toDouble() ?? 1.0, max: (m['max'] as num?)?.toDouble() ?? 1.0);
+    } catch (_) {
+      return (zoom: 1.0, min: 1.0, max: 1.0);
+    }
+  }
+
+  /// Stops sending to Facebook only; the recording goes on.
+  Future<void> stopStream() => _ch.invokeMethod('stopStream').catchError((Object _) {});
+
   /// sensor: the screen turns with the phone even with rotation lock on; lock: stays as it is; free: normal.
   Future<void> orientation(String mode) => _ch.invokeMethod('orientation', {'mode': mode}).catchError((Object _) {});
 

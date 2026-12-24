@@ -83,6 +83,21 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   MediaPlace? _pickStart;
   Timer? _pickTimer;
   AudienceFeed? _aud;
+
+  // Never lose a programme: once recording, the phone keeps recording whatever happens to the
+  // connection, and keeps trying Facebook by itself.
+  Timer? _retryTimer;
+  int _retryCount = 0;
+  bool _autoRetrying = false;
+
+  /// Another admin ended the live, or Facebook never accepted it: no longer sending, still recording.
+  bool _streamOff = false;
+  String _streamOffWhy = '';
+
+  // Pinch to zoom.
+  double _zoom = 1, _zoomMin = 1, _zoomMax = 1, _zoomStart = 1;
+  DateTime _zoomShownUntil = DateTime(0);
+  DateTime _zoomSent = DateTime(0);
   Timer? _recTicker;
 
   /// During a private test: whether Facebook receives the picture (null: not known yet).
@@ -149,6 +164,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _recTicker?.cancel();
     _pickTimer?.cancel();
     _aud?.dispose();
+    _retryTimer?.cancel();
     _stage.dispose();
     if (_phase == _Phase.onAir) {
       // Leaving during a live: the recording is closed, then copied to the Gallery like any other.
@@ -247,11 +263,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _texture = r.texture;
+        _zoom = 1;
         _recordHeight = r.recordHeight;
         _portrait = r.portrait;
       });
       await _stage.attach(r.portrait, _overlay, _media);
       _shown = _overlay;
+      unawaited(_zoomRange());
     } catch (e) {
       if (mounted) setState(() => _error = plainError(e));
     } finally {
@@ -329,6 +347,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         setState(() => _conn = _conn == 'live' ? 'retrying' : 'connecting');
       case 'connected':
         HapticFeedback.mediumImpact();
+        _retryTimer?.cancel();
+        _retryCount = 0;
         setState(() {
           _conn = 'live';
           _startedAt ??= DateTime.now();
@@ -343,7 +363,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         setState(() {
           _conn = 'failed';
           _reason = e['type'] == 'auth' ? 'Facebook did not accept the stream key.' : _plain('${e['reason'] ?? ''}');
+          // The recording started with the live: count its time even if Facebook never connected.
+          _startedAt ??= DateTime.now();
         });
+        _scheduleRetry();
       case 'stats':
         setState(() {
           _bps = (e['bps'] as num?)?.toInt() ?? 0;
@@ -395,7 +418,25 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         recordPath = _rec!.local.path;
         if (_shown.showLogo) await _rec!.update({'imprint': true});
       }
-      final url = _offline ? '' : await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
+      var url = '';
+      var refused = '';
+      if (!_offline) {
+        try {
+          url = await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
+        } catch (e) {
+          // Facebook (or the internet) refused at the start. Never lose the programme: offer to record
+          // now, and keep trying Facebook in the background.
+          if (recordPath == null || !mounted) rethrow;
+          refused = e is AdminApiException ? e.message : plainError(e);
+          final go = await confirm(
+            context,
+            title: 'Facebook did not start the live',
+            message: '$refused\n\nRecord on this phone now? The app keeps trying Facebook and joins the live as soon as it accepts.',
+            action: 'Record now',
+          );
+          if (!go) rethrow;
+        }
+      }
       // From here the shape of the live is fixed: lock the screen as it is.
       await _engine.orientation('lock');
       await _engine.keepScreenOn(true);
@@ -409,6 +450,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _reason = '';
         _startedAt = null;
         _recordBytes = 0;
+        _streamOff = false;
+        _retryCount = 0;
       });
       _clock = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted && _startedAt != null) setState(() => _elapsed = DateTime.now().difference(_startedAt!));
@@ -426,19 +469,30 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       }
       if (_st.intro) unawaited(_stage.intro(sound: _st.introSound));
       _stage.startLoop(_st.imprintEvery);
+      // The recording's size is read from the file, so it keeps counting even when Facebook is not reached.
+      _recTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+        final p = _path;
+        if (p == null || !mounted) return;
+        try {
+          setState(() => _recordBytes = File(p).lengthSync());
+        } catch (_) {}
+      });
       if (_offline) {
-        // No connection to wait for: the recording starts now. Its size is read from the file.
+        // No connection to wait for: the recording starts now.
         setState(() {
           _conn = 'recording';
           _startedAt = DateTime.now();
         });
-        _recTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-          final p = _path;
-          if (p == null || !mounted) return;
-          try {
-            setState(() => _recordBytes = File(p).lengthSync());
-          } catch (_) {}
+        return;
+      }
+      if (url.isEmpty) {
+        // Recording only, for now: Facebook refused at the start. Keep trying it.
+        setState(() {
+          _conn = 'failed';
+          _reason = refused;
+          _startedAt = DateTime.now();
         });
+        _scheduleRetry();
         return;
       }
       if (_svc.videoUrl.isNotEmpty) _videoUrl.text = _svc.videoUrl;
@@ -484,15 +538,37 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _retry() async {
+  /// Tries Facebook again: by hand (Try again) or by itself after a failure. The recording is never touched.
+  Future<void> _retry({bool automatic = false}) async {
+    if (_phase != _Phase.onAir || _streamOff || _autoRetrying) return;
+    _retryTimer?.cancel();
+    _autoRetrying = true;
     try {
       final url = await _svc.streamUrl(_s!, title: _title.text.trim(), test: _test);
+      if (!mounted || _phase != _Phase.onAir) return;
       setState(() => _conn = 'connecting');
       await _engine.start(url, null);
       await _reportLive();
     } catch (e) {
-      if (mounted) toast(context, e is AdminApiException ? e.message : plainError(e));
+      if (!mounted) return;
+      setState(() {
+        _conn = 'failed';
+        _reason = e is AdminApiException ? e.message : plainError(e);
+      });
+      if (!automatic) toast(context, _reason);
+      _scheduleRetry();
+    } finally {
+      _autoRetrying = false;
     }
+  }
+
+  /// After 10 s, then 20, 30 … up to a minute between tries, for as long as the live lasts.
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    if (_phase != _Phase.onAir || _streamOff || _offline) return;
+    _retryCount++;
+    final wait = Duration(seconds: (10 * _retryCount).clamp(10, 60));
+    _retryTimer = Timer(wait, () => _retry(automatic: true));
   }
 
   void _startPolling() {
@@ -501,10 +577,18 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       try {
         final st = await _svc.state();
         if (st == null || !mounted) return;
-        if (st['state'] == 'idle' && _phase == _Phase.onAir) {
-          // Another admin ended the live (web admin or another phone): stop sending, keep the recording.
-          await _finish(remote: true);
-          if (mounted) toast(context, 'The live was ended by ${st['updatedByName'] ?? 'another admin'}.');
+        if (st['state'] == 'idle' && _phase == _Phase.onAir && !_streamOff) {
+          // Another admin ended the live (web admin or another phone): stop sending to Facebook,
+          // but keep recording until the broadcaster presses End, so the programme is never cut.
+          _retryTimer?.cancel();
+          await _engine.stopStream();
+          _aud?.stop();
+          if (!mounted) return;
+          setState(() {
+            _streamOff = true;
+            _streamOffWhy = 'The live was ended by ${st['updatedByName'] ?? 'another admin'}.';
+            _conn = 'recording';
+          });
           return;
         }
         if (_test && _ticks++ % 3 == 0) {
@@ -575,6 +659,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     setState(() => _phase = _Phase.ending);
     _poll?.cancel();
     _aud?.stop();
+    _retryTimer?.cancel();
     _stage.stopLoop();
     // The outro plays to viewers and into the recording, then the live stops on it.
     if (_st.outro && !remote) {
@@ -1154,7 +1239,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                           fit: StackFit.expand,
                           children: [
                             Texture(textureId: _texture!),
-                            if (_media.any((m) => m.show && !m.locked && m.fit == 'free')) _mediaGestures(),
+                            if (_media.any((m) => m.show && !m.locked && m.fit == 'free')) _mediaGestures() else _zoomGestures(),
+                            Positioned(left: 0, right: 0, bottom: 12, child: Center(child: _zoomChip())),
                           ],
                         ),
                       ),
@@ -1387,7 +1473,74 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     ],
   );
 
-  Widget _flipTool() => _tool(Icons.flip_camera_android_rounded, 'Flip', _texture == null ? null : _engine.flip);
+  Widget _flipTool() => _tool(
+    Icons.flip_camera_android_rounded,
+    'Flip',
+    _texture == null
+        ? null
+        : () async {
+            await _engine.flip();
+            // The other camera has its own zoom range: start again at 1x.
+            final z = await _engine.zoom(1);
+            if (!mounted) return;
+            setState(() {
+              _zoom = z.zoom;
+              _zoomMin = z.min;
+              _zoomMax = z.max;
+            });
+          },
+  );
+
+  Future<void> _zoomRange() async {
+    final z = await _engine.zoom();
+    if (!mounted) return;
+    setState(() {
+      _zoom = z.zoom;
+      _zoomMin = z.min;
+      _zoomMax = z.max;
+    });
+  }
+
+  void _setZoom(double level, {bool force = false}) {
+    final l = level.clamp(_zoomMin, _zoomMax <= _zoomMin ? _zoomMin : _zoomMax).toDouble();
+    setState(() {
+      _zoom = l;
+      _zoomShownUntil = DateTime.now().add(const Duration(seconds: 2));
+    });
+    final now = DateTime.now();
+    if (!force && now.difference(_zoomSent) < const Duration(milliseconds: 40)) return;
+    _zoomSent = now;
+    unawaited(_engine.zoom(l));
+  }
+
+  /// Pinch on the picture to zoom; the level shows for a moment, tap it to go back to 1x.
+  Widget _zoomGestures() => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onScaleStart: (_) {
+      _zoomStart = _zoom;
+      if (_zoomMax <= 1) unawaited(_zoomRange());
+    },
+    onScaleUpdate: (d) {
+      if (d.pointerCount < 2 || _zoomMax <= _zoomMin) return;
+      _setZoom(_zoomStart * d.scale);
+    },
+    onScaleEnd: (_) => _setZoom(_zoom, force: true),
+  );
+
+  Widget _zoomChip() {
+    final show = DateTime.now().isBefore(_zoomShownUntil) || _zoom > 1.05;
+    if (!show) return const SizedBox.shrink();
+    return GestureDetector(
+      onTap: () => _setZoom(1, force: true),
+      child: _glass(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(
+          '${_zoom.toStringAsFixed(1)}×',
+          style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
 
   Widget _micTool() => _tool(_muted ? Icons.mic_off_rounded : Icons.mic_none_rounded, _muted ? 'Mic off' : 'Mic', () {
     setState(() => _muted = !_muted);
@@ -1587,7 +1740,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
-            child: Text(_offline ? 'REC' : (_test ? 'TEST' : 'LIVE'), style: style.copyWith(fontSize: 11)),
+            child: Text(_offline || _streamOff ? 'REC' : (_test ? 'TEST' : 'LIVE'), style: style.copyWith(fontSize: 11)),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1601,7 +1754,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
-      child: Text(live ? '${_offline ? 'REC' : (_test ? 'TEST' : 'LIVE')}  $label' : label, style: style.copyWith(fontSize: 13)),
+      child: Text(live ? '${_offline || _streamOff ? 'REC' : (_test ? 'TEST' : 'LIVE')}  $label' : label, style: style.copyWith(fontSize: 13)),
     );
   }
 
@@ -1723,7 +1876,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
     return [
       if (_statusProblem != null) banner(Icons.cloud_off_rounded, _red, _statusProblem!, retry: () => _reportLive()),
-      if (_conn == 'failed') banner(Icons.wifi_off_rounded, _red, 'The live stopped. $_reason The phone is still recording.', retry: _retry),
+      if (_streamOff) banner(Icons.fiber_manual_record, _red, '$_streamOffWhy The phone is still recording: press End when the programme is over.'),
+      if (_conn == 'failed' && !_streamOff) banner(Icons.wifi_off_rounded, _red, 'Not reaching Facebook. $_reason The phone is still recording and keeps trying by itself.', retry: _retry),
+      if (_audOn && _aud!.note.isNotEmpty && _aud!.comments.isEmpty) banner(Icons.chat_bubble_outline_rounded, Brand.gold, 'Comments: ${_aud!.note}'),
       if (_conn == 'retrying') banner(Icons.sync_rounded, Brand.gold, 'Reconnecting to Facebook… The phone is still recording.'),
     ];
   }
