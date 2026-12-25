@@ -38,8 +38,8 @@ jobs:
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET"
           rm -f dist/admin-app/404.html dist/404.html
-          # The start page must always be fetched fresh; nothing here is for search engines.
-          printf '/admin-app/index.html\n  Cache-Control: no-cache\n/admin-app/\n  Cache-Control: no-cache\n/admin-app/flutter_bootstrap.js\n  Cache-Control: no-cache\n/*\n  X-Robots-Tag: noindex\n' > dist/_headers
+          # Security headers, CSP (report-only) and no caching of the start page.
+          cp .github/web-admin-headers dist/_headers
           ls -la dist/admin-app | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to Cloudflare Pages
