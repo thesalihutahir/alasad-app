@@ -15,18 +15,21 @@ import '../update/update_check.dart';
 /// Space the floating nav bar (and mini player) take at the bottom of a page.
 const double navInset = 176;
 
-class _Tab {
-  const _Tab(this.label, this.icon, this.activeIcon);
+class NavTab {
+  const NavTab(this.label, this.icon, this.activeIcon, {this.badge = false});
   final String label;
   final IconData icon;
   final IconData activeIcon;
+
+  /// Shows a small gold dot (for example unread messages).
+  final bool badge;
 }
 
 const _tabs = [
-  _Tab('Home', Icons.home_outlined, Icons.home_rounded),
-  _Tab('Media', Icons.smart_display_outlined, Icons.smart_display_rounded),
-  _Tab('Downloads', Icons.download_outlined, Icons.download_rounded),
-  _Tab('More', Icons.grid_view_outlined, Icons.grid_view_rounded),
+  NavTab('Home', Icons.home_outlined, Icons.home_rounded),
+  NavTab('Media', Icons.smart_display_outlined, Icons.smart_display_rounded),
+  NavTab('Downloads', Icons.download_outlined, Icons.download_rounded),
+  NavTab('More', Icons.grid_view_outlined, Icons.grid_view_rounded),
 ];
 
 /// The app frame: four tabs, each with its own page stack, a floating nav bar
@@ -131,9 +134,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
 }
 
 class NavBar extends StatelessWidget {
-  const NavBar({super.key, required this.index, required this.onSelect});
+  const NavBar({super.key, required this.index, required this.onSelect, this.tabs = _tabs});
   final int index;
   final ValueChanged<int> onSelect;
+  final List<NavTab> tabs;
 
   @override
   Widget build(BuildContext context) {
@@ -148,11 +152,11 @@ class NavBar extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          for (var i = 0; i < _tabs.length; i++)
+          for (var i = 0; i < tabs.length; i++)
             Semantics(
               button: true,
               selected: i == index,
-              label: _tabs[i].label,
+              label: tabs[i].label,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
@@ -168,7 +172,26 @@ class NavBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(i == index ? _tabs[i].activeIcon : _tabs[i].icon, size: 22, color: i == index ? Brand.brownDark : Brand.sand.withValues(alpha: 0.6)),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(i == index ? tabs[i].activeIcon : tabs[i].icon, size: 22, color: i == index ? Brand.brownDark : Brand.sand.withValues(alpha: 0.6)),
+                          if (tabs[i].badge && i != index)
+                            Positioned(
+                              right: -3,
+                              top: -2,
+                              child: Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: Brand.gold,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Brand.brownDark, width: 2),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 260),
                         curve: Curves.easeOutCubic,
@@ -176,7 +199,7 @@ class NavBar extends StatelessWidget {
                             ? Padding(
                                 padding: const EdgeInsets.only(left: 8),
                                 child: Text(
-                                  _tabs[i].label,
+                                  tabs[i].label,
                                   style: const TextStyle(color: Brand.brownDark, fontWeight: FontWeight.w700, fontSize: 14),
                                 ),
                               )

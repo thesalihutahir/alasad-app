@@ -81,7 +81,7 @@ jobs:
             echo "::warning::FIREBASE_ANDROID_APP_ID / FIREBASE_SENDER_ID are not set. Push notifications stay off in this build."
           fi
           # The run number is the build number, so every build is newer than the last.
-          flutter build apk --release --split-per-abi \
+          flutter build apk --release --split-per-abi --flavor public \
             --build-number=${{ github.run_number }} \
             --dart-define=UPDATE_MANIFEST_URL="$UPDATE_MANIFEST_URL" \
             --target-platform android-arm,android-arm64 \
@@ -92,9 +92,43 @@ jobs:
             --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
             --dart-define=FIREBASE_ANDROID_API_KEY="$FIREBASE_ANDROID_API_KEY"
           # Most phones are 64-bit (arm64). The arm32 file is for older phones.
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk alasad-app.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk alasad-app-arm32.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-public-release.apk alasad-app.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-public-release.apk alasad-app-arm32.apk
           ls -la alasad-app*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build Admin APK
+        env:
+          # Admin alerts on admins' phones (optional: the Admin app's own Firebase app id).
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_ADMIN_ANDROID_APP_ID: ${{ secrets.FIREBASE_ADMIN_ANDROID_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_ANDROID_API_KEY: ${{ secrets.FIREBASE_ANDROID_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Free the memory the first build's Gradle and Kotlin daemons still hold,
+          # or the runner can be shut down for running out of memory.
+          pkill -f GradleDaemon || true
+          pkill -f KotlinCompileDaemon || true
+          flutter build apk --release --split-per-abi --flavor admin -t lib/main_admin.dart \
+            --build-number=${{ github.run_number }} \
+            --dart-define=UPDATE_MANIFEST_URL="$UPDATE_MANIFEST_URL" \
+            --target-platform android-arm,android-arm64 \
+            --split-debug-info=build/symbols-admin \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET" \
+            --dart-define=FIREBASE_ANDROID_APP_ID="$FIREBASE_ANDROID_APP_ID" \
+            --dart-define=FIREBASE_ADMIN_ANDROID_APP_ID="$FIREBASE_ADMIN_ANDROID_APP_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
+            --dart-define=FIREBASE_ANDROID_API_KEY="$FIREBASE_ANDROID_API_KEY"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-admin-release.apk alasad-admin.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-admin-release.apk alasad-admin-arm32.apk
+          ls -la alasad-admin*.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Publish the update to app users (main branch only)
         if: github.ref == 'refs/heads/main' && env.UPDATE_MANIFEST_URL != ''
@@ -109,28 +143,81 @@ jobs:
           VERSION_NAME=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([^+]+).*/\1/')
           node tool/publish_release.mjs --app public --apk alasad-app.apk --arm32 alasad-app-arm32.apk \
             --version-name "$VERSION_NAME" --version-code ${{ github.run_number }} --notes-file release_notes.txt
+          node tool/publish_release.mjs --app admin --apk alasad-admin.apk --arm32 alasad-admin-arm32.apk \
+            --version-name "$VERSION_NAME" --version-code ${{ github.run_number }} --notes-file release_notes_admin.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: alasad-app-apk
-          path: alasad-app*.apk
+          path: alasad-*.apk
           retention-days: 30
 
       - name: Publish GitHub release for version tags
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" alasad-app.apk alasad-app-arm32.apk --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" alasad-app.apk alasad-app-arm32.apk alasad-admin.apk alasad-admin-arm32.apk --title "$GITHUB_REF_NAME" --generate-notes
 
       - name: Publish test APK to the "test-build" pre-release
         if: ${{ !startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           gh release view test-build >/dev/null 2>&1 || \
             gh release create test-build --prerelease --target "$SHA" --title "Test build" \
               --notes "Latest test APK built from the newest commit. For testing only."
+          # The public app's branch publishes the public app; the Admin app's branch publishes the Admin app.
+          if [ "$BRANCH" = "claude/project-thread-0cicwe" ]; then
+            # Keep the Admin presentation build (22 Dec) under its own name, once.
+            if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-presentation.apk; then
+              mkdir -p keep && gh release download test-build -p alasad-admin.apk -p alasad-admin-arm32.apk -D keep
+              mv keep/alasad-admin.apk keep/alasad-admin-presentation.apk
+              mv keep/alasad-admin-arm32.apk keep/alasad-admin-presentation-arm32.apk
+              gh release upload test-build keep/alasad-admin-presentation.apk keep/alasad-admin-presentation-arm32.apk
+            fi
+            MODE=$(cat .github/publish-mode-admin 2>/dev/null)
+            # "features": new features under their own names; the crash-fix build the owner was sent stays
+            # as alasad-admin-candidate.apk and is also kept, once, as alasad-admin-crashfix.apk.
+            if [ "$MODE" = "features" ]; then
+              if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-crashfix.apk; then
+                mkdir -p keep3 && gh release download test-build -p alasad-admin-candidate.apk -p alasad-admin-candidate-arm32.apk -D keep3
+                mv keep3/alasad-admin-candidate.apk keep3/alasad-admin-crashfix.apk
+                mv keep3/alasad-admin-candidate-arm32.apk keep3/alasad-admin-crashfix-arm32.apk
+                gh release upload test-build keep3/alasad-admin-crashfix.apk keep3/alasad-admin-crashfix-arm32.apk
+              fi
+              # The version the owner presents with (25 Dec morning) stays downloadable, once, as alasad-admin-25dec.apk.
+              if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-25dec.apk; then
+                mkdir -p keep4 && gh release download test-build -p alasad-admin-features.apk -p alasad-admin-features-arm32.apk -D keep4
+                mv keep4/alasad-admin-features.apk keep4/alasad-admin-25dec.apk
+                mv keep4/alasad-admin-features-arm32.apk keep4/alasad-admin-25dec-arm32.apk
+                gh release upload test-build keep4/alasad-admin-25dec.apk keep4/alasad-admin-25dec-arm32.apk
+              fi
+              cp alasad-admin.apk alasad-admin-features.apk && cp alasad-admin-arm32.apk alasad-admin-features-arm32.apk
+              cp alasad-admin.apk "alasad-admin-${SHA:0:7}.apk"
+              gh release upload test-build alasad-admin-features.apk alasad-admin-features-arm32.apk "alasad-admin-${SHA:0:7}.apk" --clobber
+              exit 0
+            fi
+            # "candidate" uploads under other names until the emulator check has passed.
+            if [ "$MODE" = "candidate" ]; then
+              cp alasad-admin.apk alasad-admin-candidate.apk && cp alasad-admin-arm32.apk alasad-admin-candidate-arm32.apk
+              gh release upload test-build alasad-admin-candidate.apk alasad-admin-candidate-arm32.apk --clobber
+              # The same build under its commit, so a link sent to the owner never changes under them.
+              cp alasad-admin.apk "alasad-admin-${SHA:0:7}.apk"
+              gh release upload test-build "alasad-admin-${SHA:0:7}.apk" --clobber
+            else
+              # The build the owner tested on 23 Dec morning stays available under its own name.
+              if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-23dec.apk; then
+                mkdir -p keep2 && gh release download test-build -p alasad-admin.apk -p alasad-admin-arm32.apk -D keep2
+                mv keep2/alasad-admin.apk keep2/alasad-admin-23dec.apk
+                mv keep2/alasad-admin-arm32.apk keep2/alasad-admin-23dec-arm32.apk
+                gh release upload test-build keep2/alasad-admin-23dec.apk keep2/alasad-admin-23dec-arm32.apk
+              fi
+              gh release upload test-build alasad-admin.apk alasad-admin-arm32.apk --clobber
+            fi
+            exit 0
+          fi
           # Keep the copy the owner presents with, once, before anything replaces it.
           if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-app-presentation.apk; then
             mkdir -p keep && gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D keep
