@@ -445,7 +445,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _targets = await _svc.streamTargets(s, title: _title.text.trim(), test: _test, platforms: _chosen, once: _once);
           url = _targets.first.url;
           _tStates.clear();
-          if (_svc.missing.isNotEmpty && mounted) toast(context, 'Not sent to: ${_svc.missing.join('; ')}');
+          if ((_svc.missing.isNotEmpty || _svc.notes.isNotEmpty) && mounted) {
+            toast(context, [if (_svc.missing.isNotEmpty) 'Not sent to: ${_svc.missing.join('; ')}', ..._svc.notes].join('\n'));
+          }
         } catch (e) {
           // Facebook (or the internet) refused at the start. Never lose the programme: offer to record
           // now, and keep trying Facebook in the background.

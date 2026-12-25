@@ -304,8 +304,11 @@ class LiveService {
     missing = [
       for (final m in (r['missing'] as List? ?? const []))
         if (m is Map) '${m['label'] ?? m['id']}${'${m['note'] ?? ''}'.isEmpty ? '' : ' (${m['note']})'}',
-      if ('${r['youtubeNote'] ?? ''}'.isNotEmpty) 'YouTube: ${r['youtubeNote']}',
     ];
+    final ytNote = '${r['youtubeNote'] ?? ''}';
+    final ytSent = (r['targets'] as List? ?? const []).any((t) => t is Map && t['id'] == 'youtube');
+    notes = [if (ytNote.isNotEmpty && ytSent) 'YouTube: sent with the saved key ($ytNote)'];
+    if (ytNote.isNotEmpty && !ytSent && !missing.any((m) => m.startsWith('YouTube'))) missing = [...missing, 'YouTube ($ytNote)'];
     relayOutputs = [
       for (final o in (r['outputs'] as List? ?? const []))
         if (o is Map) '${o['label'] ?? o['id']}',
@@ -335,6 +338,9 @@ class LiveService {
 
   /// Chosen platforms the live could not go to (no key), with why: shown to the broadcaster.
   List<String> missing = const [];
+
+  /// Things to know about platforms that did get the live (such as YouTube using the saved key).
+  List<String> notes = const [];
 
   /// The YouTube live's link when the website made it (YouTube connected), else empty.
   String youtubeUrl = '';
