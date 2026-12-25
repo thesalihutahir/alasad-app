@@ -187,6 +187,13 @@ jobs:
                 mv keep3/alasad-admin-candidate-arm32.apk keep3/alasad-admin-crashfix-arm32.apk
                 gh release upload test-build keep3/alasad-admin-crashfix.apk keep3/alasad-admin-crashfix-arm32.apk
               fi
+              # The version the owner presents with (25 Dec morning) stays downloadable, once, as alasad-admin-25dec.apk.
+              if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-admin-25dec.apk; then
+                mkdir -p keep4 && gh release download test-build -p alasad-admin-features.apk -p alasad-admin-features-arm32.apk -D keep4
+                mv keep4/alasad-admin-features.apk keep4/alasad-admin-25dec.apk
+                mv keep4/alasad-admin-features-arm32.apk keep4/alasad-admin-25dec-arm32.apk
+                gh release upload test-build keep4/alasad-admin-25dec.apk keep4/alasad-admin-25dec-arm32.apk
+              fi
               cp alasad-admin.apk alasad-admin-features.apk && cp alasad-admin-arm32.apk alasad-admin-features-arm32.apk
               cp alasad-admin.apk "alasad-admin-${SHA:0:7}.apk"
               gh release upload test-build alasad-admin-features.apk alasad-admin-features-arm32.apk "alasad-admin-${SHA:0:7}.apk" --clobber

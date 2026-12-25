@@ -1,4 +1,5 @@
 import 'package:background_downloader/background_downloader.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,18 +13,22 @@ import 'admin/ui/set_password_screen.dart';
 import 'admin/ui/shell.dart';
 import 'admin/errors.dart';
 import 'config.dart';
+import 'services/crash_report.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/lion.dart';
 
 /// Entry point of the Admin app (built with: flutter build apk --flavor admin -t lib/main_admin.dart).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  FileDownloader().configureNotification(
-    running: const TaskNotification('Uploading', '{displayName}'),
-    complete: const TaskNotification('Upload finished', '{displayName}'),
-    error: const TaskNotification('Upload failed', '{displayName}'),
-    progressBar: true,
-  );
+  if (!kIsWeb) {
+    FileDownloader().configureNotification(
+      running: const TaskNotification('Uploading', '{displayName}'),
+      complete: const TaskNotification('Upload finished', '{displayName}'),
+      error: const TaskNotification('Upload failed', '{displayName}'),
+      progressBar: true,
+    );
+  }
+  await CrashReport.init(app: 'admin');
   final auth = AdminAuth();
   final data = AdminData(auth);
   runApp(AdminApp(data: data));

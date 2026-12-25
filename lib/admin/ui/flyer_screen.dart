@@ -561,7 +561,7 @@ class _FlyerScreenState extends State<FlyerScreen> {
                       children: [
                         const Icon(Icons.zoom_in_rounded, color: Brand.gold, size: 20),
                         Expanded(
-                          child: Slider(value: _zoom, min: 0.7, max: 2, activeColor: Brand.gold, onChanged: (v) => setState(() => _zoom = v), onChangeEnd: (_) => _changed()),
+                          child: Slider(value: _zoom, min: 1, max: 2.5, activeColor: Brand.gold, onChanged: (v) => setState(() => _zoom = v), onChangeEnd: (_) => _changed()),
                         ),
                       ],
                     ),
