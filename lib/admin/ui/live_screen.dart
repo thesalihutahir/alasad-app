@@ -2601,7 +2601,7 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
         'tiktok' when s.connected(id) => 'Connected: each live is made automatically',
         'instagram' => 'Paste the key on the Go live screen each time (Live Producer on instagram.com)',
         'youtube' when s.youtubeConnected => 'Connected to ${s.youtube['channelTitle'] ?? 'the channel'}: each live is made automatically',
-        'youtube' when '${s.youtube['lastError'] ?? ''}'.isNotEmpty => 'Connection problem: ${s.youtube['lastError']}. ${d['ready'] == true ? 'Key saved' : 'No key yet'}',
+        'youtube' when s.youtubeError.isNotEmpty => 'Connection problem: ${s.youtubeError}. ${d['ready'] == true ? 'The saved key is used meanwhile' : 'Add a key as a backup'}',
         _ => d['ready'] == true ? 'Key saved ${d['keyHint'] ?? ''}' : 'No key yet',
       };
     }

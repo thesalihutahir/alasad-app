@@ -109,7 +109,15 @@ class LiveSettings {
   /// The website's YouTube connection ({available, connected, channelTitle, lastError, link}).
   /// When connected, the website makes each YouTube live itself (no key needed).
   final Map<String, dynamic> youtube;
-  bool get youtubeConnected => youtube['connected'] == true || destinations['youtube']?['connected'] == true;
+  bool get youtubeConnected => youtube['connected'] == true && youtubeError.isEmpty;
+
+  /// Why the YouTube connection failed last time ('' when fine). The saved key is the backup then.
+  String get youtubeError {
+    final e = youtube['lastError'];
+    if (e == null) return '';
+    if (e is Map) return '${e['message'] ?? 'unknown problem'}';
+    return '$e';
+  }
 
   /// The website reaches this platform through its own connection (no stream key is typed).
   bool connected(String id) => switch (id) {
