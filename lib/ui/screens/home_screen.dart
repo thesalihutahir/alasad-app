@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/services/web/install.dart';
 import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/about_content.dart';
@@ -61,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? const [HomeSkeleton()]
               : [
                   const _Greeting(),
+                  if (shouldOfferInstall) const _InstallTip(),
                   const OfflineNote(),
                   if (LiveStatus.of(c.doc('general_settings/live')).active) _LiveNow(title: LiveStatus.of(c.doc('general_settings/live')).title),
                   if (home?['ticker'] is Map && (home!['ticker'] as Map)['enabled'] == true && '${(home['ticker'] as Map)['text'] ?? ''}'.isNotEmpty)
@@ -111,6 +113,38 @@ class _Ticker extends StatelessWidget {
 }
 
 /// Shown while the foundation is live on Facebook; opens the live page.
+/// iPhone (web) app opened in Safari: how to add it to the home screen, once per visit.
+class _InstallTip extends StatefulWidget {
+  const _InstallTip();
+  @override
+  State<_InstallTip> createState() => _InstallTipState();
+}
+
+class _InstallTipState extends State<_InstallTip> {
+  static bool _closed = false;
+  @override
+  Widget build(BuildContext context) {
+    if (_closed) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 6, 12),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: Brand.line)),
+        child: Row(
+          children: [
+            const Icon(Icons.ios_share_rounded, color: Brand.gold),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Install the app: tap Share, then "Add to Home Screen".', style: TextStyle(fontSize: 13, color: Brand.brownDark, height: 1.35)),
+            ),
+            IconButton(icon: const Icon(Icons.close_rounded, size: 18, color: Brand.muted), tooltip: tr('Close'), onPressed: () => setState(() => _closed = true)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _LiveNow extends StatelessWidget {
   const _LiveNow({required this.title});
   final String title;

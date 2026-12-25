@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
@@ -78,11 +79,38 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               onSelectionChanged: (s) => setState(() => _settings = s.first),
             ),
           ),
-          if (!AppConfig.pushConfigured) const _Note(icon: Icons.notifications_off_outlined, text: 'Notifications are not switched on in this test build yet.'),
+          if (kIsWeb)
+            ...?_webNotice(push)
+          else if (!AppConfig.pushConfigured)
+            const _Note(icon: Icons.notifications_off_outlined, text: 'Notifications are not switched on in this test build yet.'),
           if (_settings) ..._settingsView(push) else ..._inboxView(push),
         ],
       ),
     );
+  }
+
+  /// iPhone (web) app: notifications need the app on the Home Screen and a tap to allow them.
+  List<Widget>? _webNotice(Push push) {
+    if (push.webOn) return null;
+    if (!push.webSupported) {
+      return const [_Note(icon: Icons.ios_share_rounded, text: 'To get notifications on iPhone, add the app to your Home Screen (Share, then "Add to Home Screen"), open it from there, then come back here.')];
+    }
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Brand.gold, minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.notifications_active_outlined),
+          label: const Text('Turn on notifications'),
+          onPressed: () async {
+            final r = await push.turnOnWeb();
+            if (!mounted || r == 'ok') return;
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(r == 'denied' ? 'Notifications are blocked. Allow them in Settings > Notifications > Al-Asad.' : 'Could not turn on notifications. Please try again.')));
+          },
+        ),
+      ),
+    ];
   }
 
   List<Widget> _inboxView(Push push) {

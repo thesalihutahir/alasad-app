@@ -59,7 +59,7 @@ class Downloads extends ChangeNotifier {
   static const _wifiKey = 'wifiOnly';
   static const _webIndexKey = 'web_downloads';
   final FirestoreRest _api;
-  final _downloader = FileDownloader();
+  late final _downloader = FileDownloader(); // Android only (created on first use)
 
   final Map<String, SavedItem> _saved = {};
   final Map<String, double> _progress = {};

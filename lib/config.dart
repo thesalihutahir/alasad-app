@@ -17,6 +17,9 @@ class AppConfig {
   static String get androidApiKey => _androidApiKey.isNotEmpty ? _androidApiKey : apiKey;
   static const siteUrl = 'https://www.alasadfoundation.org';
 
+  /// The website's public Web Push (VAPID) key, for notifications in the iPhone (web) app.
+  static const webPushKey = String.fromEnvironment('WEB_PUSH_KEY');
+
   static bool get pushConfigured => isConfigured && androidAppId.isNotEmpty && senderId.isNotEmpty;
 
   static bool get isConfigured => projectId.isNotEmpty && apiKey.isNotEmpty;

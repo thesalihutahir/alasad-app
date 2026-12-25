@@ -442,4 +442,9 @@ const Map<String, (String, String)> uiStrings = {
   'About': ('Game da', 'نبذة'),
   'Get updates on lectures, community programs and ways to get involved.': ('Samu sabbin labarai kan darussa, shirye-shiryen al\'umma da hanyoyin shiga aiki.', 'احصل على المستجدات حول المحاضرات والبرامج المجتمعية وطرق المشاركة.'),
   'Al-Asad Education Foundation': ('Gidauniyar Ilimi ta Al-Asad', 'مؤسسة الأسد التعليمية'),
+  'Install the app: tap Share, then "Add to Home Screen".': ('Saka manhajar: danna Share, sannan "Add to Home Screen".', 'ثبّت التطبيق: اضغط مشاركة، ثم "إضافة إلى الشاشة الرئيسية".'),
+  'To get notifications on iPhone, add the app to your Home Screen (Share, then "Add to Home Screen"), open it from there, then come back here.': ('Don samun sanarwa a iPhone, saka manhajar a allon farko (Share, sannan "Add to Home Screen"), buɗe ta daga can, sannan ku dawo nan.', 'لتلقي الإشعارات على آيفون، أضف التطبيق إلى الشاشة الرئيسية (مشاركة، ثم "إضافة إلى الشاشة الرئيسية")، وافتحه من هناك، ثم عُد إلى هنا.'),
+  'Turn on notifications': ('Kunna sanarwa', 'تفعيل الإشعارات'),
+  'Notifications are blocked. Allow them in Settings > Notifications > Al-Asad.': ('An toshe sanarwa. Ku ba da izini a Settings > Notifications > Al-Asad.', 'الإشعارات محظورة. اسمح بها من الإعدادات > الإشعارات > Al-Asad.'),
+  'Could not turn on notifications. Please try again.': ('Ba a iya kunna sanarwa ba. Da fatan a sake gwadawa.', 'تعذر تفعيل الإشعارات. يرجى المحاولة مرة أخرى.'),
 };
