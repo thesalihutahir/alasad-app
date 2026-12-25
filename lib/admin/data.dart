@@ -68,10 +68,14 @@ class AdminData extends ChangeNotifier {
 
   bool can(String cap) => hasCap(profile, cap);
 
+  /// A Super Admin on a phone the website doesn't trust yet (two-step sign-in is on).
+  bool secondStepNeeded = false;
+
   /// Confirms the account with the website and records the login.
   Future<void> startSession({bool fresh = false}) async {
     final r = await api.session(fresh ? 'login' : 'resume');
     profile = AdminProfile.fromJson((r['user'] as Map?)?.cast<String, dynamic>() ?? const {});
+    secondStepNeeded = r['secondStep'] == 'needed';
     notifyListeners();
   }
 

@@ -161,6 +161,12 @@ class _RootState extends State<_Root> {
       await data.startSession(fresh: fresh);
       if (!mounted) return;
       setState(() => _stage = _Stage.ready);
+      if (data.secondStepNeeded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          final ctx = adminNavigator.currentContext;
+          if (ctx != null && ctx.mounted && await askSecondStep(ctx, data)) data.secondStepNeeded = false;
+        });
+      }
       // Phone alerts for new messages, comments... (never blocks the app).
       AdminPush.instance.register(data.api);
       if (fresh) _offerBiometric();

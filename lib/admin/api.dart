@@ -65,7 +65,7 @@ class AdminApi {
     if (res.statusCode >= 200 && res.statusCode < 300 && json['ok'] != false) return json;
 
     final code = '${json['code'] ?? ''}';
-    if (res.statusCode == 403 && json['error'] == 'second_step' && !retried && !path.contains('/second-step/')) {
+    if (res.statusCode == 403 && (code == 'second_step' || json['error'] == 'second_step') && !retried && !path.contains('/second-step/')) {
       // A Super Admin on a phone the website does not know yet: confirm with the emailed code.
       if (onSecondStep != null && await onSecondStep!()) return _request(method, path, body: body, retried: true);
       throw AdminApiException('Confirm this phone with the code we email you, then try again.', code: 'second_step', status: 403);

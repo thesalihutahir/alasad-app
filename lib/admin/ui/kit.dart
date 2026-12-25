@@ -991,6 +991,7 @@ Future<bool> askSecondStep(BuildContext context, AdminData data) async {
   final ctrl = TextEditingController();
   var busy = false;
   var sent = false;
+  var shown = data.auth.email;
   String? error;
   Future<void> send(void Function(void Function()) setState) async {
     setState(() {
@@ -998,10 +999,17 @@ Future<bool> askSecondStep(BuildContext context, AdminData data) async {
       error = null;
     });
     try {
-      await data.api.post('/api/admin/second-step/start', const {});
+      final r = await data.api.post('/api/admin/second-step/start', const {});
+      if ('${r['email'] ?? ''}'.isNotEmpty) shown = '${r['email']}';
       sent = true;
     } catch (e) {
-      error = plainError(e);
+      // Asked again within 45 seconds: the last code still works.
+      if (e is AdminApiException && e.code == 'too_soon') {
+        sent = true;
+        error = 'A code was sent less than a minute ago. Use that one, or wait a moment.';
+      } else {
+        error = plainError(e);
+      }
     }
     setState(() => busy = false);
   }
@@ -1023,10 +1031,7 @@ Future<bool> askSecondStep(BuildContext context, AdminData data) async {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                sent ? 'We emailed a 6-digit code to ${data.auth.email}. Type it here. It works for 10 minutes.' : 'Sending a code to ${data.auth.email}…',
-                style: const TextStyle(color: Brand.brown),
-              ),
+              Text(sent ? 'We emailed a 6-digit code to $shown. Type it here. It works for 10 minutes.' : 'Sending a code to $shown…', style: const TextStyle(color: Brand.brown)),
               const SizedBox(height: 14),
               TextField(
                 controller: ctrl,
