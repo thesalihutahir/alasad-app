@@ -103,7 +103,13 @@ class LiveSettings {
     this.path = 'direct',
     this.destinations = const {},
     this.relayReady = false,
+    this.youtube = const {},
   });
+
+  /// The website's YouTube connection ({available, connected, channelTitle, lastError, link}).
+  /// When connected, the website makes each YouTube live itself (no key needed).
+  final Map<String, dynamic> youtube;
+  bool get youtubeConnected => youtube['connected'] == true;
 
   /// The website has the Cloudflare relay set up.
   final bool relayReady;
@@ -202,6 +208,7 @@ class LiveService {
         next: r['next'] is Map ? (r['next'] as Map).cast<String, dynamic>() : null,
         path: r['path'] == 'relay' ? 'relay' : 'direct',
         relayReady: r['relayReady'] == true,
+        youtube: r['youtube'] is Map ? (r['youtube'] as Map).cast<String, dynamic>() : const {},
         destinations: {
           if (r['destinations'] is Map)
             for (final e in (r['destinations'] as Map).entries)
@@ -293,6 +300,12 @@ class LiveService {
       rethrow;
     }
     videoUrl = '${r['videoUrl'] ?? ''}';
+    youtubeUrl = '${r['youtubeUrl'] ?? ''}';
+    missing = [
+      for (final m in (r['missing'] as List? ?? const []))
+        if (m is Map) '${m['label'] ?? m['id']}${'${m['note'] ?? ''}'.isEmpty ? '' : ' (${m['note']})'}',
+      if ('${r['youtubeNote'] ?? ''}'.isNotEmpty) 'YouTube: ${r['youtubeNote']}',
+    ];
     relayOutputs = [
       for (final o in (r['outputs'] as List? ?? const []))
         if (o is Map) '${o['label'] ?? o['id']}',
@@ -322,6 +335,9 @@ class LiveService {
 
   /// Chosen platforms the live could not go to (no key), with why: shown to the broadcaster.
   List<String> missing = const [];
+
+  /// The YouTube live's link when the website made it (YouTube connected), else empty.
+  String youtubeUrl = '';
 
   /// What the relay passes the live on to (relay path only), for the screen.
   List<String> relayOutputs = const [];

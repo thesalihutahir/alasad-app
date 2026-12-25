@@ -1047,11 +1047,6 @@ class WebLiveSoon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const AdminPage(
     title: 'Go live',
-    children: [
-      EmptyPanel(
-        'Going live is done from an Android phone with the Admin app. From here you can use Live control and Live settings, and everything else.',
-        icon: Icons.live_tv_outlined,
-      ),
-    ],
+    children: [EmptyPanel('Going live is done from an Android phone with the Admin app. From here you can use Live control and Live settings, and everything else.', icon: Icons.live_tv_outlined)],
   );
 }

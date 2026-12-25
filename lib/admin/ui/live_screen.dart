@@ -1744,7 +1744,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   ),
                   subtitle: Text(switch (id) {
                     'facebook' => s.ready ? 'Ready' : 'No stream key',
-                    'youtube' => s.destinations['youtube']?['ready'] == true ? 'Ready' : 'Add the key in Live settings first',
+                    'youtube' => s.youtubeConnected ? 'Ready (connected)' : (s.destinations['youtube']?['ready'] == true ? 'Ready' : 'Add the key in Live settings first'),
                     'instagram' => 'Paste this live\'s key below',
                     _ => tiktokNeedsKey ? 'Paste this live\'s key below' : 'Ready',
                   }, style: const TextStyle(fontSize: 12, color: Brand.muted)),
@@ -2595,6 +2595,8 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
       return switch (id) {
         'facebook' => s.pageMode ? 'Connected to the Page' : (s.keySet ? 'Key saved' : 'No key yet'),
         'instagram' => 'Paste the key on the Go live screen each time (Live Producer on instagram.com)',
+        'youtube' when s.youtubeConnected => 'Connected to ${s.youtube['channelTitle'] ?? 'the channel'}: each live is made automatically${d['ready'] == true ? '. Saved key kept as backup' : ''}',
+        'youtube' when '${s.youtube['lastError'] ?? ''}'.isNotEmpty => 'Connection problem: ${s.youtube['lastError']}. ${d['ready'] == true ? 'Key saved' : 'No key yet'}',
         _ => d['ready'] == true ? 'Key saved ${d['keyHint'] ?? ''}' : 'No key yet',
       };
     }
