@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../config.dart';
 
 import '../../ui/format.dart';
 import '../../ui/theme.dart';
@@ -100,6 +103,13 @@ class MoreScreen extends StatelessWidget {
               'Sign out',
               style: TextStyle(color: Color(0xFFB54A2A), fontWeight: FontWeight.w700),
             ),
+          ),
+        ),
+        // The privacy policy (website and both apps share one text).
+        Center(
+          child: TextButton(
+            onPressed: () => launchUrl(Uri.parse('${AppConfig.siteUrl}/terms-and-policies#privacy'), mode: LaunchMode.externalApplication),
+            child: const Text('Privacy policy', style: TextStyle(color: Brand.muted, fontSize: 12.5)),
           ),
         ),
       ],
