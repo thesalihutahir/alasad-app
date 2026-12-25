@@ -1,0 +1,160 @@
+name: Analyze, test and build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same pull request replaces the older run (saves runner minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Prepare the release signing key
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/release.jks
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 is not set. This APK is signed with a throwaway key, so it cannot update an installed app."
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Find the update manifest address
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set. In-app updates stay off in this build."
+            exit 0
+          fi
+          npm install --prefix tool --no-save --no-package-lock firebase-admin@13 >/dev/null
+          echo "UPDATE_MANIFEST_URL=$(node tool/publish_release.mjs --print-bucket)" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_ANDROID_API_KEY: ${{ secrets.FIREBASE_ANDROID_API_KEY }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$FIREBASE_PROJECT_ID" ] || [ -z "$FIREBASE_API_KEY" ]; then
+            echo "::warning::FIREBASE_PROJECT_ID / FIREBASE_API_KEY secrets are not set. The APK will build but cannot load the library."
+          fi
+          if [ -z "$FIREBASE_ANDROID_APP_ID" ] || [ -z "$FIREBASE_SENDER_ID" ]; then
+            echo "::warning::FIREBASE_ANDROID_APP_ID / FIREBASE_SENDER_ID are not set. Push notifications stay off in this build."
+          fi
+          # The run number is the build number, so every build is newer than the last.
+          flutter build apk --release --split-per-abi \
+            --build-number=${{ github.run_number }} \
+            --dart-define=UPDATE_MANIFEST_URL="$UPDATE_MANIFEST_URL" \
+            --target-platform android-arm,android-arm64 \
+            --split-debug-info=build/symbols \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_ANDROID_APP_ID="$FIREBASE_ANDROID_APP_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
+            --dart-define=FIREBASE_ANDROID_API_KEY="$FIREBASE_ANDROID_API_KEY"
+          # Most phones are 64-bit (arm64). The arm32 file is for older phones.
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk alasad-app.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk alasad-app-arm32.apk
+          ls -la alasad-app*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the update to app users (main branch only)
+        if: github.ref == 'refs/heads/main' && env.UPDATE_MANIFEST_URL != ''
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          if [ ! -f android/release.jks ]; then
+            echo "::error::Not publishing: without the release key, users could not install this update."
+            exit 1
+          fi
+          VERSION_NAME=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([^+]+).*/\1/')
+          node tool/publish_release.mjs --app public --apk alasad-app.apk --arm32 alasad-app-arm32.apk \
+            --version-name "$VERSION_NAME" --version-code ${{ github.run_number }} --notes-file release_notes.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alasad-app-apk
+          path: alasad-app*.apk
+          retention-days: 30
+
+      - name: Publish GitHub release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" alasad-app.apk alasad-app-arm32.apk --title "$GITHUB_REF_NAME" --generate-notes
+
+      - name: Publish test APK to the "test-build" pre-release
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          gh release view test-build >/dev/null 2>&1 || \
+            gh release create test-build --prerelease --target "$SHA" --title "Test build" \
+              --notes "Latest test APK built from the newest commit. For testing only."
+          # Keep the copy the owner presents with, once, before anything replaces it.
+          if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-app-presentation.apk; then
+            mkdir -p keep && gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D keep
+            mv keep/alasad-app.apk keep/alasad-app-presentation.apk
+            mv keep/alasad-app-arm32.apk keep/alasad-app-presentation-arm32.apk
+            gh release upload test-build keep/alasad-app-presentation.apk keep/alasad-app-presentation-arm32.apk
+          fi
+          # Keep the 23 Dec app (used for the 27 Dec presentation) under its own name, once.
+          if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-app-23dec.apk; then
+            mkdir -p keep23 && gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D keep23
+            mv keep23/alasad-app.apk keep23/alasad-app-23dec.apk
+            mv keep23/alasad-app-arm32.apk keep23/alasad-app-23dec-arm32.apk
+            gh release upload test-build keep23/alasad-app-23dec.apk keep23/alasad-app-23dec-arm32.apk
+          fi
+          # "candidate" uploads under other names until the emulator check has passed.
+          if [ "$(cat .github/publish-mode 2>/dev/null)" = "candidate" ]; then
+            cp alasad-app.apk alasad-app-candidate.apk && cp alasad-app-arm32.apk alasad-app-candidate-arm32.apk
+            gh release upload test-build alasad-app-candidate.apk alasad-app-candidate-arm32.apk --clobber
+          else
+            # Keep the app being replaced as alasad-app-previous.apk, so the last tested copy is never lost.
+            mkdir -p prev && if gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D prev; then
+              mv prev/alasad-app.apk prev/alasad-app-previous.apk
+              mv prev/alasad-app-arm32.apk prev/alasad-app-previous-arm32.apk
+              gh release upload test-build prev/alasad-app-previous.apk prev/alasad-app-previous-arm32.apk --clobber
+            fi
+            gh release upload test-build alasad-app.apk alasad-app-arm32.apk --clobber
+          fi

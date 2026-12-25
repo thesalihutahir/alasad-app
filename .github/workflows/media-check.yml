@@ -1,0 +1,77 @@
+name: Media controls check (emulator)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same pull request replaces the older run (saves runner minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: write
+
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/lib/node_modules
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # Build first, so the small runner isn't building and emulating at once.
+      # Release mode, like the APK people install (code shrinking included).
+      - name: Build the media test app
+        run: |
+          flutter build apk --release --target integration_test/media_notification_test.dart --target-platform android-x64
+          # Free the memory Gradle holds before the emulator starts.
+          pkill -f GradleDaemon || true
+          pkill -f KotlinCompileDaemon || true
+          free -m
+
+      - name: Play audio on an Android 14 emulator and look for the media notification
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          disk-size: 4096M
+          ram-size: 2048M
+          script: bash tool/ci_media_check.sh
+
+      - name: Publish evidence to the "ci-checks" pre-release
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ls -la media-check || exit 0
+          gh release view ci-checks >/dev/null 2>&1 || \
+            gh release create ci-checks --prerelease --target "$SHA" --title "CI checks" --notes "Evidence from automated checks. Not an app build."
+          gh release upload ci-checks media-check/* --clobber
+          gh release edit ci-checks --notes "Media check from commit ${SHA:0:7}, $(date -u '+%d %b %Y %H:%M') UTC."
