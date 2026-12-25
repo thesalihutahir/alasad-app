@@ -1,5 +1,9 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import '../../config.dart';
 import '../../data/content.dart';
 import '../app_scope.dart';
 import '../format.dart';
@@ -61,13 +65,26 @@ class _CommentsSectionState extends State<CommentsSection> {
       _msg = null;
     });
     try {
-      await AppScope.of(context).content.api.addComment(widget.parentPath, author: name.length > 60 ? name.substring(0, 60) : name, text: text.length > 2000 ? text.substring(0, 2000) : text);
+      final id = await AppScope.of(context).content.api.addComment(widget.parentPath, author: name.length > 60 ? name.substring(0, 60) : name, text: text.length > 2000 ? text.substring(0, 2000) : text);
+      _alertAdmins(id);
       _text.clear();
       await _load();
     } catch (_) {
       _msg = 'Could not post your comment. Check your connection and try again.';
     }
     if (mounted) setState(() => _posting = false);
+  }
+
+  /// Tells the website a comment was just posted, so admins get a phone alert
+  /// (same as the website does). Fire and forget: the comment is already saved.
+  void _alertAdmins(String commentId) {
+    final parts = widget.parentPath.split('/');
+    if (parts.length != 2) return;
+    http
+        .post(Uri.parse('${AppConfig.siteUrl}/api/comment-alert'),
+            headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'parent': parts[0], 'parentId': parts[1], 'commentId': commentId}))
+        .timeout(const Duration(seconds: 15))
+        .then((_) {}, onError: (_) {});
   }
 
   @override

@@ -84,7 +84,8 @@ class FirestoreRest {
 
   /// Posts a public comment the same way the website does
   /// (text, author, server time; the rules check each field).
-  Future<void> addComment(String parentPath, {required String author, required String text}) async {
+  /// Saves a comment and returns its id.
+  Future<String> addComment(String parentPath, {required String author, required String text}) async {
     final id = _randomId();
     final res = await _client
         .post(
@@ -111,6 +112,7 @@ class FirestoreRest {
         )
         .timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) throw FirestoreException(res.statusCode, res.body);
+    return id;
   }
 
   static String _randomId() {
