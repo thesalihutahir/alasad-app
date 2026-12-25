@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../data.dart';
+import '../api.dart';
 import '../errors.dart';
 
 /// Room left at the bottom of tab pages for the floating nav bar.
@@ -982,4 +983,106 @@ class CoverImage extends StatelessWidget {
     if (url.startsWith('/')) return Image.file(File(url), fit: BoxFit.cover);
     return const ColoredBox(color: Color(0xFFEFE6D8));
   }
+}
+
+/// Two-step sign-in for Super Admins: the website emails a 6-digit code; once it is typed
+/// here this phone is trusted for 90 days. Returns true when the phone is confirmed.
+Future<bool> askSecondStep(BuildContext context, AdminData data) async {
+  final ctrl = TextEditingController();
+  var busy = false;
+  var sent = false;
+  String? error;
+  Future<void> send(void Function(void Function()) setState) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await data.api.post('/api/admin/second-step/start', const {});
+      sent = true;
+    } catch (e) {
+      error = plainError(e);
+    }
+    setState(() => busy = false);
+  }
+
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setState) {
+        if (!sent && !busy && error == null) Future.microtask(() => send(setState));
+        return AlertDialog(
+          backgroundColor: Brand.sand,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Text(
+            'Confirm this phone',
+            style: TextStyle(fontFamily: 'Agency', fontSize: 24, color: Brand.brownDark),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                sent ? 'We emailed a 6-digit code to ${data.auth.email}. Type it here. It works for 10 minutes.' : 'Sending a code to ${data.auth.email}…',
+                style: const TextStyle(color: Brand.brown),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                autofocus: true,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: Colors.white,
+                  hintText: '6-digit code',
+                  counterText: '',
+                  errorText: error,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Brand.line),
+                  ),
+                ),
+              ),
+              TextButton(onPressed: busy ? null : () => send(setState), child: const Text('Send a new code')),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(c, false),
+              child: const Text('Cancel', style: TextStyle(color: Brand.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setState(() {
+                        busy = true;
+                        error = null;
+                      });
+                      try {
+                        final r = await data.api.post('/api/admin/second-step/verify', {'code': ctrl.text.trim(), 'deviceName': 'Al-Asad Admin app (Android)'});
+                        final t = '${r['deviceToken'] ?? ''}';
+                        if (t.isEmpty) throw AdminApiException('That code did not work. Try again.');
+                        await data.auth.setDeviceToken(t);
+                        if (c.mounted) Navigator.pop(c, true);
+                      } catch (e) {
+                        setState(() {
+                          busy = false;
+                          error = plainError(e);
+                        });
+                      }
+                    },
+              child: const Text('Confirm'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  ctrl.dispose();
+  return ok ?? false;
 }

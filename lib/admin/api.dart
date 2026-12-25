@@ -33,6 +33,10 @@ class AdminApi {
   /// true once they have signed in again (needed for sensitive actions).
   Future<bool> Function()? onReauth;
 
+  /// Set by the UI: asks for the emailed code (Super Admins' two-step sign-in on a new
+  /// device) and returns true once this phone is trusted.
+  Future<bool> Function()? onSecondStep;
+
   Future<Map<String, dynamic>> get(String path) => _request('GET', path);
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) => _request('POST', path, body: body);
   Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) => _request('PUT', path, body: body);
@@ -41,7 +45,8 @@ class AdminApi {
     final token = await auth.idToken();
     if (token == null) throw AdminApiException('Please sign in again.', code: 'no_user', status: 401);
     final uri = Uri.parse('${AppConfig.siteUrl}$path');
-    final headers = {'Authorization': 'Bearer $token', if (body != null) 'Content-Type': 'application/json'};
+    final device = await auth.deviceToken();
+    final headers = {'Authorization': 'Bearer $token', if (body != null) 'Content-Type': 'application/json', if (device.isNotEmpty) 'X-Admin-Device': device};
     http.Response res;
     try {
       res = method == 'GET'
@@ -60,6 +65,11 @@ class AdminApi {
     if (res.statusCode >= 200 && res.statusCode < 300 && json['ok'] != false) return json;
 
     final code = '${json['code'] ?? ''}';
+    if (res.statusCode == 403 && json['error'] == 'second_step' && !retried && !path.contains('/second-step/')) {
+      // A Super Admin on a phone the website does not know yet: confirm with the emailed code.
+      if (onSecondStep != null && await onSecondStep!()) return _request(method, path, body: body, retried: true);
+      throw AdminApiException('Confirm this phone with the code we email you, then try again.', code: 'second_step', status: 403);
+    }
     if (code == 'recent_auth' && !retried && onReauth != null) {
       if (await onReauth!()) return _request(method, path, body: body, retried: true);
       throw AdminApiException('Password confirmation was cancelled.', code: code, status: res.statusCode);

@@ -76,6 +76,11 @@ class _RootState extends State<_Root> {
       if (!ctx.mounted) return false;
       return askPassword(ctx, data);
     };
+    data.api.onSecondStep = () async {
+      final ctx = adminNavigator.currentContext ?? context;
+      if (!ctx.mounted) return false;
+      return askSecondStep(ctx, data);
+    };
     data.auth.addListener(_onAuth);
     _links.setMethodCallHandler((call) async {
       if (call.method == 'link') _takeLink();

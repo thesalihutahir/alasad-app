@@ -129,6 +129,27 @@ class AdminAuth extends ChangeNotifier {
     return _idToken;
   }
 
+  static const _kDevice = 'admin_device_token';
+  String? _device;
+
+  /// The token the website gave this phone after the emailed code (two-step sign-in), or ''.
+  Future<String> deviceToken() async {
+    if (_device != null) return _device!;
+    try {
+      _device = await _storage.read(key: _kDevice) ?? '';
+    } catch (_) {
+      _device = '';
+    }
+    return _device!;
+  }
+
+  Future<void> setDeviceToken(String t) async {
+    _device = t;
+    try {
+      await _storage.write(key: _kDevice, value: t);
+    } catch (_) {}
+  }
+
   /// Confirms the password again (the server asks for this before sensitive actions).
   Future<void> reauthenticate(String password) => signIn(email, password);
 
@@ -192,6 +213,9 @@ class AdminAuth extends ChangeNotifier {
     uid = '';
     try {
       await _storage.delete(key: _kRefresh);
+      // The website ends this phone's trust when an admin signs out.
+      await _storage.delete(key: _kDevice);
+      _device = '';
     } catch (_) {}
     notifyListeners();
   }
