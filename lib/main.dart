@@ -7,6 +7,7 @@ import 'data/content.dart';
 import 'data/firestore_rest.dart';
 import 'services/audio_handler.dart';
 import 'services/downloads.dart';
+import 'services/crash_report.dart';
 import 'services/pip.dart';
 import 'services/video_cover.dart';
 import 'services/player.dart';
@@ -32,6 +33,7 @@ Future<void> main() async {
   final player = Player(api, downloads, audio);
 
   Pip.init();
+  await CrashReport.init();
   VideoCovers.localVideo = (id) => downloads.localPath(Downloads.key(SavedKind.video, id));
   await VideoCovers.init();
   runApp(AlAsadApp(content: content, downloads: downloads, player: player));

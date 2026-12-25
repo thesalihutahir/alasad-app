@@ -171,7 +171,10 @@ class NowPlayingCard extends StatelessWidget {
 
 /// Like (counted once per phone) and share buttons.
 class LikeShareRow extends StatefulWidget {
-  const LikeShareRow({super.key, required this.collection, required this.id, required this.likes, required this.title, required this.webPath, this.compact = false});
+  const LikeShareRow({super.key, required this.collection, required this.id, required this.likes, required this.title, required this.webPath, this.compact = false, this.likeable = true});
+
+  /// False where the website has no likes (videos), so the button is hidden.
+  final bool likeable;
 
   /// Inside an InfoStrip: no outer padding, smaller pills, share in dark brown.
   final bool compact;
@@ -223,8 +226,10 @@ class _LikeShareRowState extends State<LikeShareRow> {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: '$count', active: _liked, onTap: _like, small: true),
-          const SizedBox(width: 8),
+          if (widget.likeable) ...[
+            _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: '$count', active: _liked, onTap: _like, small: true),
+            const SizedBox(width: 8),
+          ],
           _Pill(icon: Icons.share_outlined, label: 'Share', onTap: share, small: true, dark: true),
         ],
       );
@@ -233,8 +238,10 @@ class _LikeShareRowState extends State<LikeShareRow> {
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       child: Row(
         children: [
-          _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: count > 0 ? '$count' : 'Like', active: _liked, onTap: _like),
-          const SizedBox(width: 10),
+          if (widget.likeable) ...[
+            _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: count > 0 ? '$count' : 'Like', active: _liked, onTap: _like),
+            const SizedBox(width: 10),
+          ],
           _Pill(
             icon: Icons.share_outlined,
             label: 'Share',

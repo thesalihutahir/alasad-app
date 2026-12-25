@@ -10,7 +10,6 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
-import '../widgets/comments.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/aef_video_player.dart';
@@ -103,10 +102,10 @@ class _VideoScreenState extends State<VideoScreen> {
                 if (v.n('views') > 0) (icon: Icons.visibility_outlined, label: '${v.n('views')} views'),
               ],
               bottom: file == null ? null : VideoDownloadAction(collection: 'videos', item: v, file: file, thumbnail: youtubeThumb(v), light: true),
-              trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true),
+              trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true, likeable: false),
             ),
             if (v.s('description').isNotEmpty) Panel(title: 'About this video', icon: Icons.info_outline_rounded, child: Prose(v.s('description'))),
-            CommentsSection(parentPath: 'videos/${v.id}'),
+            // No comments on videos yet: the website does not accept them for videos (see the owner's list).
             if (related.isNotEmpty)
               Panel(
                 title: pl != null ? 'More in this series' : 'Related videos',

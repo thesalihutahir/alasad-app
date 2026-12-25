@@ -1,3 +1,4 @@
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
@@ -167,6 +168,8 @@ class MoreScreen extends StatelessWidget {
         const Center(
           child: Text('Al-Asad Education Foundation · CAC/IT/8168079', style: TextStyle(fontSize: 11.5, color: Brand.muted)),
         ),
+        const SizedBox(height: 4),
+        const Center(child: _AppVersion()),
       ],
     );
   }
@@ -203,4 +206,17 @@ class _Divider extends StatelessWidget {
   const _Divider();
   @override
   Widget build(BuildContext context) => const Divider(height: 1, indent: 16, endIndent: 16, color: Color(0xFFF1EBE2));
+}
+
+/// "Version 1.0.0 (build 123)", so people can tell us which app they have.
+class _AppVersion extends StatelessWidget {
+  const _AppVersion();
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+    future: PackageInfo.fromPlatform(),
+    builder: (context, snap) {
+      final i = snap.data;
+      return Text(i == null ? '' : 'Version ${i.version} (build ${i.buildNumber})', style: const TextStyle(fontSize: 11, color: Brand.muted));
+    },
+  );
 }
