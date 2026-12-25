@@ -320,8 +320,11 @@ class ViewerCount extends StatelessWidget {
 
 /// One comment as a row on a light background (the full list and Live control).
 class CommentRow extends StatelessWidget {
-  const CommentRow(this.c, {super.key});
+  const CommentRow(this.c, {super.key, this.feed});
   final LiveComment c;
+
+  /// Given: a Reply button under the comment (answers as the Facebook Page).
+  final AudienceFeed? feed;
   @override
   Widget build(BuildContext context) {
     final rtl = _rtl(c.message) || _rtl(c.shownName);
@@ -358,6 +361,18 @@ class CommentRow extends StatelessWidget {
                   textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
                   style: const TextStyle(fontSize: 13.5, height: 1.35, color: Brand.brownDark),
                 ),
+                if (feed != null && !c.fromPage)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => replyToComment(context, feed!, c),
+                    child: const Padding(
+                      padding: EdgeInsets.only(top: 4, bottom: 2),
+                      child: Text(
+                        'Reply',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Brand.gold),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -365,6 +380,73 @@ class CommentRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Answers [c] on Facebook as the Page. Shows what is being answered and asks before posting.
+Future<void> replyToComment(BuildContext context, AudienceFeed feed, LiveComment c) async {
+  final ctrl = TextEditingController();
+  var busy = false;
+  await showDialog<void>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        backgroundColor: Brand.sand,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(
+          'Reply to ${c.shownName}',
+          style: const TextStyle(fontFamily: 'Agency', fontSize: 22, color: Brand.brownDark),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '"${c.message}"',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Brand.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 5,
+              maxLength: 500,
+              decoration: const InputDecoration(filled: true, fillColor: Colors.white, hintText: 'Your reply'),
+            ),
+            const Text('Posted publicly on Facebook as the foundation\'s Page.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(d),
+            child: const Text('Cancel', style: TextStyle(color: Brand.muted)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Brand.gold, shape: const StadiumBorder()),
+            onPressed: busy
+                ? null
+                : () async {
+                    final text = ctrl.text.trim();
+                    if (text.isEmpty) return;
+                    set(() => busy = true);
+                    try {
+                      await feed.service.replyToComment(c.id, text);
+                      if (d.mounted) Navigator.pop(d);
+                      if (context.mounted) toast(context, 'Reply posted.');
+                    } catch (e) {
+                      set(() => busy = false);
+                      if (context.mounted) toast(context, plainError(e));
+                    }
+                  },
+            child: const Text('Post reply'),
+          ),
+        ],
+      ),
+    ),
+  );
+  ctrl.dispose();
 }
 
 /// Every comment of this live, newest first.
@@ -418,7 +500,7 @@ Future<void> showCommentsSheet(BuildContext context, AudienceFeed feed) => showA
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       itemCount: list.length,
                       separatorBuilder: (_, _) => const Divider(height: 1, color: Brand.line),
-                      itemBuilder: (_, i) => CommentRow(list[i]),
+                      itemBuilder: (_, i) => CommentRow(list[i], feed: feed),
                     ),
             ),
             if (feed.url.isNotEmpty)
@@ -477,7 +559,7 @@ class AudienceCard extends StatelessWidget {
               'Latest comments',
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Brand.brownDark),
             ),
-            for (final c in latest) ...[const Divider(height: 1, color: Brand.line), CommentRow(c)],
+            for (final c in latest) ...[const Divider(height: 1, color: Brand.line), CommentRow(c, feed: feed)],
             Center(
               child: TextButton(onPressed: () => showCommentsSheet(context, feed), child: const Text('See all comments')),
             ),

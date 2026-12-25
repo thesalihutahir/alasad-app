@@ -335,6 +335,16 @@ class LiveService {
     }
   }
 
+  /// Answers a viewer's comment as the Facebook Page (public lives only).
+  Future<void> replyToComment(String commentId, String message) async {
+    try {
+      await api.post('/api/admin/live/comment-reply', {'commentId': commentId, 'message': message});
+    } catch (e) {
+      if (_missing(e)) throw AdminApiException('Replying needs a website update that is not published yet.');
+      rethrow;
+    }
+  }
+
   /// During a private test only: what Facebook receives. {test, status, previewUrl (DASH), receiving, width, height, kbps, note}.
   /// Null when no private test is on air (404) or the website does not have it yet.
   /// previewUrl is for admins only: never show it to the public.
