@@ -53,7 +53,7 @@ class CrashReport {
             body: jsonEncode({
               'app': _app,
               'version': _version,
-              'android': Platform.operatingSystemVersion,
+              'android': kIsWeb ? 'web' : Platform.operatingSystemVersion,
               'message': message.length > 500 ? message.substring(0, 500) : message,
               'stack': where.length > 4000 ? where.substring(0, 4000) : where,
             }),

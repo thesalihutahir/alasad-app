@@ -66,7 +66,7 @@ class Player extends ChangeNotifier {
       artUri: a.coverUrl == null ? null : Uri.tryParse(a.coverUrl!),
     );
     final local = _downloads.localPath(a.saveKey);
-    return local != null ? AudioSource.file(local, tag: tag) : AudioSource.uri(Uri.parse(a.audioUrl), tag: tag);
+    return local != null ? (kIsWeb ? AudioSource.uri(Uri.parse(local), tag: tag) : AudioSource.file(local, tag: tag)) : AudioSource.uri(Uri.parse(a.audioUrl), tag: tag);
   }
 
   /// Sleep timer: 0 = off, minutes > 0, or -1 = stop when this lecture ends.

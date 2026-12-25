@@ -86,7 +86,8 @@ class Push extends ChangeNotifier {
 
   Future<void> init() async {
     await _loadPrefs();
-    if (!AppConfig.pushConfigured) return;
+    // The iPhone (web) build gets web push separately.
+    if (kIsWeb || !AppConfig.pushConfigured) return;
     try {
       await Firebase.initializeApp(options: _options);
       FirebaseMessaging.onBackgroundMessage(pushBackgroundHandler);

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
@@ -327,7 +328,7 @@ class EbookCollectionScreen extends StatelessWidget {
         return SitePage(
           background: Brand.sand,
           children: [
-            CollectionHeader(image: x.opt('cover'), eyebrow: 'Collection', title: x.s('title'), description: x.s('description'), meta: '${books.length} books'),
+            CollectionHeader(image: x.opt('cover'), eyebrow: 'Collection', title: x.s('title'), description: x.s('description'), meta: trN(books.length, 'books')),
             const SizedBox(height: 32),
             if (books.isEmpty) const EmptyNote('No books yet') else BookGrid(books: books),
             const SizedBox(height: 40),
@@ -634,7 +635,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final viewer = _prefs == null
         ? const SizedBox.shrink()
         : (widget.path != null
-              ? PdfViewer.file(widget.path!, controller: _controller, params: params, initialPageNumber: _startPage)
+              ? kIsWeb
+                  ? PdfViewer.uri(Uri.parse(widget.path!), controller: _controller, params: params, initialPageNumber: _startPage)
+                  : PdfViewer.file(widget.path!, controller: _controller, params: params, initialPageNumber: _startPage)
               : PdfViewer.uri(Uri.parse(widget.url), controller: _controller, params: params, initialPageNumber: _startPage));
     return Scaffold(
       backgroundColor: const Color(0xFF2B1D0D),

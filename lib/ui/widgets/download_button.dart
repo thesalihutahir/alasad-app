@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/video_file.dart';
@@ -187,7 +188,7 @@ class VideoDownloadAction extends StatelessWidget {
             DownloadState.running => 'Saving ${(p * 100).round()}%',
             DownloadState.queued => 'Waiting…',
             DownloadState.failed => 'Try again',
-            DownloadState.none => file.size > 0 ? 'Download · ${formatBytes(file.size)}' : 'Download',
+            DownloadState.none => file.size > 0 ? '${tr('Download')} · ${formatBytes(file.size)}' : 'Download',
           };
           return Align(
             alignment: Alignment.centerLeft,

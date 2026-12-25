@@ -52,7 +52,7 @@ const Map<String, (String, String)> uiStrings = {
   'You are offline. Showing what is saved on this phone.': ('Ba ku kan intanet. Ana nuna abin da aka adana a wannan waya.', 'أنت غير متصل. نعرض ما هو محفوظ على هذا الهاتف.'),
   'Something went wrong. Please try again.': ('Wani abu ya faru. Da fatan a sake gwadawa.', 'حدث خطأ ما. يرجى المحاولة مرة أخرى.'),
   'Try again': ('Sake gwadawa', 'حاول مجددًا'),
-  'Audio': ('Sauti', 'صوتي'),
+  'Audio': ('Sauti', 'صوت'),
   'Audios': ('Sautuka', 'الصوتيات'),
   'AUDIO': ('SAUTI', 'صوتي'),
   'Audio Library': ('Ma\'ajiyar sautuka', 'مكتبة الصوتيات'),
@@ -441,4 +441,5 @@ const Map<String, (String, String)> uiStrings = {
   'Latest updates': ('Sabbin abubuwa', 'آخر المستجدات'),
   'About': ('Game da', 'نبذة'),
   'Get updates on lectures, community programs and ways to get involved.': ('Samu sabbin labarai kan darussa, shirye-shiryen al\'umma da hanyoyin shiga aiki.', 'احصل على المستجدات حول المحاضرات والبرامج المجتمعية وطرق المشاركة.'),
+  'Al-Asad Education Foundation': ('Gidauniyar Ilimi ta Al-Asad', 'مؤسسة الأسد التعليمية'),
 };

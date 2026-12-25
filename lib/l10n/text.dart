@@ -65,7 +65,11 @@ class Text extends StatelessWidget {
     }
     final shown = tr(data!);
     // Arabic menu words use Tajawal (the owner's rule for short Arabic lines).
-    final st = shown != data && Lang.rtl ? (style ?? const TextStyle()).copyWith(fontFamily: 'Tajawal') : style;
+    // Agency has no Arabic letters, so Arabic in an Agency heading uses Tajawal.
+    final arabic = _arabic.hasMatch(shown);
+    final st = arabic && ((shown != data && Lang.rtl) || style?.fontFamily == 'Agency') ? (style ?? const TextStyle()).copyWith(fontFamily: 'Tajawal') : style;
     return m.Text(shown, style: st, strutStyle: strutStyle, textAlign: textAlign, textDirection: textDirection, locale: locale, softWrap: softWrap, overflow: overflow, textScaler: textScaler, maxLines: maxLines, semanticsLabel: semanticsLabel, textWidthBasis: textWidthBasis, textHeightBehavior: textHeightBehavior, selectionColor: selectionColor);
   }
 }
+
+final _arabic = RegExp(r'[\u0600-\u06FF]');

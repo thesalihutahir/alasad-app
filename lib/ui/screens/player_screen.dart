@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -96,7 +97,7 @@ class _PlayerViewState extends State<PlayerView> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              [if (a.series.isNotEmpty) a.series, if (_queue.length > 1 && index >= 0) '${index + 1} of ${_queue.length}'].join(' · '),
+                              [if (a.series.isNotEmpty) a.series, if (_queue.length > 1 && index >= 0) trOf(index + 1, _queue.length)].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12.5),
@@ -264,7 +265,7 @@ class _PlayerViewState extends State<PlayerView> {
                           label: switch (p.sleepMode) {
                             0 => 'Sleep',
                             -1 => 'End of lecture',
-                            _ => '${math.max(1, (p.sleepAt!.difference(DateTime.now()).inSeconds / 60).ceil())} min',
+                            _ => trMin(math.max(1, (p.sleepAt!.difference(DateTime.now()).inSeconds / 60).ceil())),
                           },
                           onTap: () => _chooseSleep(context, p),
                         ),
@@ -462,7 +463,7 @@ class _UpNext extends StatelessWidget {
                     ],
                   ),
                 ),
-                Text('${queue.length} parts', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
+                Text(trN(queue.length, 'parts'), style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
               ],
             ),
             const SizedBox(height: 10),

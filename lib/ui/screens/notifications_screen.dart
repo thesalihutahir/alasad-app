@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
 
 import '../../config.dart';
@@ -34,9 +35,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 1) return 'Just now';
-    if (d.inHours < 1) return '${d.inMinutes} min ago';
-    if (d.inDays < 1) return '${d.inHours} h ago';
-    if (d.inDays < 7) return '${d.inDays} d ago';
+    if (d.inHours < 1) return trAgo(d.inMinutes, 'min');
+    if (d.inDays < 1) return trAgo(d.inHours, 'h');
+    if (d.inDays < 7) return trAgo(d.inDays, 'd');
     return shortDate(t);
   }
 

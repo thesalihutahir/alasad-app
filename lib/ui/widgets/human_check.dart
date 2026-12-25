@@ -1,8 +1,6 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:alasad_app/l10n/text.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'web_frame.dart';
 
 import '../../config.dart';
 import '../site.dart';
@@ -29,22 +27,15 @@ class _CheckSheet extends StatefulWidget {
 
 class _CheckSheetState extends State<_CheckSheet> {
   bool _failed = false;
-  late final WebViewController _web = WebViewController()
-    ..setJavaScriptMode(JavaScriptMode.unrestricted)
-    ..setBackgroundColor(Colors.white)
-    ..addJavaScriptChannel('AefCheck', onMessageReceived: (m) {
-      final t = m.message.trim();
-      if (!mounted) return;
-      if (t.isEmpty || t == 'error') {
-        setState(() => _failed = true);
-      } else {
-        Navigator.of(context).pop(t);
-      }
-    })
-    ..setNavigationDelegate(NavigationDelegate(onHttpError: (e) {
-      if (e.request?.uri.path == '/app-check' && mounted) setState(() => _failed = true);
-    }))
-    ..loadRequest(Uri.parse('${AppConfig.siteUrl}/app-check'));
+  void _got(String m) {
+    final t = m.trim();
+    if (!mounted) return;
+    if (t.isEmpty || t == 'error') {
+      setState(() => _failed = true);
+    } else {
+      Navigator.of(context).pop(t);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -61,7 +52,7 @@ class _CheckSheetState extends State<_CheckSheet> {
                 height: 120,
                 child: _failed
                     ? const Center(child: Text('The check could not load. Please try again later.', style: TextStyle(color: Brand.brown)))
-                    : WebViewWidget(controller: _web),
+                    : WebFrame(url: '${AppConfig.siteUrl}/app-check', background: Colors.white, onMessage: _got, onError: () => setState(() => _failed = true)),
               ),
               TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel', style: TextStyle(color: Brand.brown))),
             ],

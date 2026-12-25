@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/firestore_rest.dart';
 import '../data/models.dart';
 import '../data/video_file.dart';
+import 'offline/web_offline.dart';
 
 enum DownloadState { none, queued, running, done, failed }
 
@@ -56,6 +57,7 @@ class Downloads extends ChangeNotifier {
 
   static const _dir = 'audios';
   static const _wifiKey = 'wifiOnly';
+  static const _webIndexKey = 'web_downloads';
   final FirestoreRest _api;
   final _downloader = FileDownloader();
 
@@ -84,6 +86,7 @@ class Downloads extends ChangeNotifier {
 
   /// Path of the saved copy, or null if it is not on the phone.
   String? localPath(String key) {
+    if (kIsWeb) return _saved.containsKey(key) ? WebOffline.urlFor(key) : null;
     final s = _saved[key];
     if (s == null) return null;
     final path = '$_root/$_dir/${s.fileName}';
@@ -93,9 +96,20 @@ class Downloads extends ChangeNotifier {
   Future<File> _indexFile() async => File('$_root/downloads.json');
 
   Future<void> init() async {
-    _root = (await getApplicationDocumentsDirectory()).path;
     final prefs = await SharedPreferences.getInstance();
     wifiOnly = prefs.getBool(_wifiKey) ?? false;
+    if (kIsWeb) {
+      // iPhone (web) build: the list lives in browser storage, the files in Cache storage.
+      try {
+        final data = jsonDecode(prefs.getString(_webIndexKey) ?? '{}') as Map<String, dynamic>;
+        for (final e in data.entries) {
+          _saved[e.key] = SavedItem.fromJson(Map<String, dynamic>.from(e.value as Map));
+        }
+      } catch (_) {}
+      notifyListeners();
+      return;
+    }
+    _root = (await getApplicationDocumentsDirectory()).path;
 
     try {
       final f = await _indexFile();
@@ -174,6 +188,7 @@ class Downloads extends ChangeNotifier {
     _failed.remove(k);
     _progress[k] = 0;
     notifyListeners();
+    if (kIsWeb) return _startWeb(k, kind, id, title, url, ext, data);
     final task = DownloadTask(
       taskId: k,
       url: url,
@@ -195,6 +210,29 @@ class Downloads extends ChangeNotifier {
     }
   }
 
+  /// The iPhone (web) build: downloads in the page (it pauses if the app is closed).
+  Future<void> _startWeb(String k, SavedKind kind, String id, String title, String url, String ext, Map<String, dynamic> data) async {
+    await WebOffline.persist();
+    try {
+      final type = switch (ext) { 'pdf' => 'application/pdf', 'mp4' => 'video/mp4', 'm4a' => 'audio/mp4', _ => 'audio/mpeg' };
+      var last = 0.0;
+      final bytes = await WebOffline.save(k, url, type, (p) {
+        if (p - last < 0.02) return; // fewer screen updates
+        last = p;
+        _progress[k] = p;
+        notifyListeners();
+      });
+      _progress.remove(k);
+      _saved[k] = SavedItem(kind: kind, id: id, title: title, data: data, fileName: '$k.$ext', bytes: bytes, savedAt: DateTime.now());
+      await _writeIndex();
+      if (kind == SavedKind.audio || kind == SavedKind.ebook) _api.increment(kind == SavedKind.audio ? 'audios' : 'ebooks', id, 'downloads');
+    } catch (_) {
+      _progress.remove(k);
+      _failed.add(k);
+    }
+    notifyListeners();
+  }
+
   Future<void> downloadAll(Iterable<AudioItem> items) async {
     for (final a in items) {
       await download(a);
@@ -202,7 +240,7 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> cancel(String key) async {
-    await _downloader.cancelTaskWithId(key);
+    if (!kIsWeb) await _downloader.cancelTaskWithId(key);
     _progress.remove(key);
     notifyListeners();
   }
@@ -210,8 +248,12 @@ class Downloads extends ChangeNotifier {
   Future<void> remove(String key) async {
     final s = _saved.remove(key);
     if (s != null) {
-      final f = File('$_root/$_dir/${s.fileName}');
-      if (await f.exists()) await f.delete();
+      if (kIsWeb) {
+        await WebOffline.delete(key);
+      } else {
+        final f = File('$_root/$_dir/${s.fileName}');
+        if (await f.exists()) await f.delete();
+      }
       await _writeIndex();
     }
     notifyListeners();
@@ -278,6 +320,11 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> _writeIndex() async {
+    if (kIsWeb) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_webIndexKey, jsonEncode({for (final e in _saved.entries) e.key: e.value.toJson()}));
+      return;
+    }
     final f = await _indexFile();
     await f.writeAsString(jsonEncode({for (final e in _saved.entries) e.key: e.value.toJson()}));
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:background_downloader/background_downloader.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,10 @@ import 'ui/shell.dart';
 import 'ui/widgets/lion.dart';
 import 'ui/theme.dart';
 
-Future<void> main() async {
+Future<void> main() => runAef();
+
+/// Starts the app. [seed] lets a preview fill in sample content (never used by the real app).
+Future<void> runAef({void Function(ContentStore content)? seed}) async {
   WidgetsFlutterBinding.ensureInitialized();
   final audio = AudioPlayer();
   await AefAudioHandler.start(audio);
@@ -27,9 +31,10 @@ Future<void> main() async {
   final api = FirestoreRest(projectId: AppConfig.projectId, apiKey: AppConfig.apiKey);
   final content = ContentStore(api);
   await content.init();
+  seed?.call(content);
   // Start loading while the splash plays.
-  content.loadAll(const ['audios', 'audio_series', 'videos', 'podcasts', 'ebooks', 'articles', 'news', 'programs', 'events']);
-  content.loadDoc('general_settings/homepage');
+  if (seed == null) content.loadAll(const ['audios', 'audio_series', 'videos', 'podcasts', 'ebooks', 'articles', 'news', 'programs', 'events']);
+  if (seed == null) content.loadDoc('general_settings/homepage');
   final downloads = Downloads(api);
   await downloads.init();
   final player = Player(api, downloads, audio);
@@ -43,7 +48,7 @@ Future<void> main() async {
 
   // Android 13+ asks before showing notifications (downloads, pushes).
   // Asked after the app is on screen so the prompt never holds up start-up.
-  await FileDownloader().permissions.request(PermissionType.notifications);
+  if (!kIsWeb) await FileDownloader().permissions.request(PermissionType.notifications);
   Push.instance.init();
   Links.init();
 }

@@ -48,3 +48,46 @@ String tr(String english) {
 }
 
 final Map<String, String> _lower = {for (final k in uiStrings.keys) k.toLowerCase(): k};
+
+/// "6 videos" in the chosen language. Arabic uses "الفيديوهات: 6", which
+/// reads correctly for any number without plural forms.
+String trN(int n, String unit) {
+  final l = Lang.current.value;
+  if (l == AppLang.en) return '$n $unit';
+  final u = _units[unit];
+  if (u == null) return '$n $unit';
+  return l == AppLang.ha ? '${u.$1} $n' : '${u.$2}: $n';
+}
+
+const _units = <String, (String, String)>{
+  'videos': ('Bidiyo', 'الفيديوهات'),
+  'parts': ('Kashi', 'الأجزاء'),
+  'books': ('Littattafai', 'الكتب'),
+  'episodes': ('Kashi', 'الحلقات'),
+  'tracks': ('Sautuka', 'المقاطع'),
+  'photos': ('Hotuna', 'الصور'),
+  'files': ('Fayiloli', 'الملفات'),
+  'programs': ('Shirye-shirye', 'البرامج'),
+  'program': ('Shiri', 'البرامج'),
+};
+
+/// "12 min ago" and similar short times.
+String trAgo(int n, String unit) => switch (Lang.current.value) {
+      AppLang.en => '$n $unit ago',
+      AppLang.ha => switch (unit) { 'min' => 'Minti $n da suka wuce', 'h' => 'Awa $n da suka wuce', _ => 'Kwana $n da suka wuce' },
+      AppLang.ar => switch (unit) { 'min' => 'منذ $n د', 'h' => 'منذ $n س', _ => 'منذ $n يوم' },
+    };
+
+/// "3 of 6" (track position).
+String trOf(int a, int b) => switch (Lang.current.value) {
+      AppLang.en => '$a of $b',
+      AppLang.ha => '$a cikin $b',
+      AppLang.ar => '$a من $b',
+    };
+
+/// "$n min" (minutes).
+String trMin(int n) => switch (Lang.current.value) {
+      AppLang.en => '$n min',
+      AppLang.ha => 'Minti $n',
+      AppLang.ar => '$n دقيقة',
+    };

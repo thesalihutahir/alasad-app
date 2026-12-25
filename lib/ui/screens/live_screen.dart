@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../data/content.dart';
 import '../app_scope.dart';
 import '../router.dart';
 import '../site.dart';
+import '../widgets/web_frame.dart';
 import '../theme.dart';
 
 
@@ -71,7 +72,11 @@ class _LiveScreenState extends State<LiveScreen> {
   String _since(DateTime? t) {
     if (t == null) return '';
     final m = DateTime.now().difference(t).inMinutes.clamp(1, 100000);
-    return m < 60 ? 'Started $m min ago' : 'Started ${m ~/ 60} h ${m % 60} min ago';
+    return switch (Lang.current.value) {
+      AppLang.en => m < 60 ? 'Started $m min ago' : 'Started ${m ~/ 60} h ${m % 60} min ago',
+      AppLang.ha => m < 60 ? 'An fara minti $m da suka wuce' : 'An fara awa ${m ~/ 60} da minti ${m % 60} da suka wuce',
+      AppLang.ar => m < 60 ? 'بدأ منذ $m دقيقة' : 'بدأ منذ ${m ~/ 60} س و${m % 60} د',
+    };
   }
 
   @override
@@ -246,17 +251,11 @@ class _FacebookPlayer extends StatefulWidget {
 }
 
 class _FacebookPlayerState extends State<_FacebookPlayer> {
-  late final WebViewController _web = WebViewController()
-    ..setJavaScriptMode(JavaScriptMode.unrestricted)
-    ..setBackgroundColor(Colors.black)
-    ..setNavigationDelegate(NavigationDelegate(onNavigationRequest: (r) {
-      // Stay on the player; anything else (a tap on the Page name) opens outside the app.
-      if (r.url.startsWith('https://www.facebook.com/plugins/')) return NavigationDecision.navigate;
-      openExternal(r.url);
-      return NavigationDecision.prevent;
-    }))
-    ..loadRequest(Uri.parse(widget.src));
-
   @override
-  Widget build(BuildContext context) => WebViewWidget(controller: _web);
+  Widget build(BuildContext context) => WebFrame(
+        url: widget.src,
+        // Stay on the player; anything else (a tap on the Page name) opens outside the app.
+        allow: (url) => url.startsWith('https://www.facebook.com/plugins/'),
+        onLeave: openExternal,
+      );
 }

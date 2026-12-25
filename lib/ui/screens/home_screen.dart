@@ -198,8 +198,19 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final image = '${hero['image'] ?? ''}'.isNotEmpty ? '${hero['image']}' : 'assets/images/heroes/home-main-hero.webp';
     final sub = '${hero['subtext'] ?? ''}';
-    final headline = '${hero['headline'] ?? ''}'.trim();
-    final lines = (headline.isNotEmpty ? headline : 'Knowledge that\nServes the Community').split('\n');
+    // The headline in the menu language (admins can set headlineHa / headlineAr on the website),
+    // else the English one, else the default in the menu language.
+    final lang = Lang.current.value;
+    final own = lang == AppLang.en ? '' : '${hero[lang == AppLang.ha ? 'headlineHa' : 'headlineAr'] ?? ''}'.trim();
+    final headline = own.isNotEmpty ? own : '${hero['headline'] ?? ''}'.trim();
+    final lines = (headline.isNotEmpty
+            ? headline
+            : switch (lang) {
+                AppLang.en => 'Knowledge that\nServes the Community',
+                AppLang.ha => 'Ilimi mai\nAmfanar da Al\'umma',
+                AppLang.ar => 'علمٌ\nيخدم المجتمع',
+              })
+        .split('\n');
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       child: ClipRRect(

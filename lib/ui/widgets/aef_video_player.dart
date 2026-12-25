@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
@@ -148,7 +149,9 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
     if (!mounted) return;
     final path = widget.localPath;
     final opts = VideoPlayerOptions(allowBackgroundPlayback: true);
-    final c = path != null && File(path).existsSync() ? VideoPlayerController.file(File(path), videoPlayerOptions: opts) : VideoPlayerController.networkUrl(Uri.parse(widget.url), videoPlayerOptions: opts);
+    final c = path != null && kIsWeb
+        ? VideoPlayerController.networkUrl(Uri.parse(path), videoPlayerOptions: opts) // iPhone (web): a saved copy
+        : path != null && File(path).existsSync() ? VideoPlayerController.file(File(path), videoPlayerOptions: opts) : VideoPlayerController.networkUrl(Uri.parse(widget.url), videoPlayerOptions: opts);
     _set(() {
       _failed = false;
       _moments = [for (final x in (jsonDecode(_prefs!.getString(_momentsKey) ?? '[]') as List)) (x as num).toInt()];

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -186,7 +189,7 @@ class AlbumScreen extends StatelessWidget {
         final photos = c.list('gallery_photos').where((p) => p.s('albumId') == id).toList();
         return SitePage(
           children: [
-            CollectionHeader(image: a.opt('cover'), eyebrow: 'Album', title: a.s('title'), description: a.s('description'), meta: '${photos.length} photos'),
+            CollectionHeader(image: a.opt('cover'), eyebrow: 'Album', title: a.s('title'), description: a.s('description'), meta: trN(photos.length, 'photos')),
             const SizedBox(height: 28),
             if (photos.isEmpty) const EmptyNote('No photos found.', icon: Icons.photo_outlined) else Masonry(photos: photos, album: a.s('title')),
             const SizedBox(height: 40),
@@ -248,6 +251,11 @@ class _PhotoViewerState extends State<PhotoViewer> {
 
   Future<void> _save() async {
     if (_url.isEmpty || _saving) return;
+    if (kIsWeb) {
+      // iPhone web app: open the photo; Safari's own "Save to Photos" does the rest.
+      await launchUrl(Uri.parse(_url), mode: LaunchMode.externalApplication);
+      return;
+    }
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     String msg;

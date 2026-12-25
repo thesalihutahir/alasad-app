@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:alasad_app/l10n/lang.dart';
 import '../../data/content.dart';
 import '../app_scope.dart';
 import '../format.dart';
@@ -192,7 +193,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
         return SitePage(
           children: [
             const OfflineNote(),
-            CollectionHeader(image: p.opt('cover'), eyebrow: 'Video Series', title: p.s('title'), description: p.s('description'), meta: '${vids.length} videos'),
+            CollectionHeader(image: p.opt('cover'), eyebrow: 'Video Series', title: p.s('title'), description: p.s('description'), meta: trN(vids.length, 'videos')),
             const SizedBox(height: 32),
             ListHeader(title: 'Videos', newestFirst: _newest, onToggle: () => setState(() => _newest = !_newest)),
             const SizedBox(height: 16),

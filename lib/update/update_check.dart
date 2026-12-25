@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi' show Abi;
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:http/http.dart' as http;
+import 'abi.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:alasad_app/l10n/text.dart';
 import 'package:ota_update/ota_update.dart';
@@ -45,8 +47,8 @@ class AppRelease {
 /// The installed build number without the per-ABI offset that split APKs add
 /// (Flutter adds 1000 for armeabi-v7a and 2000 for arm64-v8a).
 int installedBase(int versionCode) {
-  if (versionCode >= 2000 && Abi.current() == Abi.androidArm64) return versionCode - 2000;
-  if (versionCode >= 1000 && Abi.current() == Abi.androidArm) return versionCode - 1000;
+  if (versionCode >= 2000 && isArm64) return versionCode - 2000;
+  if (versionCode >= 1000 && isArm32) return versionCode - 1000;
   return versionCode;
 }
 
@@ -58,7 +60,7 @@ bool _busy = false;
 /// 2 minutes. Quiet on any error, so with no internet the app stays usable
 /// (offline listening) and the check runs again once it is back.
 Future<void> checkForUpdate(BuildContext context, {required String app, bool force = false}) async {
-  if (!Platform.isAndroid || _manifestUrl.isEmpty || _busy) return;
+  if (kIsWeb || !Platform.isAndroid || _manifestUrl.isEmpty || _busy) return;
   _busy = true;
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -118,7 +120,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
 
   void _start() {
     final r = widget.release;
-    final arm32 = Abi.current() == Abi.androidArm && r.arm32Url != null;
+    final arm32 = isArm32 && r.arm32Url != null;
     setState(() {
       _running = true;
       _progress = 0;
