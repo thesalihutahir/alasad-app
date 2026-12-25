@@ -71,6 +71,16 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   /// A private test: hidden from everyone on Facebook, the Page included; nothing in our app, no notification.
   bool _test = false;
 
+  /// Where this live goes (Facebook always first), keys typed for this live only, and each one's state.
+  Set<String> _platforms = {'facebook'};
+  final Map<String, LiveTarget> _once = {};
+  final Map<String, String> _tStates = {};
+  List<LiveTarget> _targets = const [];
+  List<String> get _chosen => [
+    for (final (id, _) in livePlatforms)
+      if (_platforms.contains(id)) id,
+  ];
+
   /// Recording only, with no live and no internet: the same studio, run from this phone alone.
   bool _offline = false;
 
@@ -213,6 +223,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _st = await StageSettings.load();
       final prefs = await SharedPreferences.getInstance();
       _test = prefs.getBool('live_test') ?? false;
+      _platforms = {
+        'facebook',
+        for (final (id, _) in livePlatforms)
+          if (id != 'facebook' && s.destinations[id]?['on'] == true) id,
+      };
+      if (s.destinations['facebook']?['on'] == false && _platforms.length > 1) _platforms.remove('facebook');
       // No internet: only an offline recording is possible (with everything kept on this phone).
       _offline = (prefs.getBool('live_offline') ?? false) || s.offline;
       final last = prefs.getString('live_last');
@@ -328,6 +344,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   void _onEvent(Map<String, dynamic> e) {
     if (!mounted) return;
     final t = '${e['type']}';
+    if (t == 'target') {
+      setState(() => _tStates['${e['id']}'] = '${e['state']}');
+      return;
+    }
     if (t != 'stats' && t != 'record') {
       final why = '${e['reason'] ?? ''}';
       _phoneState.value =
@@ -422,7 +442,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       var refused = '';
       if (!_offline) {
         try {
-          url = await _svc.streamUrl(s, title: _title.text.trim(), test: _test);
+          _targets = await _svc.streamTargets(s, title: _title.text.trim(), test: _test, platforms: _chosen, once: _once);
+          url = _targets.first.url;
+          _tStates.clear();
+          if (_svc.missing.isNotEmpty && mounted) toast(context, 'Not sent to: ${_svc.missing.join('; ')}');
         } catch (e) {
           // Facebook (or the internet) refused at the start. Never lose the programme: offer to record
           // now, and keep trying Facebook in the background.
@@ -457,7 +480,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         if (mounted && _startedAt != null) setState(() => _elapsed = DateTime.now().difference(_startedAt!));
       });
       Recordings.active = recordPath;
-      await _engine.start(url, recordPath);
+      await _engine.start(url, recordPath, targets: _targets.length > 1 ? _targets : null);
       _path = recordPath;
       // The intro plays over the first seconds of the live and the recording; the imprint's
       // animation then comes back every few minutes.
@@ -544,10 +567,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _retryTimer?.cancel();
     _autoRetrying = true;
     try {
-      final url = await _svc.streamUrl(_s!, title: _title.text.trim(), test: _test);
+      _targets = await _svc.streamTargets(_s!, title: _title.text.trim(), test: _test, platforms: _chosen, once: _once);
       if (!mounted || _phase != _Phase.onAir) return;
       setState(() => _conn = 'connecting');
-      await _engine.start(url, null);
+      await _engine.start(_targets.first.url, null, targets: _targets.length > 1 ? _targets : null);
       await _reportLive();
     } catch (e) {
       if (!mounted) return;
@@ -1661,35 +1684,157 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     );
   }
 
+  String _platformNames() {
+    final names = {for (final (id, label) in livePlatforms) id: label};
+    final list = [for (final id in _chosen) names[id]!];
+    return list.length <= 2 ? list.join(' + ') : '${list.first} + ${list.length - 1} more';
+  }
+
+  /// During a live on several platforms: each one's state (relay: whether the relay receives it).
+  String _targetLine() {
+    if (_svc.relayOutputs.isNotEmpty || (_targets.length == 1 && _targets.first.id == 'relay')) {
+      final st = _tStates['relay'] ?? (_conn == 'live' ? 'connected' : 'connecting');
+      return '${st == 'connected' ? 'Relay receiving' : 'Relay connecting…'} → ${_svc.relayOutputs.join(', ')}';
+    }
+    String mark(String st) => switch (st) {
+      'connected' => '✓',
+      'failed' || 'auth' => '✕',
+      'stopped' => '–',
+      _ => '…',
+    };
+    return [for (final t in _targets) '${t.label} ${mark(_tStates[t.id] ?? 'connecting')}'].join('  ');
+  }
+
+  /// Before the live: choose the platforms for this one, and paste Instagram's (or TikTok's) key.
+  Future<void> _choosePlatforms() async {
+    final s = _s;
+    if (s == null) return;
+    final pick = {..._platforms};
+    final ig = TextEditingController(text: _once['instagram']?.key ?? '');
+    final igServer = TextEditingController(text: _once['instagram']?.server ?? '');
+    final tk = TextEditingController(text: _once['tiktok']?.key ?? '');
+    final tkServer = TextEditingController(text: _once['tiktok']?.server ?? '');
+    final tiktokNeedsKey = s.destinations['tiktok']?['ready'] != true;
+    final ok = await showAdminSheet<bool>(
+      context,
+      (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(c).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Where this live goes',
+                style: TextStyle(fontFamily: 'Agency', fontSize: 26, color: Brand.brownDark),
+              ),
+              Text(
+                s.path == 'relay' ? 'Relay: the phone sends one stream; the relay passes it on.' : 'Direct: the phone sends to each one (more upload needed).',
+                style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+              ),
+              const SizedBox(height: 10),
+              for (final (id, label) in livePlatforms)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: Brand.gold,
+                  value: pick.contains(id),
+                  title: Text(
+                    label,
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                  ),
+                  subtitle: Text(switch (id) {
+                    'facebook' => s.ready ? 'Ready' : 'No stream key',
+                    'youtube' => s.destinations['youtube']?['ready'] == true ? 'Ready' : 'Add the key in Live settings first',
+                    'instagram' => 'Paste this live\'s key below',
+                    _ => tiktokNeedsKey ? 'Paste this live\'s key below' : 'Ready',
+                  }, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                  onChanged: (v) => set(() => v == true ? pick.add(id) : pick.remove(id)),
+                ),
+              if (pick.contains('instagram')) ...[
+                const SizedBox(height: 4),
+                const Text('Instagram: on a computer, open instagram.com, choose Create, then Live video, and copy the stream key.', style: TextStyle(fontSize: 12, color: Brand.brown)),
+                TextField(
+                  controller: igServer,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'Instagram stream URL (starts with rtmps://)'),
+                ),
+                TextField(
+                  controller: ig,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Instagram stream key'),
+                ),
+              ],
+              if (pick.contains('tiktok') && tiktokNeedsKey) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: tkServer,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'TikTok server URL'),
+                ),
+                TextField(
+                  controller: tk,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'TikTok stream key'),
+                ),
+              ],
+              if (pick.length > 3 && s.path != 'relay')
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Four at once directly needs strong upload (about 13 Mbps at 720p). The relay needs only one.', style: TextStyle(fontSize: 12, color: Color(0xFFB54A2A))),
+                ),
+              const SizedBox(height: 12),
+              GoldButton('Done', icon: Icons.check_rounded, onTap: pick.isEmpty ? null : () => Navigator.pop(c, true)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _platforms = pick;
+      _once.remove('instagram');
+      _once.remove('tiktok');
+      if (pick.contains('instagram') && ig.text.trim().isNotEmpty) _once['instagram'] = LiveTarget.typed('instagram', 'Instagram', igServer.text, ig.text);
+      if (pick.contains('tiktok') && tiktokNeedsKey && tk.text.trim().isNotEmpty) _once['tiktok'] = LiveTarget.typed('tiktok', 'TikTok', tkServer.text, tk.text);
+    });
+  }
+
   /// Before the live: is Facebook ready, the picture size and the space left.
   Widget _readyChip() {
     final ready = _offline || (_s?.ready ?? false);
     final text = [
-      if (_offline) 'Offline recording' else if (ready) 'Facebook Page · ready' else 'Facebook · no stream key',
+      if (_offline) 'Offline recording' else if (!ready) 'Facebook · no stream key' else if (_test) 'Facebook Page · ready' else '${_platformNames()} · ready',
       '${_portrait ? 'Portrait' : 'Landscape'} ${liveHeight}p',
       if (_record) 'copy ${_recordHeight}p',
       if (_free >= 0) '${fmtSize(_free)} free',
     ].join(' · ');
-    return _glass(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: ready ? const Color(0xFF5BD08A) : _red, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+    return GestureDetector(
+      onTap: _offline || _test || _phase != _Phase.ready ? null : _choosePlatforms,
+      child: _glass(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: ready ? const Color(0xFF5BD08A) : _red, shape: BoxShape.circle),
             ),
-          ),
-        ],
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1713,7 +1858,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     false => 'not reaching Facebook yet',
                     null => 'hidden from everyone',
                   }}'
-                : 'Public · everyone can see it',
+                : (_targets.length > 1 || _svc.relayOutputs.isNotEmpty ? 'Public · ${_targetLine()}' : 'Public · everyone can see it'),
             style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
           ),
           if (_test) ...[const SizedBox(width: 4), const Icon(Icons.info_outline_rounded, color: Colors.white70, size: 13)],
@@ -2390,6 +2535,143 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
     await _run(() => widget.service.saveSpeakers(s, list), 'Speaker removed.');
   }
 
+  // ---- platforms and path ----------------------------------------------------------------
+
+  Map<String, dynamic> _d(String id) => s.destinations[id] ?? const {};
+
+  Future<void> _savePlatforms(Map<String, Map<String, dynamic>> change, {String? path}) => _run(() => widget.service.saveDestinations(s, destinations: change, path: path ?? s.path), 'Saved.');
+
+  /// YouTube's or TikTok's fixed stream key (Instagram's is typed for each live).
+  Future<void> _platformKey(String id, String label, String defaultServer, String help) async {
+    final server = TextEditingController(text: '${_d(id)['server'] ?? defaultServer}');
+    final key = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('$label stream key'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(help, style: const TextStyle(fontSize: 13, color: Brand.brown)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: server,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Server (rtmp:// or rtmps://)'),
+            ),
+            TextField(
+              controller: key,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(labelText: 'Stream key'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true || key.text.trim().isEmpty) return;
+    final sv = server.text.trim();
+    if (!sv.startsWith('rtmp://') && !sv.startsWith('rtmps://')) {
+      if (mounted) toast(context, 'The server must start with rtmp:// or rtmps://');
+      return;
+    }
+    await _savePlatforms({
+      id: {'on': true, 'server': sv, 'key': key.text.trim()},
+    });
+  }
+
+  Widget _platforms() {
+    const help = {
+      'youtube': 'In YouTube Studio, choose Go live, then Stream. Copy the stream key (and the server if it differs). It stays the same for every live.',
+      'tiktok': 'TikTok gives a server and a key once your account has LIVE access. If TikTok changes the key for each live, leave this empty and paste it on the Go live screen instead.',
+    };
+    String status(String id) {
+      final d = _d(id);
+      return switch (id) {
+        'facebook' => s.pageMode ? 'Connected to the Page' : (s.keySet ? 'Key saved' : 'No key yet'),
+        'instagram' => 'Paste the key on the Go live screen each time (Live Producer on instagram.com)',
+        _ => d['ready'] == true ? 'Key saved ${d['keyHint'] ?? ''}' : 'No key yet',
+      };
+    }
+
+    final relay = s.path == 'relay';
+    return FormSection(
+      title: 'Platforms',
+      icon: Icons.cell_tower_rounded,
+      note: 'Switch on where lives usually go. You can still choose for each live on the Go live screen. A private test goes to Facebook only.',
+      children: [
+        for (final (id, label) in livePlatforms)
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                    ),
+                    Text(status(id), style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                    if (s.canManage && (id == 'youtube' || id == 'tiktok'))
+                      GestureDetector(
+                        onTap: _busy ? null : () => _platformKey(id, label, id == 'youtube' ? 'rtmps://a.rtmps.youtube.com:443/live2' : '', help[id]!),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            _d(id)['ready'] == true ? 'Replace key' : 'Add key',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.gold),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: id == 'facebook' ? _d(id)['on'] != false : _d(id)['on'] == true,
+                activeThumbColor: Colors.white,
+                activeTrackColor: Brand.gold,
+                onChanged: _busy || !s.canManage
+                    ? null
+                    : (v) => _savePlatforms({
+                        id: {'on': v},
+                      }),
+              ),
+            ],
+          ),
+        const Divider(color: Brand.line),
+        const Text(
+          'How the phone sends it',
+          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+        ),
+        const SizedBox(height: 6),
+        Segmented(
+          options: const [('direct', 'Direct', Icons.call_split_rounded), ('relay', 'Relay', Icons.hub_outlined)],
+          value: s.path,
+          onChanged: (v) {
+            if (!s.canManage || _busy || v == s.path) return;
+            if (v == 'relay' && !s.relayReady) {
+              toast(context, 'The relay is not set up on the website yet.');
+              return;
+            }
+            _savePlatforms({}, path: v);
+          },
+        ),
+        const SizedBox(height: 6),
+        Text(
+          relay
+              ? 'Relay: the phone sends ONE stream to the foundation\'s Cloudflare relay, which passes it on to every platform. Best on weak or mobile internet. Costs about \$1 per 1,000 platform-minutes.'
+              : 'Direct: the phone sends to each platform itself. Free, but each platform uses the phone\'s upload again (about 3.2 Mbps each at 720p, 5.2 at 1080p).',
+          style: const TextStyle(fontSize: 12.5, color: Brand.muted, height: 1.35),
+        ),
+      ],
+    );
+  }
+
   Future<void> _toggleAllowed(String uid, bool on) async {
     final list = {...s.allowed};
     on ? list.add(uid) : list.remove(uid);
@@ -2421,6 +2703,7 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
             ),
           ],
         ),
+        _platforms(),
         FormSection(
           title: 'Logo on the picture',
           children: [LogoPicker(service: widget.service, settings: s, onChanged: () => setState(() {}))],

@@ -27,14 +27,17 @@ import com.pedro.encoder.input.gl.render.filters.object.ImageObjectFilterRender;
 import com.pedro.encoder.input.sources.audio.MicrophoneSource;
 import com.pedro.encoder.input.sources.video.Camera2Source;
 import com.pedro.library.base.recording.RecordController;
-import com.pedro.library.generic.GenericStream;
+import com.pedro.library.multiple.MultiStream;
+import com.pedro.library.multiple.MultiType;
 import com.pedro.library.util.QueueAwareBitrateAdapter;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.flutter.plugin.common.BinaryMessenger;
@@ -51,7 +54,8 @@ import io.flutter.view.TextureRegistry;
  *   open {width, height, fps, bitrate, recordWidth, recordHeight, recordBitrate, portrait}
  *                                                 -> {textureId, recordWidth, recordHeight}; starts the preview
  *   overlay {png}                                 -> draws that picture over the whole frame (null removes it)
- *   start {url, recordPath}                       -> connects; "event" calls report how it goes
+ *   start {url | targets:[{id,url}], recordPath}  -> connects to each; events report how it goes ({type:target,id,state} per platform)
+ *   stopTarget {id}                               -> stops one platform; stopStream stops them all (recording goes on)
  *   stop                                          -> {path, bytes}: ends the live and the recording
  *   flip / mute {on}                              -> camera and microphone
  *   keepScreenOn {on}
@@ -71,7 +75,11 @@ final class LiveStreamer implements ConnectChecker {
     private final Handler main = new Handler(Looper.getMainLooper());
     private EventChannel.EventSink sink;
 
-    private GenericStream stream;
+    private MultiStream stream;
+
+    /** Where the live goes: one RTMP connection per platform (Facebook, YouTube...), or one to the relay. */
+    private static final int SLOTS = 5;
+    private final Slot[] slots = new Slot[SLOTS];
     private TextureRegistry.SurfaceTextureEntry texture;
     private Surface previewSurface;
     private ImageObjectFilterRender overlay;
@@ -141,7 +149,7 @@ final class LiveStreamer implements ConnectChecker {
                         result.success(null);
                         break;
                     case "start":
-                        live.start(call.argument("url"), call.argument("recordPath"));
+                        live.start(call.argument("url"), call.argument("recordPath"), call.argument("targets"));
                         result.success(null);
                         break;
                     case "stop":
@@ -169,8 +177,12 @@ final class LiveStreamer implements ConnectChecker {
                         break;
                     }
                     case "stopStream":
-                        // Stop sending to Facebook only: the recording on the phone goes on.
-                        if (live.stream != null && live.stream.isStreaming()) live.stream.stopStream();
+                        // Stop sending to the platforms only: the recording on the phone goes on.
+                        live.stopSending();
+                        result.success(null);
+                        break;
+                    case "stopTarget":
+                        live.stopTarget(call.argument("id"));
                         result.success(null);
                         break;
                     case "mute": {
@@ -302,12 +314,14 @@ final class LiveStreamer implements ConnectChecker {
         recordPath = null;
         final int w = width == null ? 1280 : width, h = height == null ? 720 : height, f = fps == null ? 30 : fps;
         videoBitrate = bitrate == null ? 3_000_000 : bitrate;
-        stream = new GenericStream(activity.getApplicationContext(), this);
+        for (int i = 0; i < SLOTS; i++) slots[i] = new Slot(i);
+        // The same pictures are made once and sent to every platform (each upload costs bandwidth).
+        stream = new MultiStream(activity.getApplicationContext(), slots, new ConnectChecker[0], new ConnectChecker[0], new ConnectChecker[0]);
         // The picture follows the way the screen is turned when the camera opens (the screen
         // follows the phone, see "orientation"), and stays that way: it is re-opened on a turn
         // before the live, and the screen is locked once live.
         stream.getGlInterface().setAutoHandleOrientation(false);
-        stream.getStreamClient().setReTries(RETRIES);
+        for (int i = 0; i < SLOTS; i++) stream.getStreamClient(MultiType.RTMP, i).setReTries(RETRIES);
         // Portrait: the same sizes turned on their side (720x1280 to Facebook).
         final int rotation = com.pedro.encoder.input.video.CameraHelper.getCameraOrientation(activity);
         final boolean portrait = rotation == 90 || rotation == 270;
@@ -363,7 +377,7 @@ final class LiveStreamer implements ConnectChecker {
         if (b != null) overlay.setImage(b);
     }
 
-    private void start(String url, String path) {
+    private void start(String url, String path, List<Map<String, Object>> targets) {
         if (stream == null) throw new IllegalStateException("The camera is not ready.");
         stopping = false;
         // A new recording only when a path is given; trying the live again keeps the running one.
@@ -383,14 +397,137 @@ final class LiveStreamer implements ConnectChecker {
                 }
             });
         }
-        if (url != null && !url.isEmpty()) stream.startStream(url);
+        final List<String[]> want = new ArrayList<>();
+        if (targets != null) {
+            for (Map<String, Object> t : targets) {
+                final Object u = t.get("url");
+                if (u instanceof String && !((String) u).isEmpty()) want.add(new String[]{String.valueOf(t.get("id")), (String) u});
+            }
+        } else if (url != null && !url.isEmpty()) {
+            want.add(new String[]{"main", url});
+        }
+        // The first one is the main one: its state is the live's state (as before); the others report as "target".
+        for (int i = 0; i < Math.min(SLOTS, want.size()); i++) {
+            final Slot sl = slots[i];
+            final boolean same = want.get(i)[1].equals(sl.url);
+            sl.id = want.get(i)[0];
+            sl.url = want.get(i)[1];
+            sl.stopping = false;
+            // Trying again starts only the ones that are not sending.
+            if (same && sl.sending) continue;
+            if (sl.sending) stream.stopStream(MultiType.RTMP, i);
+            stream.startStream(MultiType.RTMP, i, sl.url);
+            sl.sending = true;
+        }
+        // Platforms no longer chosen stop.
+        for (int i = want.size(); i < SLOTS; i++) {
+            if (slots[i].url != null) stopTarget(slots[i].id);
+        }
+    }
+
+    /** Stops sending to every platform; the recording goes on. */
+    private void stopSending() {
+        if (stream == null) return;
+        for (int i = 0; i < SLOTS; i++) {
+            final Slot sl = slots[i];
+            if (sl == null) continue;
+            sl.stopping = true;
+            try {
+                if (sl.sending) stream.stopStream(MultiType.RTMP, i);
+            } catch (Throwable ignored) {
+            }
+            sl.sending = false;
+            sl.url = null;
+        }
+    }
+
+    /** Stops one platform only (the others go on). */
+    private void stopTarget(String id) {
+        if (stream == null || id == null) return;
+        for (int i = 0; i < SLOTS; i++) {
+            final Slot sl = slots[i];
+            if (sl == null || !id.equals(sl.id)) continue;
+            sl.stopping = true;
+            if (sl.sending) stream.stopStream(MultiType.RTMP, i);
+            sl.sending = false;
+            sl.url = null;
+            emit("target", "id", id, "state", "stopped");
+        }
+    }
+
+    /** One platform's connection. The first one also drives the live's own state and the bitrate. */
+    private final class Slot implements ConnectChecker {
+        final int index;
+        String id = "";
+        String url;
+        boolean stopping;
+
+        /** Started and not stopped (also while retrying). */
+        boolean sending;
+
+        Slot(int index) {
+            this.index = index;
+        }
+
+        private boolean main() {
+            return index == 0;
+        }
+
+        @Override
+        public void onConnectionStarted(@NonNull String u) {
+            emit("target", "id", id, "state", "connecting");
+            if (main()) LiveStreamer.this.onConnectionStarted(u);
+        }
+
+        @Override
+        public void onConnectionSuccess() {
+            emit("target", "id", id, "state", "connected");
+            if (main()) LiveStreamer.this.onConnectionSuccess();
+        }
+
+        @Override
+        public void onConnectionFailed(@NonNull String reason) {
+            if (stopping || LiveStreamer.this.stopping || stream == null) return;
+            if (stream.getStreamClient(MultiType.RTMP, index).reTry(5000, reason, null)) {
+                emit("target", "id", id, "state", "retrying", "reason", reason);
+                if (main()) emit("retrying", "reason", reason);
+            } else {
+                main.post(() -> {
+                    if (stream != null && sending) stream.stopStream(MultiType.RTMP, index);
+                    sending = false;
+                });
+                emit("target", "id", id, "state", "failed", "reason", reason);
+                if (main()) emit("failed", "reason", reason);
+            }
+        }
+
+        @Override
+        public void onDisconnect() {
+            emit("target", "id", id, "state", "disconnected");
+            if (main()) LiveStreamer.this.onDisconnect();
+        }
+
+        @Override
+        public void onAuthError() {
+            emit("target", "id", id, "state", "auth");
+            if (main()) LiveStreamer.this.onAuthError();
+        }
+
+        @Override
+        public void onAuthSuccess() {
+        }
+
+        @Override
+        public void onStreamingStats(@NonNull StreamingStatsReport report) {
+            if (main()) LiveStreamer.this.onStreamingStats(report);
+        }
     }
 
     private Map<String, Object> stop() {
         stopping = true;
         final Map<String, Object> out = new HashMap<>();
         if (stream != null) {
-            if (stream.isStreaming()) stream.stopStream();
+            stopSending();
             if (stream.isRecording()) stream.stopRecord();
         }
         out.put("path", recordPath);
@@ -511,15 +648,7 @@ final class LiveStreamer implements ConnectChecker {
 
     @Override
     public void onConnectionFailed(@NonNull String reason) {
-        if (stopping || stream == null) return;
-        if (stream.getStreamClient().reTry(5000, reason, null)) {
-            emit("retrying", "reason", reason);
-        } else {
-            main.post(() -> {
-                if (stream != null && stream.isStreaming()) stream.stopStream();
-            });
-            emit("failed", "reason", reason);
-        }
+        // Each platform's Slot handles its own failures and retries.
     }
 
     @Override

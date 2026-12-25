@@ -100,7 +100,20 @@ class LiveSettings {
     this.allowed = const [],
     this.admins = const [],
     this.next,
+    this.path = 'direct',
+    this.destinations = const {},
+    this.relayReady = false,
   });
+
+  /// The website has the Cloudflare relay set up.
+  final bool relayReady;
+
+  /// "direct": the phone sends to each platform itself. "relay": the phone sends once, to the
+  /// foundation's Cloudflare relay, which passes it on to every platform.
+  String path;
+
+  /// facebook / youtube / instagram / tiktok -> {on, ready (a key is saved), needsKey}.
+  Map<String, Map<String, dynamic>> destinations;
 
   /// The next planned live ({at ms, title, orientation}), or null. Set from Live control.
   Map<String, dynamic>? next;
@@ -187,6 +200,13 @@ class LiveService {
         allowed: [for (final u in (r['allowed'] as List? ?? const [])) '$u'],
         admins: [for (final a in (r['admins'] as List? ?? const [])) (a as Map).cast<String, dynamic>()],
         next: r['next'] is Map ? (r['next'] as Map).cast<String, dynamic>() : null,
+        path: r['path'] == 'relay' ? 'relay' : 'direct',
+        relayReady: r['relayReady'] == true,
+        destinations: {
+          if (r['destinations'] is Map)
+            for (final e in (r['destinations'] as Map).entries)
+              if (e.value is Map) '${e.key}': (e.value as Map).cast<String, dynamic>(),
+        },
       );
     }
   }
@@ -243,6 +263,95 @@ class LiveService {
     if (key.isEmpty) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
     if (key.startsWith('rtmp')) return key;
     return server.endsWith('/') ? '$server$key' : '$server/$key';
+  }
+
+  /// Where this live goes. Asked for just before connecting (keys are never kept on the phone).
+  /// [platforms]: the ones chosen for this live. [once]: keys typed for this live only
+  /// (Instagram gives a new one each time). A private test goes to Facebook only.
+  Future<List<LiveTarget>> streamTargets(LiveSettings s, {String title = '', bool test = false, List<String> platforms = const ['facebook'], Map<String, LiveTarget> once = const {}}) async {
+    final multi = platforms.any((p) => p != 'facebook') && !test;
+    if (!s.fromServer || !multi) {
+      // As before: Facebook only.
+      return [LiveTarget('facebook', 'Facebook', await streamUrl(s, title: title, test: test))];
+    }
+    if (once.isNotEmpty && s.path == 'relay') {
+      // The relay needs the typed keys on the server; they are used for this live only.
+      try {
+        await api.post('/api/admin/live/once', {
+          for (final e in once.entries) e.key: {'server': e.value.server, 'key': e.value.key},
+        });
+      } catch (e) {
+        if (_missing(e)) throw AdminApiException('Going live on several platforms needs a website update that is not published yet.');
+        rethrow;
+      }
+    }
+    final Map<String, dynamic> r;
+    try {
+      r = await api.get('/api/admin/live?withKey=1&title=${Uri.encodeQueryComponent(title)}&platforms=${platforms.join(',')}');
+    } on AdminApiException catch (e) {
+      if (e.status == 409) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
+      rethrow;
+    }
+    videoUrl = '${r['videoUrl'] ?? ''}';
+    relayOutputs = [
+      for (final o in (r['outputs'] as List? ?? const []))
+        if (o is Map) '${o['label'] ?? o['id']}',
+    ];
+    final out = <LiveTarget>[];
+    for (final t in (r['targets'] as List? ?? const [])) {
+      if (t is! Map) continue;
+      final key = '${t['key'] ?? ''}'.trim();
+      final server = '${t['server'] ?? ''}';
+      if (key.isEmpty) continue;
+      out.add(LiveTarget('${t['id']}', '${t['label'] ?? t['id']}', LiveTarget.join(server, key)));
+    }
+    if (out.isEmpty) {
+      // An older website: only the Facebook key.
+      final key = '${r['key'] ?? ''}'.trim();
+      if (key.isEmpty) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
+      out.add(LiveTarget('facebook', 'Facebook', LiveTarget.join('${r['server'] ?? ''}'.isEmpty ? s.server : '${r['server']}', key)));
+    }
+    // Direct: the keys typed for this live go straight from the phone.
+    if (r['path'] != 'relay') {
+      for (final e in once.entries) {
+        if (platforms.contains(e.key) && !out.any((t) => t.id == e.key) && e.value.key.trim().isNotEmpty) out.add(e.value);
+      }
+    }
+    return out;
+  }
+
+  /// Chosen platforms the live could not go to (no key), with why: shown to the broadcaster.
+  List<String> missing = const [];
+
+  /// What the relay passes the live on to (relay path only), for the screen.
+  List<String> relayOutputs = const [];
+
+  /// Each platform's state through the relay, or null when there is none.
+  Future<List<Map<String, dynamic>>?> relayState() async {
+    try {
+      final r = await api.get('/api/admin/live/relay');
+      return [
+        for (final o in (r['outputs'] as List? ?? const []))
+          if (o is Map) o.cast<String, dynamic>(),
+      ];
+    } catch (e) {
+      if (_missing(e)) return null;
+      rethrow;
+    }
+  }
+
+  /// Saves which platforms are on, their fixed keys (YouTube, TikTok) and the path (Super Admins).
+  Future<void> saveDestinations(LiveSettings s, {required Map<String, Map<String, dynamic>> destinations, required String path}) async {
+    try {
+      await api.put('/api/admin/live', {'destinations': destinations, 'path': path});
+    } catch (e) {
+      if (_missing(e) || (e is AdminApiException && e.status == 400)) throw AdminApiException('Choosing platforms needs a website update that is not published yet.');
+      rethrow;
+    }
+    s.path = path;
+    for (final e in destinations.entries) {
+      s.destinations[e.key] = {...?s.destinations[e.key], 'on': e.value['on'] == true, if ('${e.value['key'] ?? ''}'.isNotEmpty) 'ready': true};
+    }
   }
 
   /// Plans the next live (the website reminds the team 15 minutes before), or clears it.
@@ -397,6 +506,28 @@ class LiveService {
 }
 
 /// Talks to the phone's live engine (LiveStreamer.java).
+/// One place the live is sent to: a platform (Facebook, YouTube, Instagram, TikTok) or the relay.
+class LiveTarget {
+  LiveTarget(this.id, this.label, this.url, {this.server = '', this.key = ''});
+  final String id, label, url;
+
+  /// Only for keys typed for one live.
+  final String server, key;
+
+  static String join(String server, String key) {
+    key = key.trim();
+    if (key.startsWith('rtmp')) return key;
+    server = server.trim();
+    return server.endsWith('/') ? '$server$key' : '$server/$key';
+  }
+
+  /// A key typed on the Go live screen (Instagram's Live Producer, TikTok).
+  static LiveTarget typed(String id, String label, String server, String key) => LiveTarget(id, label, join(server, key), server: server.trim(), key: key.trim());
+}
+
+/// The platforms the foundation can go live on, in order. Facebook is always first.
+const livePlatforms = [('facebook', 'Facebook'), ('youtube', 'YouTube'), ('instagram', 'Instagram'), ('tiktok', 'TikTok')];
+
 class LiveEngine {
   static const _ch = MethodChannel('alasad/live');
   static const _events = EventChannel('alasad/live/events');
@@ -439,7 +570,17 @@ class LiveEngine {
 
   Future<void> layerRemove(String id) => _ch.invokeMethod('layerRemove', {'id': id});
   Future<void> layersClear() => _ch.invokeMethod('layersClear');
-  Future<void> start(String url, String? recordPath) => _ch.invokeMethod('start', {'url': url, 'recordPath': recordPath});
+  Future<void> start(String url, String? recordPath, {List<LiveTarget>? targets}) => _ch.invokeMethod('start', {
+    'url': url,
+    'recordPath': recordPath,
+    if (targets != null)
+      'targets': [
+        for (final t in targets) {'id': t.id, 'url': t.url},
+      ],
+  });
+
+  /// Stops one platform only; the others and the recording go on.
+  Future<void> stopTarget(String id) => _ch.invokeMethod('stopTarget', {'id': id}).catchError((Object _) {});
   Future<({String? path, int bytes})> stop() async {
     final r = await _ch.invokeMethod<Map>('stop') ?? const {};
     return (path: r['path'] as String?, bytes: (r['bytes'] as num?)?.toInt() ?? 0);
