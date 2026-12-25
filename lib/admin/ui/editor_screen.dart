@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../ui/theme.dart';
 import '../../ui/widgets/lion.dart' show LionPainter;
@@ -79,6 +82,56 @@ class _EditorScreenState extends State<EditorScreen> {
   String _snapshot() => [_v.toString(), for (final e in _text.entries) '${e.key}=${e.value.text}', _files.keys.join(','), _batch.keys.join(','), _status, '$_publishAt'].join('|');
   bool get _dirty => !_loading && _error == null && _snap.isNotEmpty && _snapshot() != _snap;
 
+  /// Typing is kept on the phone every few seconds, so a crash, a call or a flat battery never
+  /// loses it; the next time this form opens, it offers to bring it back.
+  Timer? _keepTimer;
+  String _kept = '';
+  String get _draftKey => 'editor_draft:${def.id}:${widget.id ?? 'new'}';
+  String _texts() => jsonEncode({for (final e in _text.entries) e.key: e.value.text});
+
+  Future<void> _keep() async {
+    if (!_dirty || _saving) return;
+    final t = _texts();
+    if (t == _kept) return;
+    _kept = t;
+    try {
+      await (await SharedPreferences.getInstance()).setString(_draftKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'texts': jsonDecode(t)}));
+    } catch (_) {}
+  }
+
+  Future<void> _dropKept() async {
+    _keepTimer?.cancel();
+    try {
+      await (await SharedPreferences.getInstance()).remove(_draftKey);
+    } catch (_) {}
+  }
+
+  Future<void> _offerKept() async {
+    Map<String, dynamic>? d;
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_draftKey);
+      if (raw != null) d = (jsonDecode(raw) as Map).cast<String, dynamic>();
+    } catch (_) {}
+    final texts = d?['texts'] is Map ? (d!['texts'] as Map).cast<String, dynamic>() : null;
+    if (texts == null || !mounted) return;
+    final differs = texts.entries.any((e) => _text[e.key] != null && _text[e.key]!.text != '${e.value}');
+    if (!differs) return _dropKept();
+    final at = DateTime.fromMillisecondsSinceEpoch((d!['at'] as num?)?.toInt() ?? 0);
+    final yes = await confirm(
+      context,
+      title: 'Bring back your unsaved writing?',
+      message: 'This form was left without saving on ${watDateTime(at)}. Bring back what you typed then?',
+      action: 'Bring it back',
+    );
+    if (!mounted) return;
+    if (!yes) return _dropKept();
+    setState(() {
+      texts.forEach((k, v) => _text[k]?.text = '$v');
+    });
+    _kept = _texts();
+    toast(context, 'Your writing is back. Save when you are ready.');
+  }
+
   static const _groups = {'audio_series', 'video_playlists', 'podcast_shows', 'ebook_collections', 'gallery_albums', 'gallery_photos'};
 
   bool get _hasVideo => def.fields.any((f) => f.type == F.video);
@@ -95,6 +148,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    _keepTimer?.cancel();
     for (final c in _text.values) {
       c.dispose();
     }
@@ -160,6 +214,8 @@ class _EditorScreenState extends State<EditorScreen> {
       if (mounted) {
         setState(() => _loading = false);
         _snap = _snapshot();
+        await _offerKept();
+        _keepTimer = Timer.periodic(const Duration(seconds: 4), (_) => _keep());
       }
     } catch (e) {
       if (mounted) {
@@ -338,6 +394,7 @@ class _EditorScreenState extends State<EditorScreen> {
       }
       data.invalidate(def.id);
       if (_hasVideo) await VideoUploader.clearRecord();
+      await _dropKept();
       if (!mounted) return;
       // As on the website: a confirmation, with "Add another" for new items.
       _saving = false;
@@ -520,7 +577,14 @@ class _EditorScreenState extends State<EditorScreen> {
         if (_videoBusy) {
           leave = await confirm(context, title: 'Stop the video upload?', message: 'The video is still being prepared or uploaded. Leaving stops it.', action: 'Leave', danger: true);
         } else if (_dirty) {
-          leave = await confirm(context, title: 'Leave without saving?', message: 'Your changes on this page will be lost.', action: 'Leave', danger: true);
+          leave = await confirm(
+            context,
+            title: 'Leave without saving?',
+            message: 'Your changes are not on the website. What you typed stays on this phone, and you can bring it back the next time you open this.',
+            action: 'Leave',
+            danger: true,
+          );
+          if (leave) await _keep();
         }
         if (leave && context.mounted) {
           if (_videoBusy) setState(() => _videoBusy = false);
