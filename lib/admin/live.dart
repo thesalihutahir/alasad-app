@@ -99,7 +99,11 @@ class LiveSettings {
     this.logoRev = 0,
     this.allowed = const [],
     this.admins = const [],
+    this.next,
   });
+
+  /// The next planned live ({at ms, title, orientation}), or null. Set from Live control.
+  Map<String, dynamic>? next;
   bool keySet;
   String keyHint;
   String server;
@@ -182,6 +186,7 @@ class LiveService {
         logoRev: r['logo'] is Map ? ((r['logo'] as Map)['rev'] as num?)?.toInt() ?? 0 : 0,
         allowed: [for (final u in (r['allowed'] as List? ?? const [])) '$u'],
         admins: [for (final a in (r['admins'] as List? ?? const [])) (a as Map).cast<String, dynamic>()],
+        next: r['next'] is Map ? (r['next'] as Map).cast<String, dynamic>() : null,
       );
     }
   }
@@ -238,6 +243,18 @@ class LiveService {
     if (key.isEmpty) throw AdminApiException('No Facebook stream key is saved yet. A Super Admin can add it in Live settings.');
     if (key.startsWith('rtmp')) return key;
     return server.endsWith('/') ? '$server$key' : '$server/$key';
+  }
+
+  /// Plans the next live (the website reminds the team 15 minutes before), or clears it.
+  Future<void> schedule(LiveSettings s, {DateTime? at, String title = '', String orientation = 'landscape'}) async {
+    final body = at == null ? {'clear': true} : {'at': at.millisecondsSinceEpoch, 'title': title, 'orientation': orientation};
+    try {
+      await api.put('/api/admin/live/schedule', body);
+    } catch (e) {
+      if (_missing(e)) throw AdminApiException('Planning a live needs a website update that is not published yet.');
+      rethrow;
+    }
+    s.next = at == null ? null : body;
   }
 
   Future<void> saveKey(LiveSettings s, String key) async {

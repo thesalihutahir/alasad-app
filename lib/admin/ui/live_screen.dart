@@ -2627,9 +2627,11 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
           const EmptyPanel('Live control works once the website update for live broadcasts is published.', icon: Icons.cloud_off_outlined)
         else if (st == null)
           const SkeletonCard(rows: 4)
-        else if (!live)
-          const EmptyPanel('Nobody is live right now. This page updates by itself when a live starts.', icon: Icons.live_tv_outlined)
-        else ...[
+        else if (!live) ...[
+          const EmptyPanel('Nobody is live right now. This page updates by itself when a live starts.', icon: Icons.live_tv_outlined),
+          const SizedBox(height: 14),
+          NextLiveCard(service: _svc, settings: s),
+        ] else ...[
           if (st['test'] == true) LiveTestPreview(service: _svc),
           Container(
             margin: const EdgeInsets.only(bottom: 14),
@@ -2769,4 +2771,122 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
       Switch(value: value, activeThumbColor: Colors.white, activeTrackColor: Brand.gold, onChanged: _busy ? null : onChanged),
     ],
   );
+}
+
+/// The next planned live: the website reminds the team 15 minutes before; going live clears it.
+class NextLiveCard extends StatefulWidget {
+  const NextLiveCard({super.key, required this.service, required this.settings});
+  final LiveService service;
+  final LiveSettings settings;
+  @override
+  State<NextLiveCard> createState() => _NextLiveCardState();
+}
+
+class _NextLiveCardState extends State<NextLiveCard> {
+  bool _busy = false;
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  static String when(DateTime d) {
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    return '${d.day} ${_months[d.month - 1]}, $h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  Future<void> _edit() async {
+    final n = widget.settings.next;
+    final title = TextEditingController(text: '${n?['title'] ?? ''}');
+    var at = n?['at'] is num ? DateTime.fromMillisecondsSinceEpoch((n!['at'] as num).toInt()) : DateTime.now().add(const Duration(days: 1));
+    var portrait = n?['orientation'] == 'portrait';
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Brand.sand,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(c).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Plan the next live',
+                style: TextStyle(fontFamily: 'Agency', fontSize: 24, color: Brand.brownDark),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: title,
+                decoration: const InputDecoration(labelText: 'Title, e.g. Karatun Mako'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event_outlined),
+                label: Text(when(at)),
+                onPressed: () async {
+                  final d = await showDatePicker(context: c, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 120)));
+                  if (d == null || !c.mounted) return;
+                  final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(at));
+                  if (t == null) return;
+                  set(() => at = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+                },
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Upright (portrait) picture'),
+                value: portrait,
+                activeThumbColor: Brand.gold,
+                onChanged: (v) => set(() => portrait = v),
+              ),
+              const SizedBox(height: 8),
+              GoldButton('Save plan', icon: Icons.check_rounded, onTap: () => Navigator.pop(c, true)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (at.isBefore(DateTime.now())) return toast(context, 'Choose a time in the future.');
+    await _save(at: at, title: title.text.trim(), orientation: portrait ? 'portrait' : 'landscape');
+  }
+
+  Future<void> _save({DateTime? at, String title = '', String orientation = 'landscape'}) async {
+    setState(() => _busy = true);
+    try {
+      await widget.service.schedule(widget.settings, at: at, title: title, orientation: orientation);
+      if (mounted) toast(context, at == null ? 'Plan removed.' : 'Planned. The team gets a reminder 15 minutes before.');
+    } catch (e) {
+      if (mounted) toast(context, e is AdminApiException ? e.message : plainError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.settings.next;
+    final at = n?['at'] is num ? DateTime.fromMillisecondsSinceEpoch((n!['at'] as num).toInt()) : null;
+    final title = '${n?['title'] ?? ''}';
+    return FormSection(
+      title: 'Next live',
+      icon: Icons.event_outlined,
+      note: 'The website and the team see what is planned. Everyone with alerts gets a reminder 15 minutes before.',
+      children: [
+        if (at == null)
+          const Text('Nothing planned.', style: TextStyle(color: Brand.muted))
+        else
+          Text(
+            '${title.isEmpty ? 'Live' : title} · ${when(at)}${n?['orientation'] == 'portrait' ? ' · upright' : ''}',
+            style: const TextStyle(fontSize: 15, color: Brand.brownDark, fontWeight: FontWeight.w600),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: GoldButton(at == null ? 'Plan a live' : 'Change', icon: Icons.edit_calendar_outlined, busy: _busy, onTap: _busy ? null : _edit),
+            ),
+            if (at != null) ...[const SizedBox(width: 10), Expanded(child: GoldButton('Remove', outline: true, onTap: _busy ? null : () => _save()))],
+          ],
+        ),
+      ],
+    );
+  }
 }
