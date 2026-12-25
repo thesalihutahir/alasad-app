@@ -137,7 +137,7 @@ Future<bool> _send(BuildContext context, String form, Map<String, String> fields
   final r = await Forms.submit(form, {
     for (final e in fields.entries)
       if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
-  });
+  }, context: context);
   if (!context.mounted) return false;
   await showDialog<void>(
     context: context,

@@ -34,7 +34,7 @@ class _NewsletterCardState extends State<NewsletterCard> {
       _sending = true;
       _msg = null;
     });
-    final r = await Forms.submit('newsletter', {'email': e, 'source': 'android-app'});
+    final r = await Forms.submit('newsletter', {'email': e, 'source': 'android-app'}, context: context);
     if (!mounted) return;
     setState(() {
       _sending = false;
