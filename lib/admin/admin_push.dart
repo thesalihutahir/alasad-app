@@ -63,6 +63,7 @@ class AdminPush {
 
   /// After sign-in: ask for permission and register this phone with the website.
   Future<void> register(AdminApi api) async {
+    if (kIsWeb) return; // browser alerts come later (web push needs the installed web app)
     _api = api;
     try {
       await _init();

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/shell.dart' show NavBar, NavTab;
@@ -41,11 +42,14 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     // Every release is required: check on launch and whenever the app comes back.
     WidgetsBinding.instance.addObserver(this);
     AdminPush.instance.attach(_openAlert);
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) checkForUpdate(context, app: 'admin', force: true);
-    });
-    // A recording that is not in the Gallery yet (left by a crash, or from an older version) goes there now.
-    Future.delayed(const Duration(seconds: 4), Recordings.backupAll);
+    // The browser version is always the newest and keeps no recordings.
+    if (!kIsWeb) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) checkForUpdate(context, app: 'admin', force: true);
+      });
+      // A recording that is not in the Gallery yet (left by a crash, or from an older version) goes there now.
+      Future.delayed(const Duration(seconds: 4), Recordings.backupAll);
+    }
   }
 
   @override

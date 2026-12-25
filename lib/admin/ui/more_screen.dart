@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -58,8 +59,8 @@ class MoreScreen extends StatelessWidget {
         const Eyebrow('Engagement'),
         CardList(
           children: [
-            item(Icons.live_tv_outlined, 'Go live', const LiveScreen(), note: 'Facebook, with logo and lower third'),
-            item(Icons.video_library_outlined, 'Recordings', const RecordingsScreen(), note: 'Lives and offline recordings kept on this phone'),
+            item(Icons.live_tv_outlined, 'Go live', kIsWeb ? const WebLiveSoon() : const LiveScreen(), note: kIsWeb ? 'The iPhone studio is on its way' : 'Facebook, YouTube, Instagram, TikTok'),
+            if (!kIsWeb) item(Icons.video_library_outlined, 'Recordings', const RecordingsScreen(), note: 'Lives and offline recordings kept on this phone'),
             item(Icons.tune_rounded, 'Live control', const LiveControlScreen(), note: 'Change the lower third from this phone'),
             item(Icons.send_outlined, 'App notifications', const NotifyScreen(), cap: 'push.send'),
             item(Icons.mark_email_read_outlined, 'Send a newsletter', const NewsletterScreen(), cap: 'newsletter.send', note: 'Email to everyone who subscribed'),
@@ -1037,5 +1038,20 @@ class _StorageScreenState extends State<StorageScreen> {
         ],
       ),
     ),
+  );
+}
+
+/// The browser version (iPhone/iPad): the live studio for browsers is being built.
+class WebLiveSoon extends StatelessWidget {
+  const WebLiveSoon({super.key});
+  @override
+  Widget build(BuildContext context) => const AdminPage(
+    title: 'Go live',
+    children: [
+      EmptyPanel(
+        'Going live from an iPhone or iPad is being added to this version. Until then, go live from an Android phone with the Admin app. Live control, Live settings and everything else work here.',
+        icon: Icons.live_tv_outlined,
+      ),
+    ],
   );
 }

@@ -225,6 +225,7 @@ class AdminAuth extends ChangeNotifier {
   static final _local = LocalAuthentication();
 
   static Future<bool> biometricAvailable() async {
+    if (kIsWeb) return false; // the browser version signs in with the password
     try {
       return await _local.isDeviceSupported() && await _local.canCheckBiometrics;
     } catch (_) {
