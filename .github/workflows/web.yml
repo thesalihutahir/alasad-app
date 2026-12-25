@@ -41,8 +41,8 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=WEB_PUSH_KEY="$WEB_PUSH_KEY"
-          # The service worker and the start page must always be fetched fresh.
-          printf '/app/sw.js\n  Cache-Control: no-cache\n/app/index.html\n  Cache-Control: no-cache\n/app/\n  Cache-Control: no-cache\n' > dist/_headers
+          # Security headers, CSP and no-cache rules (the website can't add them to proxied pages).
+          cp tool/web/_headers-app dist/_headers
 
       - name: Publish to Cloudflare Pages
         env:
