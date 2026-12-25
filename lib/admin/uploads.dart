@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException, MissingPluginException;
 import 'package:image/image.dart' as img;
 import 'package:http/http.dart' as http;
@@ -16,11 +16,18 @@ import 'auth.dart';
 
 /// A file chosen on the phone, copied into the app's cache so it can be uploaded.
 class PickedFile {
-  PickedFile({required this.name, required this.file, required this.size, required this.mime});
+  // ignore: prefer_initializing_formals
+  PickedFile({required this.name, File? file, required this.size, required this.mime, this.bytes}) : _file = file;
   final String name;
-  final File file;
+  final File? _file;
   final int size;
   final String mime;
+
+  /// In the browser (iPhone web app) there are no files on disk: the picked bytes instead.
+  final Uint8List? bytes;
+
+  File get file => _file!;
+  bool get inMemory => bytes != null;
 
   String get sizeLabel => '${(size / (1024 * 1024)).toStringAsFixed(2)} MB';
   String get extension => name.contains('.') ? name.split('.').last.toUpperCase() : '';
@@ -92,6 +99,7 @@ class Uploads {
         files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
     }
     final chosen = multiple ? files : files.take(1).toList();
+    if (kIsWeb) return _pickWeb(kind, chosen, onPrepare);
     final dir = await getTemporaryDirectory();
     final out = <PickedFile>[];
     for (final f in chosen) {
@@ -123,6 +131,39 @@ class Uploads {
       final max = _uploadMaxMb[kind]!;
       if (picked.size > max * 1024 * 1024) throw UploadException('"${f.name}" is ${(picked.size / 1048576).toStringAsFixed(1)} MB after making it lighter. The limit is $max MB.');
       out.add(picked);
+    }
+    return out;
+  }
+
+  /// The browser version: the same checks and the same light JPG for photos; audio goes as it is
+  /// (no phone encoder in a browser), within the same size limit.
+  static Future<List<PickedFile>> _pickWeb(PickKind kind, List<PlatformFile> chosen, void Function(String, double?)? onPrepare) async {
+    final out = <PickedFile>[];
+    for (final f in chosen) {
+      final ext = (f.extension ?? '').toLowerCase();
+      final mime = _mimeByExt[ext] ?? '';
+      final ok = switch (kind) {
+        PickKind.image => mime.startsWith('image/'),
+        PickKind.audio => mime.startsWith('audio/'),
+        PickKind.pdf => mime == 'application/pdf',
+      };
+      if (!ok) throw UploadException('"${f.name}" is not a supported ${kind.name} file.');
+      final size = await f.length() ?? 0;
+      final max = _uploadMaxMb[kind]!;
+      if (kind != PickKind.image && size > max * 1024 * 1024) {
+        throw UploadException('"${f.name}" is ${(size / 1048576).toStringAsFixed(1)} MB. The limit here is $max MB; on Android the app makes audio lighter first.');
+      }
+      final raw = await f.readAsBytes();
+      if (kind == PickKind.image) {
+        onPrepare?.call('Preparing "${f.name}"', null);
+        final jpg = encodePhotoJpegBytes((raw, photoMaxSide, photoQuality));
+        if (jpg == null) throw UploadException('"${f.name}" could not be read as a photo. Try a JPG or PNG.');
+        final base = f.name.contains('.') ? f.name.substring(0, f.name.lastIndexOf('.')) : f.name;
+        out.add(PickedFile(name: '$base.jpg', size: jpg.length, mime: 'image/jpeg', bytes: jpg));
+      } else {
+        out.add(PickedFile(name: f.name, size: raw.length, mime: mime, bytes: raw));
+      }
+      onPrepare?.call('', null);
     }
     return out;
   }
@@ -233,6 +274,7 @@ class Uploads {
     if (token == null) throw UploadException('Please sign in again.');
     final b = await bucket();
     final objectPath = '$folder/${DateTime.now().millisecondsSinceEpoch}_${safeFileName(file.name)}';
+    if (file.inMemory) return _uploadBytes(file, b, objectPath, token, onProgress: onProgress, attachment: attachment);
     final task = UploadTask(
       url: 'https://firebasestorage.googleapis.com/v0/b/$b/o',
       urlQueryParameters: {'uploadType': 'media', 'name': objectPath},
@@ -277,12 +319,54 @@ class Uploads {
     } catch (_) {}
     return 'https://firebasestorage.googleapis.com/v0/b/$b/o/$encoded?alt=media${dlToken.isEmpty ? '' : '&token=$dlToken'}';
   }
+
+  /// Browser upload: the same Storage request, sent from memory in pieces so progress shows.
+  Future<String> _uploadBytes(PickedFile file, String b, String objectPath, String token, {void Function(double)? onProgress, bool attachment = false}) async {
+    final bytes = file.bytes!;
+    final req = http.StreamedRequest('POST', Uri.parse('https://firebasestorage.googleapis.com/v0/b/$b/o?uploadType=media&name=${Uri.encodeQueryComponent(objectPath)}'));
+    req.headers['Authorization'] = 'Firebase $token';
+    req.headers['Content-Type'] = file.mime;
+    req.contentLength = bytes.length;
+    final send = req.send();
+    const piece = 256 * 1024;
+    for (var i = 0; i < bytes.length; i += piece) {
+      req.sink.add(bytes.sublist(i, i + piece > bytes.length ? bytes.length : i + piece));
+      onProgress?.call((i + piece).clamp(0, bytes.length) / bytes.length);
+      await Future<void>.delayed(Duration.zero);
+    }
+    await req.sink.close();
+    final res = await http.Response.fromStream(await send);
+    if (res.statusCode == 403) throw UploadException('Upload refused. Only active administrators can upload, and the file must be the right type and size.');
+    if (res.statusCode < 200 || res.statusCode >= 300) throw UploadException('Upload failed. Please check your connection and try again.');
+    String dlToken = '';
+    try {
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      dlToken = '${j['downloadTokens'] ?? ''}'.split(',').first;
+    } catch (_) {}
+    final encoded = Uri.encodeComponent(objectPath);
+    if (attachment) {
+      try {
+        await http.patch(
+          Uri.parse('https://firebasestorage.googleapis.com/v0/b/$b/o/$encoded'),
+          headers: {'Authorization': 'Firebase $token', 'Content-Type': 'application/json'},
+          body: jsonEncode({'contentDisposition': 'attachment; filename="${file.name.replaceAll('"', '')}"'}),
+        );
+      } catch (_) {}
+    }
+    return 'https://firebasestorage.googleapis.com/v0/b/$b/o/$encoded?alt=media${dlToken.isEmpty ? '' : '&token=$dlToken'}';
+  }
 }
 
 /// Runs in a background isolate: decode, upright, shrink, flatten on white, encode JPG.
 Uint8List? encodePhotoJpeg((String, int, int) args) {
   final (path, maxSide, quality) = args;
-  var im = img.decodeImage(File(path).readAsBytesSync());
+  return encodePhotoJpegBytes((File(path).readAsBytesSync(), maxSide, quality));
+}
+
+/// The same from bytes (the browser version has no files).
+Uint8List? encodePhotoJpegBytes((Uint8List, int, int) args) {
+  final (bytes, maxSide, quality) = args;
+  var im = img.decodeImage(bytes);
   if (im == null) return null;
   im = img.bakeOrientation(im);
   final longest = im.width > im.height ? im.width : im.height;

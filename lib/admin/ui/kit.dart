@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../data.dart';
 import '../api.dart';
+import '../uploads.dart';
 import '../errors.dart';
 
 /// Room left at the bottom of tab pages for the floating nav bar.
@@ -1091,3 +1092,6 @@ Future<bool> askSecondStep(BuildContext context, AdminData data) async {
   ctrl.dispose();
   return ok ?? false;
 }
+
+/// A picked photo, from memory in the browser version or from the phone's file.
+Widget pickedImage(PickedFile f, {BoxFit fit = BoxFit.cover}) => f.inMemory ? Image.memory(f.bytes!, fit: fit) : Image.file(f.file, fit: fit);

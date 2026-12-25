@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -829,7 +828,7 @@ class _EditorScreenState extends State<EditorScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            pending != null ? Image.file(pending.file, fit: BoxFit.cover) : CoverImage(current),
+            pending != null ? pickedImage(pending) : CoverImage(current),
             if (fromVideo)
               Positioned(
                 left: 8,
@@ -1326,9 +1325,9 @@ class _EditorScreenState extends State<EditorScreen> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: batch != null && batch.isNotEmpty
-              ? Image.file(File(batch.first.file.path), fit: BoxFit.cover)
+              ? pickedImage(batch.first)
               : pending != null
-              ? Image.file(pending.file, fit: BoxFit.cover)
+              ? pickedImage(pending)
               : ThumbImage(current.isEmpty ? null : current, size: 84),
         ),
       );
