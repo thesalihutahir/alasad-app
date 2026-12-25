@@ -5,6 +5,7 @@ import '../../ui/theme.dart';
 import '../data.dart';
 import 'info_sheet.dart';
 import 'kit.dart';
+import 'newsletter_screen.dart';
 import 'scope.dart';
 import '../errors.dart';
 
@@ -161,8 +162,14 @@ class InboxScreenState extends State<InboxScreen> {
           ErrorPanel(_error!, onRetry: () => _load(force: true))
         else if (k.collection == 'comments')
           _commentsList()
-        else
+        else ...[
+          if (k.collection == 'newsletter_subscribers' && data.can('newsletter.send'))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: GoldButton('Send a newsletter', icon: Icons.mark_email_read_outlined, onTap: () => pushFull(context, const NewsletterScreen())),
+            ),
           _list(data, k),
+        ],
       ],
     );
   }

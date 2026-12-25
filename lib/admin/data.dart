@@ -10,7 +10,19 @@ import 'uploads.dart';
 
 /// Same capability matrix as the website (lib/permissions.js). The app uses it
 /// only to show or lock things; the server enforces it on every request.
-const _superOnly = {'inbox.write', 'directory.write', 'finance.read', 'finance.write', 'settings.read', 'settings.write', 'admins.read', 'admins.manage', 'trash.purge', 'storage.health'};
+const _superOnly = {
+  'inbox.write',
+  'directory.write',
+  'finance.read',
+  'finance.write',
+  'settings.read',
+  'settings.write',
+  'admins.read',
+  'admins.manage',
+  'trash.purge',
+  'storage.health',
+  'newsletter.send',
+};
 const _primaryOnly = {'supers.manage', 'migrate'};
 
 bool hasCap(AdminProfile? p, String cap) {

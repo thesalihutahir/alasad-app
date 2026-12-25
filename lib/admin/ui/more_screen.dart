@@ -13,6 +13,7 @@ import 'activity_sheet.dart';
 import 'info_sheet.dart';
 import 'kit.dart';
 import 'live_screen.dart';
+import 'newsletter_screen.dart';
 import 'notify_screen.dart';
 import 'recordings_screen.dart';
 import 'scope.dart';
@@ -58,6 +59,7 @@ class MoreScreen extends StatelessWidget {
             item(Icons.video_library_outlined, 'Recordings', const RecordingsScreen(), note: 'Lives and offline recordings kept on this phone'),
             item(Icons.tune_rounded, 'Live control', const LiveControlScreen(), note: 'Change the lower third from this phone'),
             item(Icons.send_outlined, 'App notifications', const NotifyScreen(), cap: 'push.send'),
+            item(Icons.mark_email_read_outlined, 'Send a newsletter', const NewsletterScreen(), cap: 'newsletter.send', note: 'Email to everyone who subscribed'),
             item(Icons.volunteer_activism_outlined, 'Donations', const DonationsScreen(), cap: 'finance.read'),
           ],
         ),
