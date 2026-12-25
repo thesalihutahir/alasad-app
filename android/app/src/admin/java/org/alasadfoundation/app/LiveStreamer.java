@@ -220,6 +220,39 @@ final class LiveStreamer implements ConnectChecker {
                         }).start();
                         break;
                     }
+                    case "pictureToGallery": {
+                        // A made picture (quote flyer) into Pictures/Al-Asad. Android 10+ only; older phones share it instead.
+                        final byte[] bytes = call.argument("bytes");
+                        final String name = call.argument("name");
+                        final String mime = call.argument("mime");
+                        new Thread(() -> {
+                            try {
+                                if (Build.VERSION.SDK_INT < 29) throw new IllegalStateException("old_android");
+                                final ContentResolver cr = activity.getContentResolver();
+                                final ContentValues v = new ContentValues();
+                                v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                                v.put(MediaStore.Images.Media.MIME_TYPE, mime == null ? "image/png" : mime);
+                                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Al-Asad");
+                                v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                                final Uri uri = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+                                if (uri == null) throw new IllegalStateException("The Gallery did not accept the picture.");
+                                try (OutputStream os = cr.openOutputStream(uri)) {
+                                    if (os == null) throw new IllegalStateException("The Gallery did not accept the picture.");
+                                    os.write(bytes);
+                                } catch (Exception e) {
+                                    cr.delete(uri, null, null);
+                                    throw e;
+                                }
+                                final ContentValues done = new ContentValues();
+                                done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                                cr.update(uri, done, null, null);
+                                live.main.post(() -> result.success("Gallery › Al-Asad"));
+                            } catch (Throwable e) {
+                                live.main.post(() -> result.error("gallery_failed", String.valueOf(e.getMessage()), null));
+                            }
+                        }).start();
+                        break;
+                    }
                     case "gallerySize": {
                         // Bytes of a Gallery video the app put there, or -1 when it is gone.
                         final String uri = call.argument("uri");
