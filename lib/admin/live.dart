@@ -109,7 +109,14 @@ class LiveSettings {
   /// The website's YouTube connection ({available, connected, channelTitle, lastError, link}).
   /// When connected, the website makes each YouTube live itself (no key needed).
   final Map<String, dynamic> youtube;
-  bool get youtubeConnected => youtube['connected'] == true;
+  bool get youtubeConnected => youtube['connected'] == true || destinations['youtube']?['connected'] == true;
+
+  /// The website reaches this platform through its own connection (no stream key is typed).
+  bool connected(String id) => switch (id) {
+    'facebook' => pageMode,
+    'youtube' => youtubeConnected,
+    _ => destinations[id]?['connected'] == true,
+  };
 
   /// The website has the Cloudflare relay set up.
   final bool relayReady;

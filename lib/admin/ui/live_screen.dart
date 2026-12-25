@@ -1716,7 +1716,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     final igServer = TextEditingController(text: _once['instagram']?.server ?? '');
     final tk = TextEditingController(text: _once['tiktok']?.key ?? '');
     final tkServer = TextEditingController(text: _once['tiktok']?.server ?? '');
-    final tiktokNeedsKey = s.destinations['tiktok']?['ready'] != true;
+    final tiktokNeedsKey = s.destinations['tiktok']?['ready'] != true && !s.connected('tiktok');
+    final igNeedsKey = !s.connected('instagram');
     final ok = await showAdminSheet<bool>(
       context,
       (c) => StatefulBuilder(
@@ -1747,12 +1748,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                   subtitle: Text(switch (id) {
                     'facebook' => s.ready ? 'Ready' : 'No stream key',
                     'youtube' => s.youtubeConnected ? 'Ready (connected)' : (s.destinations['youtube']?['ready'] == true ? 'Ready' : 'Add the key in Live settings first'),
-                    'instagram' => 'Paste this live\'s key below',
-                    _ => tiktokNeedsKey ? 'Paste this live\'s key below' : 'Ready',
+                    'instagram' => igNeedsKey ? 'Paste this live\'s key below' : 'Ready (connected)',
+                    _ => tiktokNeedsKey ? 'Paste this live\'s key below' : (s.connected('tiktok') ? 'Ready (connected)' : 'Ready'),
                   }, style: const TextStyle(fontSize: 12, color: Brand.muted)),
                   onChanged: (v) => set(() => v == true ? pick.add(id) : pick.remove(id)),
                 ),
-              if (pick.contains('instagram')) ...[
+              if (pick.contains('instagram') && igNeedsKey) ...[
                 const SizedBox(height: 4),
                 const Text('Instagram: on a computer, open instagram.com, choose Create, then Live video, and copy the stream key.', style: TextStyle(fontSize: 12, color: Brand.brown)),
                 TextField(
@@ -1800,7 +1801,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _platforms = pick;
       _once.remove('instagram');
       _once.remove('tiktok');
-      if (pick.contains('instagram') && ig.text.trim().isNotEmpty) _once['instagram'] = LiveTarget.typed('instagram', 'Instagram', igServer.text, ig.text);
+      if (pick.contains('instagram') && igNeedsKey && ig.text.trim().isNotEmpty) _once['instagram'] = LiveTarget.typed('instagram', 'Instagram', igServer.text, ig.text);
       if (pick.contains('tiktok') && tiktokNeedsKey && tk.text.trim().isNotEmpty) _once['tiktok'] = LiveTarget.typed('tiktok', 'TikTok', tkServer.text, tk.text);
     });
   }
@@ -2596,8 +2597,10 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
       final d = _d(id);
       return switch (id) {
         'facebook' => s.pageMode ? 'Connected to the Page' : (s.keySet ? 'Key saved' : 'No key yet'),
+        'instagram' when s.connected(id) => 'Connected: each live is made automatically',
+        'tiktok' when s.connected(id) => 'Connected: each live is made automatically',
         'instagram' => 'Paste the key on the Go live screen each time (Live Producer on instagram.com)',
-        'youtube' when s.youtubeConnected => 'Connected to ${s.youtube['channelTitle'] ?? 'the channel'}: each live is made automatically${d['ready'] == true ? '. Saved key kept as backup' : ''}',
+        'youtube' when s.youtubeConnected => 'Connected to ${s.youtube['channelTitle'] ?? 'the channel'}: each live is made automatically',
         'youtube' when '${s.youtube['lastError'] ?? ''}'.isNotEmpty => 'Connection problem: ${s.youtube['lastError']}. ${d['ready'] == true ? 'Key saved' : 'No key yet'}',
         _ => d['ready'] == true ? 'Key saved ${d['keyHint'] ?? ''}' : 'No key yet',
       };
@@ -2621,7 +2624,7 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
                       style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
                     ),
                     Text(status(id), style: const TextStyle(fontSize: 12, color: Brand.muted)),
-                    if (s.canManage && (id == 'youtube' || id == 'tiktok'))
+                    if (s.canManage && (id == 'youtube' || id == 'tiktok') && !s.connected(id))
                       GestureDetector(
                         onTap: _busy ? null : () => _platformKey(id, label, id == 'youtube' ? 'rtmps://a.rtmps.youtube.com:443/live2' : '', help[id]!),
                         child: Padding(
@@ -2692,7 +2695,9 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
         FormSection(
           title: 'Facebook Page',
           icon: Icons.live_tv_outlined,
-          note: 'Paste the persistent stream key from Facebook Live Producer once. Only Super Admins (and admins they allow) can go live. The key stays hidden.',
+          note: s.pageMode
+              ? 'Each live is made on the Page automatically. Only Super Admins (and admins they allow) can go live.'
+              : 'Paste the persistent stream key from Facebook Live Producer once. Only Super Admins (and admins they allow) can go live. The key stays hidden.',
           children: [
             Row(
               children: [
