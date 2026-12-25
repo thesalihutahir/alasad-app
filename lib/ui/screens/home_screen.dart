@@ -18,7 +18,7 @@ import 'video_screen.dart';
 import 'blogs_screen.dart' show BlogKind, Post, postsOf, openPost;
 import '../widgets/media_row.dart';
 import 'ebooks_screen.dart' show EbookScreen;
-import 'live_screen.dart' show LiveStatus;
+import 'live_screen.dart' show LiveStatus, NextLive;
 import 'podcasts_screen.dart' show youtubeThumb;
 import '../../services/player.dart';
 import '../../services/push.dart';
@@ -64,7 +64,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   const _Greeting(),
                   if (shouldOfferInstall) const _InstallTip(),
                   const OfflineNote(),
-                  if (LiveStatus.of(c.doc('general_settings/live')).active) _LiveNow(title: LiveStatus.of(c.doc('general_settings/live')).title),
+                  if (LiveStatus.of(c.doc('general_settings/live')) case final live when live.active)
+                    _LiveNow(title: live.title)
+                  else if (LiveStatus.of(c.doc('general_settings/live')).next case final next?)
+                    _ComingUp(next: next),
                   if (home?['ticker'] is Map && (home!['ticker'] as Map)['enabled'] == true && '${(home['ticker'] as Map)['text'] ?? ''}'.isNotEmpty)
                     _Ticker(ticker: Map<String, dynamic>.from(home['ticker'] as Map)),
                   _HeroCard(hero: hero),
@@ -170,6 +173,47 @@ class _LiveNow extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(child: Text(title.isEmpty ? 'We are live on Facebook' : title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
                   const Text('Watch', style: TextStyle(color: Brand.gold, fontSize: 13, fontWeight: FontWeight.w800)),
+                  const Icon(Icons.chevron_right_rounded, color: Brand.gold, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _ComingUp extends StatelessWidget {
+  const _ComingUp({required this.next});
+  final NextLive next;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => go(context, '/live'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: ShapeDecoration(color: Brand.gold.withValues(alpha: 0.12), shape: const StadiumBorder()),
+                    child: const Text('COMING UP', style: TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (next.title.isNotEmpty) Text(next.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.brownDark, fontSize: 13, fontWeight: FontWeight.w700)),
+                        Text(next.when(), maxLines: 1, style: const TextStyle(color: Brand.muted, fontSize: 12, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
                   const Icon(Icons.chevron_right_rounded, color: Brand.gold, size: 18),
                 ],
               ),

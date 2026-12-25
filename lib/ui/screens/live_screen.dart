@@ -5,33 +5,66 @@ import 'package:alasad_app/l10n/lang.dart';
 import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/content.dart';
+import '../../data/models.dart' show parseDate;
 import '../app_scope.dart';
 import '../router.dart';
 import '../site.dart';
 import '../widgets/web_frame.dart';
 import '../theme.dart';
+import '../format.dart';
 
 
 /// The website's general_settings/live, read the same way as the website:
 /// live only while `active` and started less than 8 hours ago.
 class LiveStatus {
-  const LiveStatus({required this.active, this.title = '', this.videoUrl = '', this.startedAt, this.portrait = false});
+  const LiveStatus({required this.active, this.title = '', this.videoUrl = '', this.startedAt, this.portrait = false, this.next});
   final bool active;
   final String title;
   final String videoUrl;
   final DateTime? startedAt;
   final bool portrait;
+  /// The next planned live (set by admins), or null. Dropped 3 hours after its time.
+  final NextLive? next;
 
   static LiveStatus of(Doc? d, [DateTime? now]) {
     if (d == null) return const LiveStatus(active: false);
+    final t = now ?? DateTime.now();
     final started = d.d('startedAt');
-    final fresh = started != null && (now ?? DateTime.now()).difference(started) < const Duration(hours: 8);
+    final fresh = started != null && t.difference(started) < const Duration(hours: 8);
     final url = d.s('videoUrl');
     final okUrl = RegExp(r'^https://((www|m|web)\.)?(facebook\.com|fb\.watch)/').hasMatch(url) ? url : '';
-    return LiveStatus(active: d['active'] == true && fresh, title: d.s('title'), videoUrl: okUrl, startedAt: started, portrait: d.s('orientation') == 'portrait');
+    final active = d['active'] == true && fresh;
+    return LiveStatus(active: active, title: d.s('title'), videoUrl: okUrl, startedAt: started, portrait: d.s('orientation') == 'portrait', next: active ? null : NextLive.of(d['next'], t));
   }
 }
 
+class NextLive {
+  const NextLive({required this.at, this.title = ''});
+  final DateTime at;
+  final String title;
+
+  static NextLive? of(Object? v, DateTime now) {
+    if (v is! Map) return null;
+    final at = parseDate(v['at']);
+    if (at == null || at.isBefore(now.subtract(const Duration(hours: 3)))) return null;
+    return NextLive(at: at.toLocal(), title: '${v['title'] ?? ''}'.trim());
+  }
+
+  /// "Today, 8:30 PM" / "Tomorrow, 8:30 PM" / "27 Dec 2026, 8:30 PM", in the menu language.
+  String when([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    final day = DateTime(at.year, at.month, at.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+    final h = at.hour % 12 == 0 ? 12 : at.hour % 12;
+    final mm = at.minute.toString().padLeft(2, '0');
+    final time = switch (Lang.current.value) {
+      AppLang.en => '$h:$mm ${at.hour < 12 ? 'AM' : 'PM'}',
+      AppLang.ha => '$h:$mm ${at.hour < 12 ? 'na safe' : at.hour < 16 ? 'na rana' : at.hour < 19 ? 'na yamma' : 'na dare'}',
+      AppLang.ar => '$h:$mm ${at.hour < 12 ? 'ص' : 'م'}',
+    };
+    final date = day == 0 ? tr('Today') : day == 1 ? tr('Tomorrow') : shortDate(at);
+    return Lang.rtl ? '$date، $time' : '$date, $time';
+  }
+}
 
 class LiveScreen extends StatefulWidget {
   const LiveScreen({super.key});
@@ -91,7 +124,7 @@ class _LiveScreenState extends State<LiveScreen> {
               ? Container(height: 320, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(28)))
               : live.active
                   ? _onAir(live)
-                  : _offAir(),
+                  : _offAir(live.next),
         ),
       ],
     );
@@ -147,7 +180,7 @@ class _LiveScreenState extends State<LiveScreen> {
     );
   }
 
-  Widget _offAir() => Container(
+  Widget _offAir(NextLive? next) => Container(
         padding: const EdgeInsets.fromLTRB(24, 40, 24, 40),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28)),
         child: Column(
@@ -161,6 +194,23 @@ class _LiveScreenState extends State<LiveScreen> {
             const SizedBox(height: 16),
             Text('We are not live right now', textAlign: TextAlign.center, style: agencyStyle(28)),
             const SizedBox(height: 12),
+            if (next != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(18), border: Border.all(color: Brand.gold.withValues(alpha: 0.25))),
+                child: Column(
+                  children: [
+                    const Text('COMING UP', style: TextStyle(color: Brand.gold, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                    const SizedBox(height: 6),
+                    if (next.title.isNotEmpty) Text(next.title, textAlign: TextAlign.center, style: agencyStyle(18, height: 1.3)),
+                    const SizedBox(height: 4),
+                    Text(next.when(), textAlign: TextAlign.center, style: const TextStyle(color: Brand.brown, fontSize: 14, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             const Text(
               'When a lecture or programme goes live, you can watch it right here. Keep notifications on to hear when we start.',
               textAlign: TextAlign.center,

@@ -453,4 +453,7 @@ const Map<String, (String, String)> uiStrings = {
   'If the app runs into a problem, it may send a short error report (app version and the error) with no personal details.': ('Idan manhajar ta sami matsala, tana iya aika gajeren rahoton kuskure (sigar manhaja da kuskuren) ba tare da bayanan sirri ba.', 'إذا واجه التطبيق مشكلة، فقد يرسل تقريرًا قصيرًا عن الخطأ (إصدار التطبيق والخطأ) دون أي بيانات شخصية.'),
   'Comments show the name you type. Forms you send and donations through Paystack are handled as the full privacy policy explains.': ('Sharhi yana nuna sunan da kuka rubuta. Fom ɗin da kuka aika da gudummawa ta Paystack ana sarrafa su kamar yadda cikakkiyar manufar sirri ta bayyana.', 'تُظهر التعليقات الاسم الذي تكتبه. وتُعالَج النماذج التي ترسلها والتبرعات عبر Paystack كما توضح سياسة الخصوصية الكاملة.'),
   'Read the full privacy policy': ('Karanta cikakkiyar manufar sirri', 'اقرأ سياسة الخصوصية كاملة'),
+  'Today': ('Yau', 'اليوم'),
+  'Tomorrow': ('Gobe', 'غدًا'),
+  'COMING UP': ('MAI ZUWA', 'قريبًا'),
 };
