@@ -1,5 +1,7 @@
 import 'package:just_audio/just_audio.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -91,7 +93,7 @@ class NowPlayingCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   IconButton(
-                    tooltip: 'Back 15 seconds',
+                    tooltip: tr('Back 15 seconds'),
                     onPressed: isCurrent ? () => p.skip(const Duration(seconds: -15)) : null,
                     icon: const Icon(Icons.replay_10_rounded, size: 30, color: Brand.brown),
                   ),
@@ -136,7 +138,7 @@ class NowPlayingCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 18),
                   IconButton(
-                    tooltip: 'Forward 30 seconds',
+                    tooltip: tr('Forward 30 seconds'),
                     onPressed: isCurrent ? () => p.skip(const Duration(seconds: 30)) : null,
                     icon: const Icon(Icons.forward_30_rounded, size: 30, color: Brand.brown),
                   ),

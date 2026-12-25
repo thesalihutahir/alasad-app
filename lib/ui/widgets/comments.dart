@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../config.dart';
 import '../../data/content.dart';
@@ -90,7 +92,7 @@ class _CommentsSectionState extends State<CommentsSection> {
   @override
   Widget build(BuildContext context) {
     InputDecoration deco(String hint) => InputDecoration(
-      hintText: hint,
+      hintText: tr(hint),
       hintStyle: const TextStyle(color: Brand.lightGray, fontSize: 14),
       filled: true,
       fillColor: Brand.sand,

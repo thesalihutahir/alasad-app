@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -665,7 +667,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   cursorColor: Brand.gold,
                                   textInputAction: TextInputAction.search,
                                   decoration: InputDecoration(
-                                    hintText: 'Search this book',
+                                    hintText: tr('Search this book'),
                                     hintStyle: const TextStyle(color: Colors.white38),
                                     filled: true,
                                     fillColor: Colors.white.withValues(alpha: 0.1),

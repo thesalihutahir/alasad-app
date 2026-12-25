@@ -4,7 +4,8 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
@@ -472,7 +473,10 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
   bool get _visible => _show || !_playing || _panel.isNotEmpty;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.ltr, child: _build(context));
+
+  // Controls read left to right in every menu language.
+  Widget _build(BuildContext context) {
     // The player takes the video's own shape (same rule as the website): the file's size first,
     // then the player's once it knows. Portrait and square videos get a narrower, centred card.
     final raw = (_c?.value.isInitialized ?? false) ? _c!.value.aspectRatio : widget.aspectRatio;

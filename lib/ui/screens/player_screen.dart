@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:just_audio/just_audio.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../config.dart';
@@ -62,7 +63,10 @@ class _PlayerViewState extends State<PlayerView> {
     final scope = AppScope.of(context);
     final p = scope.player;
     final pad = MediaQuery.paddingOf(context);
-    return Scaffold(
+    // Player controls and the waveform read left to right in every menu language.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Scaffold(
       backgroundColor: const Color(0xFF2B1D0D),
       body: ListenableBuilder(
         listenable: Listenable.merge([p, scope.downloads]),
@@ -307,6 +311,7 @@ class _PlayerViewState extends State<PlayerView> {
           );
         },
       ),
+    ),
     );
   }
 }

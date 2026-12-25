@@ -4,7 +4,8 @@
 // the phone's "remove animations" setting.
 import 'dart:ui' show ImageFilter;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/models.dart';
 import '../site.dart';

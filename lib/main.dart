@@ -11,6 +11,7 @@ import 'services/crash_report.dart';
 import 'services/pip.dart';
 import 'services/video_cover.dart';
 import 'services/player.dart';
+import 'l10n/lang.dart';
 import 'services/links.dart';
 import 'services/push.dart';
 import 'ui/app_scope.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
   await downloads.init();
   final player = Player(api, downloads, audio);
 
+  await Lang.load();
   Pip.init();
   await CrashReport.init();
   VideoCovers.localVideo = (id) => downloads.localPath(Downloads.key(SavedKind.video, id));
@@ -59,7 +61,20 @@ class AlAsadApp extends StatelessWidget {
       content: content,
       downloads: downloads,
       player: player,
-      child: MaterialApp(title: 'Al-Asad', debugShowCheckedModeBanner: false, theme: buildTheme(), builder: (context, child) => PipHost(child: child ?? const SizedBox()), home: const _Root()),
+      // A new menu language rebuilds every screen (and turns the layout for Arabic).
+      child: ValueListenableBuilder<AppLang>(
+        valueListenable: Lang.current,
+        builder: (context, lang, _) => MaterialApp(
+          title: 'Al-Asad',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(),
+          builder: (context, child) => Directionality(
+            textDirection: lang == AppLang.ar ? TextDirection.rtl : TextDirection.ltr,
+            child: KeyedSubtree(key: ValueKey(lang), child: PipHost(child: child ?? const SizedBox())),
+          ),
+          home: const _Root(),
+        ),
+      ),
     );
   }
 }
@@ -72,7 +87,8 @@ class _Root extends StatefulWidget {
 }
 
 class _RootState extends State<_Root> {
-  bool _splash = true;
+  // Static so changing the language later doesn't replay the splash.
+  static bool _splash = true;
 
   @override
   Widget build(BuildContext context) {

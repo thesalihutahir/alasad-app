@@ -1,5 +1,6 @@
 import 'package:just_audio/just_audio.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 
 import '../app_scope.dart';
 import '../screens/audio_play_screen.dart';

@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/content.dart';
 import '../app_scope.dart';
@@ -67,7 +69,7 @@ class _MediaScreenState extends State<MediaScreen> {
                       ],
                     ),
                   ),
-                  RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', dark: true, onTap: () => go(context, '/search')),
+                  RoundIconButton(icon: Icons.search_rounded, tooltip: tr('Search'), dark: true, onTap: () => go(context, '/search')),
                 ],
               ),
             ),

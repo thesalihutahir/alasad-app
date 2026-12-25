@@ -4,7 +4,9 @@ import 'dart:io';
 // header with menu button and logo, brown side menu, page heroes,
 // section titles, dashed "View all" buttons, search and filter pills, footer.
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../services/video_cover.dart';
 import 'app_scope.dart';
@@ -116,14 +118,15 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
+              // The logo is Arabic, so it always sits on the right, even when the menus are in Arabic.
+              textDirection: TextDirection.ltr,
               children: [
-                // The logo is Arabic, so it always sits on the right.
-                if (canPop) ...[RoundIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: () => Navigator.of(context).maybePop()), const SizedBox(width: 12)],
+                if (canPop) ...[RoundIconButton(icon: Icons.arrow_back_rounded, tooltip: tr('Back'), onTap: () => Navigator.of(context).maybePop()), const SizedBox(width: 12)],
                 Expanded(
                   child: title == null ? const SizedBox.shrink() : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: agencyStyle(24)),
                 ),
                 ...actions,
-                RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
+                RoundIconButton(icon: Icons.search_rounded, tooltip: tr('Search'), onTap: () => go(context, '/search')),
                 const SizedBox(width: 12),
                 Image.asset('assets/images/mark.png', height: 36),
               ],
@@ -597,7 +600,7 @@ class SearchBox extends StatelessWidget {
             textInputAction: TextInputAction.search,
             style: const TextStyle(fontSize: 14, color: Brand.brownDark),
             decoration: InputDecoration(
-              hintText: hint,
+              hintText: tr(hint),
               hintStyle: const TextStyle(color: Brand.lightGray, fontSize: 14),
               prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Brand.lightGray),
               isDense: true,

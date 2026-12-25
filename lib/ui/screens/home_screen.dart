@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/about_content.dart';
 import '../../data/content.dart';
@@ -149,6 +151,8 @@ class _Greeting extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Row(
+      // The logo stays on the right in every menu language.
+      textDirection: TextDirection.ltr,
       children: [
                 const Expanded(
           child: Column(
@@ -162,11 +166,11 @@ class _Greeting extends StatelessWidget {
             ],
           ),
         ),
-        RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
+        RoundIconButton(icon: Icons.search_rounded, tooltip: tr('Search'), onTap: () => go(context, '/search')),
         const SizedBox(width: 10),
         ListenableBuilder(
           listenable: Push.instance,
-          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
+          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: tr('Notifications'), badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
         ),
         const SizedBox(width: 10),
         // The logo is Arabic, so it always sits on the right.
