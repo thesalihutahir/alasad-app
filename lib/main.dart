@@ -11,6 +11,7 @@ import 'services/crash_report.dart';
 import 'services/pip.dart';
 import 'services/video_cover.dart';
 import 'services/player.dart';
+import 'services/links.dart';
 import 'services/push.dart';
 import 'ui/app_scope.dart';
 import 'ui/shell.dart';
@@ -42,6 +43,7 @@ Future<void> main() async {
   // Asked after the app is on screen so the prompt never holds up start-up.
   await FileDownloader().permissions.request(PermissionType.notifications);
   Push.instance.init();
+  Links.init();
 }
 
 class AlAsadApp extends StatelessWidget {

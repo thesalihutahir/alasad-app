@@ -129,6 +129,9 @@ class Push extends ChangeNotifier {
     if (p != null && p.isNotEmpty) Future.microtask(() => open(p));
   }
 
+  /// Opens a website path now, or once the app frame is on screen (shared links use this too).
+  void openPath(String path) => _open(path);
+
   void _open(String? path) {
     if (path == null || path.isEmpty) path = '/notifications';
     if (opener != null) {

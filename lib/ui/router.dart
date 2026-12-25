@@ -128,4 +128,9 @@ Future<void> openExternal(String url) async {
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-Future<void> openOnWebsite(String path) => openExternal('${AppConfig.siteUrl}$path');
+/// Opens a website page in a browser tab inside the app. A tab (not the
+/// browser app) so links the app claims don't bounce straight back into it.
+Future<void> openOnWebsite(String path) async {
+  final uri = Uri.parse('${AppConfig.siteUrl}$path');
+  if (!await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) await launchUrl(uri, mode: LaunchMode.externalApplication);
+}

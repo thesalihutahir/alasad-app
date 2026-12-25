@@ -1,7 +1,9 @@
 package org.alasadfoundation.app;
 
 import android.app.PictureInPictureParams;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.util.Rational;
@@ -21,6 +23,8 @@ import io.flutter.plugin.common.MethodChannel;
  */
 public class MainActivity extends AudioServiceActivity {
     private MethodChannel pip;
+    private MethodChannel links;
+    private String initialLink;
     private boolean autoPip = false;
     private Rational ratio = new Rational(16, 9);
 
@@ -28,6 +32,16 @@ public class MainActivity extends AudioServiceActivity {
     public void configureFlutterEngine(@NonNull FlutterEngine engine) {
         super.configureFlutterEngine(engine);
         VideoFrames.register(engine.getDartExecutor().getBinaryMessenger());
+        initialLink = linkOf(getIntent());
+        links = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "alasad/links");
+        links.setMethodCallHandler((call, result) -> {
+            if (call.method.equals("initial")) {
+                result.success(initialLink);
+                initialLink = null;
+            } else {
+                result.notImplemented();
+            }
+        });
         pip = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "alasad/pip");
         pip.setMethodCallHandler((call, result) -> {
             switch (call.method) {
@@ -51,6 +65,22 @@ public class MainActivity extends AudioServiceActivity {
                     result.notImplemented();
             }
         });
+    }
+
+    /** The website path (with query) of a shared link that opened the app, or null. */
+    private static String linkOf(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        Uri u = intent.getData();
+        if (u == null || u.getHost() == null || !u.getHost().endsWith("alasadfoundation.org")) return null;
+        String path = u.getEncodedPath() == null ? "/" : u.getEncodedPath();
+        return u.getEncodedQuery() == null ? path : path + "?" + u.getEncodedQuery();
+    }
+
+    @Override
+    protected void onNewIntent(@NonNull Intent intent) {
+        super.onNewIntent(intent);
+        String link = linkOf(intent);
+        if (link != null && links != null) links.invokeMethod("open", link);
     }
 
     private boolean supported() {

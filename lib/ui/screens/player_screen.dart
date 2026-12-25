@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -5,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../config.dart';
 import '../../data/models.dart';
 import '../../services/downloads.dart';
+import '../../services/player.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../site.dart';
@@ -249,6 +251,20 @@ class _PlayerViewState extends State<PlayerView> {
                           return _Chip(label: '${speed}x', onTap: () => player.setSpeed(_speeds[(_speeds.indexOf(speed) + 1) % _speeds.length]));
                         },
                       ),
+                      const SizedBox(width: 8),
+                      ListenableBuilder(
+                        listenable: p,
+                        builder: (context, _) => _Chip(
+                          icon: Icons.bedtime_outlined,
+                          gold: p.sleepMode != 0,
+                          label: switch (p.sleepMode) {
+                            0 => 'Sleep',
+                            -1 => 'End of lecture',
+                            _ => '${math.max(1, (p.sleepAt!.difference(DateTime.now()).inSeconds / 60).ceil())} min',
+                          },
+                          onTap: () => _chooseSleep(context, p),
+                        ),
+                      ),
                       const Spacer(),
                       _DownloadChip(audio: a),
                     ],
@@ -313,6 +329,36 @@ class _GlassButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+const _sleeps = [(0, 'Off'), (15, '15 minutes'), (30, '30 minutes'), (45, '45 minutes'), (60, '1 hour'), (-1, 'When this lecture ends')];
+
+/// Night listening: stop playing after a while (with a soft fade) or at the end of the lecture.
+Future<void> _chooseSleep(BuildContext context, Player p) async {
+  final mode = await showModalBottomSheet<int>(
+    context: context,
+    backgroundColor: Brand.brownDark,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Align(alignment: Alignment.centerLeft, child: Text('Sleep timer', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
+          ),
+          for (final (m, label) in _sleeps)
+            ListTile(
+              title: Text(label, style: const TextStyle(color: Colors.white, fontSize: 14)),
+              trailing: p.sleepMode == m ? const Icon(Icons.check_rounded, color: Brand.gold) : null,
+              onTap: () => Navigator.pop(c, m),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (mode != null) p.setSleep(mode);
 }
 
 class _Chip extends StatelessWidget {

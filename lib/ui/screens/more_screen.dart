@@ -157,6 +157,7 @@ class MoreScreen extends StatelessWidget {
                   _Row(Icons.help_outline_rounded, 'FAQ', () => go(context, '/faq')),
                   const _Divider(),
                   _Row(Icons.shield_outlined, 'Terms & policies', () => go(context, '/terms-and-policies')),
+                  _Row(Icons.privacy_tip_outlined, 'Privacy policy', () => openOnWebsite('/terms-and-policies#privacy')),
                   const _Divider(),
                   _Row(Icons.public_rounded, 'Open the website', () => openOnWebsite('/')),
                 ],

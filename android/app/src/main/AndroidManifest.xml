@@ -38,6 +38,24 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Shared website links open in the app (Android App Links). The website's
+                 /.well-known/assetlinks.json must list this app and its signing key. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="www.alasadfoundation.org"/>
+                <data android:host="alasadfoundation.org"/>
+                <data android:pathPrefix="/media"/>
+                <data android:pathPrefix="/blogs"/>
+                <data android:pathPrefix="/programs"/>
+                <data android:pathPrefix="/events"/>
+                <data android:path="/live"/>
+                <data android:path="/about"/>
+            </intent-filter>
+            <!-- Links are handled by the app (alasad/links), not Flutter's own router. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <service android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
