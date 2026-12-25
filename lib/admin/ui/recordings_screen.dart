@@ -13,60 +13,97 @@ import '../schema.dart';
 import '../video_upload.dart';
 import 'editor_screen.dart';
 import 'kit.dart';
+import 'trim_sheet.dart';
 import '../errors.dart';
 
 const _red = Color(0xFFD93A2B);
 
-/// The three sizes a recording can go to the website in (the same choice as after a live).
-Future<VideoQuality?> pickRecordingQuality(BuildContext context, Recording r) {
-  final mins = r.lengthMs / 60000;
-  String est(int bitrate) => mins <= 0 ? '' : ' · about ${fmtSize((bitrate + videoAudioBitrate) / 8 * mins * 60)}';
-  return showModalBottomSheet<VideoQuality>(
+/// The three sizes a recording can go to the website in (the same choice as after a live), and
+/// an optional trim of the start and end. Returns (quality, startMs, endMs), 0 = not cut.
+Future<(VideoQuality, int, int)?> pickRecordingQuality(BuildContext context, Recording r) {
+  var start = 0, end = 0;
+  return showModalBottomSheet<(VideoQuality, int, int)>(
     context: context,
     backgroundColor: Brand.sand,
     showDragHandle: true,
-    builder: (c) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Save to website',
-              style: TextStyle(fontFamily: 'Agency', fontSize: 26, color: Brand.brownDark),
-            ),
-            const SizedBox(height: 4),
-            const Text('Choose the size. You choose the playlist and the notification on the next page.', style: TextStyle(fontSize: 13, color: Brand.muted)),
-            const SizedBox(height: 12),
-            for (final q in [...videoQualities, originalQuality])
-              Card(
-                color: Colors.white,
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                child: ListTile(
-                  title: Text(
-                    q.label,
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
-                  ),
-                  subtitle: Text(
-                    q.side == 0 ? '${r.height > 0 ? '${r.height}p · ' : ''}${fmtSize(r.bytes)} · for special recordings' : '${q.side}p${est(q.bitrate)}',
-                    style: const TextStyle(fontSize: 12.5, color: Brand.muted),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: Brand.brown),
-                  onTap: () => Navigator.pop(c, q),
+    isScrollControlled: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        final total = r.lengthMs;
+        final kept = (end > 0 ? end : total) - start;
+        final mins = (start > 0 || end > 0 ? kept : total) / 60000;
+        String est(int bitrate) => mins <= 0 ? '' : ' · about ${fmtSize((bitrate + videoAudioBitrate) / 8 * mins * 60)}';
+        final cut = start > 0 || end > 0;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Save to website',
+                  style: TextStyle(fontFamily: 'Agency', fontSize: 26, color: Brand.brownDark),
                 ),
-              ),
-          ],
-        ),
-      ),
+                const SizedBox(height: 4),
+                const Text('Choose the size. You choose the playlist and the notification on the next page.', style: TextStyle(fontSize: 13, color: Brand.muted)),
+                const SizedBox(height: 12),
+                Card(
+                  color: Colors.white,
+                  elevation: 0,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(color: cut ? Brand.gold : Colors.transparent),
+                  ),
+                  child: ListTile(
+                    leading: Icon(Icons.content_cut_rounded, color: cut ? Brand.gold : Brand.brown),
+                    title: Text(
+                      cut ? 'Trimmed to ${fmtDuration(kept / 1000)}' : 'Trim the start or end first',
+                      style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                    ),
+                    subtitle: Text(
+                      cut
+                          ? 'From ${fmtDuration(start / 1000)} to ${fmtDuration((end > 0 ? end : total) / 1000)}. The recording on this phone stays whole.'
+                          : 'Optional. Cut waiting time before or after the programme.',
+                      style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                    ),
+                    onTap: () async {
+                      final t = await showTrimSheet(c, path: r.file.path, durationMs: total, startMs: start, endMs: end);
+                      if (t != null) set(() => (start, end) = t);
+                    },
+                  ),
+                ),
+                for (final q in [...videoQualities, originalQuality])
+                  Card(
+                    color: Colors.white,
+                    elevation: 0,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    child: ListTile(
+                      title: Text(
+                        q.label,
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.brownDark),
+                      ),
+                      subtitle: Text(
+                        q.side == 0 ? '${r.height > 0 ? '${r.height}p · ' : ''}${cut ? 'shorter copy' : fmtSize(r.bytes)} · for special recordings' : '${q.side}p${est(q.bitrate)}',
+                        style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded, color: Brand.brown),
+                      onTap: () => Navigator.pop(c, (q, start, end)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 }
 
 /// Opens the new-video form with the recording attached; marks it "on the website" once saved.
-Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q) async {
+Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q, {int startMs = 0, int endMs = 0}) async {
   File file;
   try {
     file = await Recordings.readable(r);
@@ -83,7 +120,7 @@ Future<void> uploadRecording(BuildContext context, Recording r, VideoQuality q) 
       def: collections['videos']!,
       preset: EditorPreset(
         values: {'title': r.title, 'date': '${t.year}-${two(t.month)}-${two(t.day)}', 'category': r.lang == 'ar' ? 'Arabic' : (r.lang == 'ha' ? 'Hausa' : 'English')},
-        video: ChosenVideo(file, r.name, r.bytes, imprinted: r.imprinted),
+        video: ChosenVideo(file, r.name, r.bytes, imprinted: r.imprinted, startMs: startMs, endMs: endMs),
         quality: q,
       ),
     ),
@@ -212,9 +249,9 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   }
 
   Future<void> _website(Recording r) async {
-    final q = await pickRecordingQuality(context, r);
-    if (q == null || !mounted) return;
-    await uploadRecording(context, r, q);
+    final pick = await pickRecordingQuality(context, r);
+    if (pick == null || !mounted) return;
+    await uploadRecording(context, r, pick.$1, startMs: pick.$2, endMs: pick.$3);
     if (mounted) setState(() {});
   }
 

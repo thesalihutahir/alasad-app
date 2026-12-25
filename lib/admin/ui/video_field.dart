@@ -11,6 +11,7 @@ import '../api.dart';
 import '../uploads.dart';
 import '../video_upload.dart';
 import 'imprint_view.dart';
+import 'trim_sheet.dart';
 import 'kit.dart';
 import 'scope.dart';
 import '../errors.dart';
@@ -368,6 +369,8 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
         ),
         Text(facts, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
         const SizedBox(height: 10),
+        _trimRow(c),
+        const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
           decoration: BoxDecoration(
@@ -435,6 +438,55 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
           ],
         ),
       ],
+    );
+  }
+
+  /// Trim: cut the start or end off the website copy before upload.
+  Widget _trimRow(ChosenVideo c) {
+    final cut = c.trimmed;
+    final end = c.endMs > 0 ? c.endMs : _cms;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: !widget.enabled || _cms <= 0
+            ? null
+            : () async {
+                final r = await showTrimSheet(context, path: c.file.path, durationMs: _cms, startMs: c.startMs, endMs: c.endMs);
+                if (r == null || !mounted) return;
+                setState(() => _chosen = c.trim(r.$1, r.$2));
+              },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: cut ? Brand.gold : Brand.line),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.content_cut_rounded, size: 18, color: cut ? Brand.gold : Brand.brown),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cut ? 'Trimmed: ${fmtDuration(c.startMs / 1000)} to ${fmtDuration(end / 1000)}' : 'Trim the start or end',
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.brownDark),
+                    ),
+                    Text(
+                      cut ? 'New length ${fmtDuration((end - c.startMs) / 1000)}. The video on this phone stays whole.' : 'Optional. Cut waiting time before or after the programme.',
+                      style: const TextStyle(fontSize: 11.5, color: Brand.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Brand.brown),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

@@ -78,10 +78,17 @@ class VideoResult {
 
 /// A video chosen on the phone (the picker keeps its own copy in the app's cache).
 class ChosenVideo {
-  ChosenVideo(this.file, this.name, this.size, {this.imprinted = false});
+  ChosenVideo(this.file, this.name, this.size, {this.imprinted = false, this.startMs = 0, this.endMs = 0});
   final File file;
   final String name;
   final int size;
+
+  /// Cut the start and end off before upload (0 = from the start / to the end). The phone's own
+  /// file is never changed: only the copy that goes to the website is shorter.
+  final int startMs;
+  final int endMs;
+  bool get trimmed => startMs > 0 || endMs > 0;
+  ChosenVideo trim(int start, int end) => ChosenVideo(file, name, size, imprinted: imprinted, startMs: start, endMs: end);
 
   /// The video already carries the foundation's imprint (a recording from the live studio).
   final bool imprinted;
@@ -214,7 +221,9 @@ class VideoUploader {
     final probe = await _probe(file.path).catchError((Object _) => null, test: (e) => e is MissingPluginException);
     if (probe == null) throw VideoUploadError('That file could not be opened as a video. Please choose another file.');
     if ('${probe['videoMime'] ?? ''}'.isEmpty) throw VideoUploadError('That file has no video in it. Please choose a video file.');
-    final durationS = ((probe['durationMs'] as num?) ?? 0) / 1000;
+    final fullS = ((probe['durationMs'] as num?) ?? 0) / 1000;
+    final trim = chosen.trimmed;
+    final durationS = !trim ? fullS : ((chosen.endMs > 0 ? chosen.endMs / 1000 : fullS) - chosen.startMs / 1000).clamp(1, fullS > 0 ? fullS : 1e9).toDouble();
     final w = (probe['width'] as num?)?.toInt() ?? 0;
     final h = (probe['height'] as num?)?.toInt() ?? 0;
     final audio = '${probe['audioMime'] ?? ''}';
@@ -223,7 +232,7 @@ class VideoUploader {
     final usable = isMp4 && probe['videoMime'] == 'video/avc' && (audio.isEmpty || audio == 'audio/mp4a-latm');
     final small = quality.side == 0 || (durationS > 0 && size * 8 / durationS <= (quality.bitrate + videoAudioBitrate) * 1.25);
     final modified = (await file.lastModified()).millisecondsSinceEpoch;
-    final fp = [chosen.name, size, modified, quality.id, if (imprint) 'imprint'].join('|');
+    final fp = [chosen.name, size, modified, quality.id, if (imprint) 'imprint', if (trim) 'trim${chosen.startMs}-${chosen.endMs}'].join('|');
 
     File out = file;
     var rec = await _read();
@@ -234,7 +243,7 @@ class VideoUploader {
     } else {
       await discard();
       rec = {};
-      if (imprint || !(usable && small)) {
+      if (imprint || trim || !(usable && small)) {
         onStage('prepare');
         final dir = await getApplicationSupportDirectory();
         final target = File('${dir.path}/video_${DateTime.now().millisecondsSinceEpoch}.mp4');
@@ -251,12 +260,23 @@ class VideoUploader {
           final off = cancel.on(() => _ch.invokeMethod('cancel').catchError((Object _) {}));
           try {
             final art = imprint ? (await rootBundle.load(imprintAsset(w, h))).buffer.asUint8List() : null;
-            await _ch.invokeMethod('slim', {'path': file.path, 'out': target.path, 'side': quality.side, 'bitrate': quality.bitrate, 'audioBitrate': videoAudioBitrate, 'imprint': art});
+            // "Original quality" that still has to be made again (imprint or trim): keep its own sharpness.
+            final bitrate = quality.side > 0 ? quality.bitrate : math.max(2000000, fullS > 0 ? (size * 8 / fullS).round() : 0);
+            await _ch.invokeMethod('slim', {
+              'path': file.path,
+              'out': target.path,
+              'side': quality.side,
+              'bitrate': bitrate,
+              'audioBitrate': videoAudioBitrate,
+              'imprint': art,
+              'startMs': chosen.startMs,
+              'endMs': chosen.endMs,
+            });
           } finally {
             off();
           }
           slimmed = target;
-          if (!imprint && usable && await target.length() >= size * 0.9) {
+          if (!imprint && !trim && usable && await target.length() >= size * 0.9) {
             slimmed = null; // not worth it
             await target.delete();
           }

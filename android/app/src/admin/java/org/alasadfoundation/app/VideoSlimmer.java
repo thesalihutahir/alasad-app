@@ -124,7 +124,7 @@ final class VideoSlimmer {
                     try {
                         slim(app, call.argument("path"), call.argument("out"), num(call.argument("side"), 480),
                                 num(call.argument("bitrate"), 600_000), num(call.argument("audioBitrate"), 64_000),
-                                call.argument("imprint"), channel, result);
+                                call.argument("imprint"), num(call.argument("startMs"), 0), num(call.argument("endMs"), 0), channel, result);
                     } catch (Throwable e) {
                         running = null;
                         pending = null;
@@ -361,7 +361,7 @@ final class VideoSlimmer {
     }
 
     private static void slim(Context app, String path, String out, int side, int bitrate, int audioBitrate, byte[] imprint,
-                             MethodChannel channel, MethodChannel.Result result) throws Exception {
+                             int startMs, int endMs, MethodChannel channel, MethodChannel.Result result) throws Exception {
         final Map<String, Object> info = probe(path);
         final long w = (Long) info.get("width");
         final long h = (Long) info.get("height");
@@ -370,7 +370,7 @@ final class VideoSlimmer {
 
         final List<Effect> video = new ArrayList<>();
         // Never enlarge: only shrink when the short side is bigger than the target.
-        if (Math.min(w, h) > side) video.add(Presentation.createForShortSide(side));
+        if (side > 0 && Math.min(w, h) > side) video.add(Presentation.createForShortSide(side));
         if (fps > 31) video.add(FrameDropEffect.createDefaultFrameDropEffect(30f));
         // After resizing, so the imprint is drawn at the size of the final video.
         if (imprint != null && imprint.length > 0) {
@@ -388,7 +388,12 @@ final class VideoSlimmer {
             audio.add(rate);
         }
 
-        final EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(new File(path))))
+        // Trim: only the part between startMs and endMs goes into the new file.
+        final MediaItem.ClippingConfiguration.Builder clip = new MediaItem.ClippingConfiguration.Builder();
+        if (startMs > 0) clip.setStartPositionMs(startMs);
+        if (endMs > 0) clip.setEndPositionMs(endMs);
+        final MediaItem source = new MediaItem.Builder().setUri(Uri.fromFile(new File(path))).setClippingConfiguration(clip.build()).build();
+        final EditedMediaItem item = new EditedMediaItem.Builder(source)
                 .setEffects(new Effects(audio, video))
                 .build();
         final DefaultEncoderFactory encoders = new DefaultEncoderFactory.Builder(app)

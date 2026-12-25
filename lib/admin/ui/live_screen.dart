@@ -2822,7 +2822,7 @@ class _NextLiveCardState extends State<NextLiveCard> {
                 icon: const Icon(Icons.event_outlined),
                 label: Text(when(at)),
                 onPressed: () async {
-                  final d = await showDatePicker(context: c, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 120)));
+                  final d = await showDatePicker(context: c, initialDate: at, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 89)));
                   if (d == null || !c.mounted) return;
                   final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(at));
                   if (t == null) return;
@@ -2846,6 +2846,7 @@ class _NextLiveCardState extends State<NextLiveCard> {
     );
     if (ok != true || !mounted) return;
     if (at.isBefore(DateTime.now())) return toast(context, 'Choose a time in the future.');
+    if (title.text.trim().isEmpty) return toast(context, 'Give the live a title.');
     await _save(at: at, title: title.text.trim(), orientation: portrait ? 'portrait' : 'landscape');
   }
 
