@@ -50,7 +50,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             ),
             if (albums.isNotEmpty) ...[
               const SizedBox(height: 36),
-              const SectionTitle('Event Albums', divider: false, size: 26),
+              SectionTitle('Event Albums', divider: false, size: 26, action: 'View all', onAction: () => push(context, const AlbumsScreen())),
               const SizedBox(height: 18),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -412,6 +412,51 @@ class _PhotoViewerState extends State<PhotoViewer> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// All photo albums (the website's /media/gallery/albums page).
+class AlbumsScreen extends StatelessWidget {
+  const AlbumsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppScope.of(context).content;
+    c.loadAll(['gallery_albums', 'gallery_photos']);
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final albums = c.list('gallery_albums');
+        final photos = c.list('gallery_photos');
+        return SitePage(
+          onRefresh: () => c.loadAll(['gallery_albums', 'gallery_photos'], force: true),
+          children: [
+            const OfflineNote(),
+            const LightHero(image: 'assets/images/heroes/media-gallery-hero.webp', title: 'Event Albums', subtitle: 'Every album from our events and programmes.'),
+            const SizedBox(height: 28),
+            if (!c.has('gallery_albums'))
+              const SkeletonGrid(ratio: 0.8)
+            else if (albums.isEmpty)
+              const EmptyNote('No albums yet.', icon: Icons.photo_library_outlined)
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final w = (box.maxWidth - 16) / 2;
+                    return Wrap(
+                      spacing: 16,
+                      runSpacing: 22,
+                      children: [for (final a in albums) SizedBox(width: w, child: AlbumFolder(album: a, count: photos.where((p) => p.s('albumId') == a.id).length))],
+                    );
+                  },
+                ),
+              ),
+            const SizedBox(height: 40),
+          ],
+        );
+      },
     );
   }
 }

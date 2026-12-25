@@ -15,7 +15,7 @@ import '../widgets/comments.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/smart_text.dart';
-import 'audios_screen.dart' show languages, CollectionHeader;
+import 'audios_screen.dart' show languages, CollectionHeader, SeriesCard;
 import 'podcasts_screen.dart' show LoadMore;
 
 const foundation = 'Al-Asad Education Foundation';
@@ -213,7 +213,7 @@ class _EbooksScreenState extends State<EbooksScreen> {
             ),
             if (cols.isNotEmpty) ...[
               const SizedBox(height: 40),
-              const SectionTitle('Collections', divider: false),
+              SectionTitle('Collections', divider: false, action: 'View all', onAction: () => push(context, const EbookCollectionsScreen())),
               const SizedBox(height: 8),
               CoverRow(
                 items: [
@@ -840,4 +840,58 @@ class _Tool extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// All eBook collections (the website's /media/ebooks/collections page).
+class EbookCollectionsScreen extends StatefulWidget {
+  const EbookCollectionsScreen({super.key});
+  @override
+  State<EbookCollectionsScreen> createState() => _EbookCollectionsScreenState();
+}
+
+class _EbookCollectionsScreenState extends State<EbookCollectionsScreen> {
+  String _lang = 'All';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppScope.of(context).content.loadAll(['ebooks', 'ebook_collections']);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppScope.of(context).content;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final books = c.list('ebooks');
+        final list = c.list('ebook_collections').where((x) => _lang == 'All' || x.s('category') == _lang).toList();
+        return SitePage(
+          onRefresh: () => c.loadAll(['ebooks', 'ebook_collections'], force: true),
+          children: [
+            const OfflineNote(),
+            const LightHero(image: 'assets/images/heroes/media-ebooks-hero.webp', title: 'eBook Collections', subtitle: 'Books gathered by series and subject.'),
+            const SizedBox(height: 28),
+            FilterPills(options: const ['All', ...languages], selected: _lang, onSelected: (v) => setState(() => _lang = v)),
+            const SizedBox(height: 28),
+            if (!c.has('ebook_collections'))
+              const SkeletonGrid()
+            else if (list.isEmpty)
+              const EmptyNote('No collections found', icon: Icons.collections_bookmark_outlined)
+            else
+              for (final x in list)
+                SeriesCard(
+                  title: x.s('title'),
+                  image: x.opt('cover'),
+                  description: x.s('description'),
+                  meta: '${books.where((b) => b.s('collection') == x.s('title')).length} books${x.s('category').isEmpty ? '' : '  ·  ${x.s('category')}'}',
+                  action: 'View Collection',
+                  onTap: () => push(context, EbookCollectionScreen(id: x.id)),
+                ),
+            const SizedBox(height: 32),
+          ],
+        );
+      },
+    );
+  }
 }
