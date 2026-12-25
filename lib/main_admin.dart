@@ -1,4 +1,5 @@
 import 'package:background_downloader/background_downloader.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin/admin_push.dart';
@@ -7,7 +8,9 @@ import 'admin/data.dart';
 import 'admin/ui/kit.dart';
 import 'admin/ui/login_screen.dart';
 import 'admin/ui/scope.dart';
+import 'admin/ui/set_password_screen.dart';
 import 'admin/ui/shell.dart';
+import 'admin/errors.dart';
 import 'config.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/lion.dart';
@@ -26,6 +29,8 @@ Future<void> main() async {
   runApp(AdminApp(data: data));
 }
 
+final adminNavigator = GlobalKey<NavigatorState>();
+
 class AdminApp extends StatelessWidget {
   const AdminApp({super.key, required this.data});
   final AdminData data;
@@ -36,6 +41,7 @@ class AdminApp extends StatelessWidget {
       data: data,
       child: MaterialApp(
         title: 'Al-Asad Admin',
+        navigatorKey: adminNavigator,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: _Root(data: data),
@@ -71,6 +77,9 @@ class _RootState extends State<_Root> {
       return askPassword(ctx, data);
     };
     data.auth.addListener(_onAuth);
+    _links.setMethodCallHandler((call) async {
+      if (call.method == 'link') _takeLink();
+    });
     data.auth.restore().then((had) {
       _hadSession = had;
       _restored = true;
@@ -89,8 +98,37 @@ class _RootState extends State<_Root> {
     if (!data.auth.signedIn && _stage == _Stage.ready) setState(() => _stage = _Stage.login);
   }
 
+  static const _links = MethodChannel('alasad/links');
+
+  /// A set-password email opened in the app: show the screen over whatever is open.
+  Future<void> _takeLink() async {
+    final url = await _links.invokeMethod<String>('take').catchError((Object _) => null);
+    final link = url == null ? null : SetPasswordScreen.parse(url);
+    final nav = adminNavigator.currentState;
+    if (link == null || nav == null) return;
+    await nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SetPasswordScreen(
+          auth: data.auth,
+          code: link.code,
+          invite: link.invite,
+          onDone: (email, password) async {
+            if (data.auth.signedIn && data.auth.email.toLowerCase() == email.toLowerCase() && _stage == _Stage.ready) return;
+            try {
+              await data.auth.signIn(email, password);
+              if (mounted) await _start(fresh: true);
+            } catch (_) {
+              if (mounted) setState(() => _stage = _Stage.login);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   void _next() {
     if (!_splashDone || !_restored) return;
+    _takeLink();
     if (!AppConfig.isConfigured) {
       setState(() {
         _error = 'This build is missing its Firebase settings.';
@@ -128,10 +166,10 @@ class _RootState extends State<_Root> {
         setState(() {
           _stage = _Stage.login;
         });
-        if (mounted) toast(context, '$e');
+        if (mounted) toast(context, plainError(e));
       } else {
         setState(() {
-          _error = '$e';
+          _error = plainError(e);
           _stage = _Stage.failed;
         });
       }

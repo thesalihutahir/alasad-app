@@ -132,7 +132,16 @@ class AdminAuth extends ChangeNotifier {
   /// Confirms the password again (the server asks for this before sensitive actions).
   Future<void> reauthenticate(String password) => signIn(email, password);
 
+  /// The website's own branded email (its link opens the website's or this app's set-password
+  /// screen). Falls back to Firebase's email when the website cannot send.
   Future<void> sendPasswordReset(String email) async {
+    try {
+      final r = await _client
+          .post(Uri.parse('${AppConfig.siteUrl}/api/password-reset'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'email': email.trim()}))
+          .timeout(const Duration(seconds: 20));
+      final j = _json(r);
+      if (j['ok'] == true || j['error'] == 'too_many' || j['error'] == 'invalid') return;
+    } catch (_) {}
     try {
       await _client
           .post(
@@ -144,6 +153,37 @@ class AdminAuth extends ChangeNotifier {
     } catch (_) {
       // Never reveal whether an account exists.
     }
+  }
+
+  /// A set-password link (invite or reset): checks the code and gives back the account's email.
+  Future<String> checkPasswordCode(String code) async {
+    final res = await _client
+        .post(Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=$_key'), headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'oobCode': code}))
+        .timeout(const Duration(seconds: 25));
+    final j = _json(res);
+    if (res.statusCode != 200) throw AuthException(_codeProblem('${(j['error'] as Map?)?['message'] ?? ''}'));
+    return '${j['email'] ?? ''}';
+  }
+
+  /// Sets the new password from a set-password link.
+  Future<void> setPasswordWithCode(String code, String password) async {
+    final res = await _client
+        .post(
+          Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=$_key'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({'oobCode': code, 'newPassword': password}),
+        )
+        .timeout(const Duration(seconds: 25));
+    final j = _json(res);
+    if (res.statusCode != 200) throw AuthException(_codeProblem('${(j['error'] as Map?)?['message'] ?? ''}'));
+  }
+
+  static String _codeProblem(String m) {
+    if (m.contains('EXPIRED_OOB_CODE')) return 'This link has expired. Ask for a new one.';
+    if (m.contains('INVALID_OOB_CODE')) return 'This link was already used or is not valid. Ask for a new one.';
+    if (m.contains('WEAK_PASSWORD')) return 'Choose a stronger password: at least 8 characters.';
+    if (m.contains('USER_DISABLED')) return 'This account is switched off. Ask a Super Admin.';
+    return 'Could not set the password. Please try again.';
   }
 
   Future<void> signOut() async {
