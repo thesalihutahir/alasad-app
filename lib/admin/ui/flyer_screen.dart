@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../config.dart';
 import '../../ui/theme.dart';
 import '../api.dart';
+import '../data.dart';
 import '../errors.dart';
 import '../uploads.dart';
 import 'kit.dart';
@@ -63,6 +64,10 @@ class _FlyerScreenState extends State<FlyerScreen> {
   String? _pageError;
   bool _rendering = false;
   bool _toSite = true;
+
+  /// Social places that take pictures (GET /api/admin/social), and which are on (all off each time).
+  List<Map<String, dynamic>> _social = const [];
+  final Set<String> _socialOn = {};
   String _busy = '';
   double? _progress;
   Timer? _debounce;
@@ -92,7 +97,10 @@ class _FlyerScreenState extends State<FlyerScreen> {
         ),
       )
       ..loadRequest(Uri.parse('${AppConfig.siteUrl}/flyer-render'));
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadPeople());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadPeople();
+      _loadSocial();
+    });
   }
 
   @override
@@ -240,6 +248,17 @@ class _FlyerScreenState extends State<FlyerScreen> {
     } catch (_) {}
   }
 
+  Future<void> _loadSocial() async {
+    try {
+      final r = await AdminScope.read(context).api.get('/api/admin/social');
+      final list = [
+        for (final x in (r['platforms'] as List? ?? const []))
+          if (x is Map && (x['kinds'] as List? ?? const []).contains('image')) x.cast<String, dynamic>(),
+      ];
+      if (mounted) setState(() => _social = list);
+    } catch (_) {}
+  }
+
   Future<void> _usePhotoUrl(String url) async {
     setState(() => _busy = 'photo');
     try {
@@ -349,8 +368,46 @@ class _FlyerScreenState extends State<FlyerScreen> {
         'gallery',
         onProgress: (p) => mounted ? setState(() => _progress = p) : null,
       );
+      String itemId = '';
+      if (_toSite) itemId = await _toGallery(data, url, photoUrl);
+      var told = _toSite ? 'Posted to the gallery, album "$_album".' : '';
+      if (_socialOn.isNotEmpty) {
+        try {
+          final r = await data.api.post('/api/admin/social/post', {
+            'media': {'kind': 'image', 'url': url},
+            'title': _name.text.trim(),
+            'caption': _caption(),
+            'platforms': _socialOn.toList(),
+            if (itemId.isNotEmpty) 'item': {'collection': 'gallery_photos', 'id': itemId},
+          });
+          final lines = [
+            for (final x in (r['results'] as List? ?? const []))
+              if (x is Map)
+                '${_social.where((p) => p['id'] == x['id']).firstOrNull?['label'] ?? x['id']}: ${x['ok'] == true ? 'posted' : 'not posted'}${'${x['note'] ?? ''}'.isEmpty ? '' : ' (${x['note']})'}',
+          ];
+          told = [told, ...lines].where((l) => l.isNotEmpty).join('\n');
+        } catch (e) {
+          told = [told, 'Social media: ${plainError(e)}'].where((l) => l.isNotEmpty).join('\n');
+        }
+      }
+      if (mounted) toast(context, told);
+    } catch (e) {
+      if (mounted) toast(context, e is String ? e : plainError(e));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = '';
+          _progress = null;
+        });
+      }
+    }
+  }
+
+  /// Puts the flyer in the gallery (album "Quotes", made if missing). Returns the new item's id.
+  Future<String> _toGallery(AdminData data, String url, String photoUrl) async {
+    {
       final albums = await data.list('gallery_albums', force: true);
-      var album = albums.where((a) => a['title'] == _album).firstOrNull;
+      final album = albums.where((a) => a['title'] == _album).firstOrNull;
       String albumId;
       if (album == null) {
         albumId = await data.api.create('gallery_albums', {'title': _album, 'description': 'Words of our scholars.', 'cover': url, 'status': 'Active', 'photoCount': 0, 'createdAt': serverTime});
@@ -360,7 +417,7 @@ class _FlyerScreenState extends State<FlyerScreen> {
       }
       final words = _quote.text.replaceAll('*', '').replaceAll(RegExp(r'\s+'), ' ').trim();
       final name = '${_name.text.trim()}: $words';
-      await data.api.create('gallery_photos', {
+      final id = await data.api.create('gallery_photos', {
         'url': url,
         'name': name.length > 300 ? name.substring(0, 300) : name,
         'alt': words.length > 140 ? words.substring(0, 140) : words,
@@ -387,16 +444,7 @@ class _FlyerScreenState extends State<FlyerScreen> {
         },
       });
       data.invalidate('gallery_photos');
-      if (mounted) toast(context, 'Posted to the gallery, album "$_album".');
-    } catch (e) {
-      if (mounted) toast(context, e is String ? e : plainError(e));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busy = '';
-          _progress = null;
-        });
-      }
+      return id;
     }
   }
 
@@ -666,7 +714,18 @@ class _FlyerScreenState extends State<FlyerScreen> {
                     subtitle: const Text('In the gallery, album "Quotes"'),
                     onChanged: (v) => setState(() => _toSite = v),
                   ),
-                  if (_toSite) GoldButton('Post to the gallery', icon: Icons.public_rounded, dark: true, busy: _busy == 'post', onTap: _busy.isEmpty ? _post : null),
+                  for (final p in _social)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _socialOn.contains(p['id']),
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: Brand.gold,
+                      title: Text('${p['label'] ?? p['id']}'),
+                      subtitle: p['ready'] == true ? null : Text('${p['note'] ?? 'Not connected yet'}', style: const TextStyle(fontSize: 12)),
+                      onChanged: p['ready'] == true ? (v) => setState(() => v ? _socialOn.add('${p['id']}') : _socialOn.remove('${p['id']}')) : null,
+                    ),
+                  if (_toSite || _socialOn.isNotEmpty)
+                    GoldButton(_socialOn.isEmpty ? 'Post to the gallery' : 'Post', icon: Icons.public_rounded, dark: true, busy: _busy == 'post', onTap: _busy.isEmpty ? _post : null),
                 ],
               ),
             ],
