@@ -97,7 +97,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
   void initState() {
     super.initState();
     final v = widget.initialVideo;
-    if (v != null && _startedOnce.add('${v.file.path}|${identityHashCode(widget.initialVideo)}')) {
+    if (v != null && _startedOnce.add('${v.key}|${identityHashCode(widget.initialVideo)}')) {
       if (widget.initialQuality != null && videoQualities.any((q) => q.id == widget.initialQuality!.id)) _quality = widget.initialQuality!.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _startUpload(v, widget.initialQuality);
@@ -116,6 +116,16 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
       return;
     }
     if (chosen == null || !mounted) return;
+    if (chosen.web != null) {
+      // Browser version: shown by name; it goes as it is.
+      HapticFeedback.selectionClick();
+      setState(() {
+        _chosen = chosen;
+        _cw = _chh = _cms = 0;
+        _imprint = false;
+      });
+      return;
+    }
     final probe = await VideoUploader.probeFile(chosen.file.path);
     if (!mounted) return;
     if (probe == null || '${probe['videoMime'] ?? ''}'.isEmpty) {
@@ -350,16 +360,19 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AefVideoPlayer(
-          key: ValueKey(c.file.path),
-          url: '',
-          localPath: c.file.path,
-          mediaKey: 'local:${c.file.path}',
-          title: c.name,
-          aspectRatio: ratio,
-          compact: true,
-          overlay: ImprintOverlay(videoWidth: w, videoHeight: h, visible: _imprint),
-        ),
+        if (c.web != null)
+          const EmptyPanel('Ready to upload as it is. Making it smaller, trimming and the imprint are done in the Android app.', icon: Icons.movie_outlined)
+        else
+          AefVideoPlayer(
+            key: ValueKey(c.file.path),
+            url: '',
+            localPath: c.file.path,
+            mediaKey: 'local:${c.file.path}',
+            title: c.name,
+            aspectRatio: ratio,
+            compact: true,
+            overlay: ImprintOverlay(videoWidth: w, videoHeight: h, visible: _imprint),
+          ),
         const SizedBox(height: 8),
         Text(
           c.name,
@@ -369,8 +382,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
         ),
         Text(facts, style: const TextStyle(fontSize: 11.5, color: Brand.muted)),
         const SizedBox(height: 10),
-        _trimRow(c),
-        const SizedBox(height: 10),
+        if (c.web == null) ...[_trimRow(c), const SizedBox(height: 10)],
         Container(
           padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
           decoration: BoxDecoration(
@@ -378,7 +390,9 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Brand.line),
           ),
-          child: c.imprinted
+          child: c.web != null
+              ? const SizedBox(height: 4)
+              : c.imprinted
               ? const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -417,7 +431,7 @@ class _VideoFileFieldState extends State<VideoFileField> with AutomaticKeepAlive
                 ),
         ),
         const SizedBox(height: 12),
-        ..._qualityList(),
+        if (c.web == null) ..._qualityList(),
         const SizedBox(height: 4),
         Row(
           children: [

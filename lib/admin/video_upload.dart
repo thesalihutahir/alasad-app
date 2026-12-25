@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException, MissingPluginException, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -78,8 +80,15 @@ class VideoResult {
 
 /// A video chosen on the phone (the picker keeps its own copy in the app's cache).
 class ChosenVideo {
-  ChosenVideo(this.file, this.name, this.size, {this.imprinted = false, this.startMs = 0, this.endMs = 0});
-  final File file;
+  ChosenVideo(File this._file, this.name, this.size, {this.imprinted = false, this.startMs = 0, this.endMs = 0}) : web = null;
+
+  /// The browser version (iPhone/iPad): the video stays in the browser and is sent as it is.
+  ChosenVideo.web(PlatformFile this.web, this.name, this.size) : _file = null, imprinted = false, startMs = 0, endMs = 0;
+
+  final File? _file;
+  final PlatformFile? web;
+  File get file => _file!;
+  String get key => web != null ? 'web:$name:$size' : file.path;
   final String name;
   final int size;
 
@@ -88,7 +97,7 @@ class ChosenVideo {
   final int startMs;
   final int endMs;
   bool get trimmed => startMs > 0 || endMs > 0;
-  ChosenVideo trim(int start, int end) => ChosenVideo(file, name, size, imprinted: imprinted, startMs: start, endMs: end);
+  ChosenVideo trim(int start, int end) => web != null ? this : ChosenVideo(file, name, size, imprinted: imprinted, startMs: start, endMs: end);
 
   /// The video already carries the foundation's imprint (a recording from the live studio).
   final bool imprinted;
@@ -112,6 +121,11 @@ class VideoUploader {
 
   static Future<ChosenVideo?> pick() async {
     final files = await FilePicker.pickFiles(type: FileType.video);
+    if (kIsWeb) {
+      if (files.isEmpty) return null;
+      final f = files.first;
+      return ChosenVideo.web(f, f.name, await f.length() ?? 0);
+    }
     if (files.isEmpty || files.first.path == null) return null;
     final f = files.first;
     final file = File(f.path!);
@@ -214,6 +228,7 @@ class VideoUploader {
     required VideoCancel cancel,
     bool imprint = false,
   }) async {
+    if (chosen.web != null) return _runWeb(chosen, onStage: onStage, onProgress: onProgress, onWaiting: onWaiting, cancel: cancel, imprint: imprint);
     // Drawing the imprint means making the video again, whatever its size.
     if (chosen.imprinted) imprint = false;
     final file = chosen.file;
@@ -319,7 +334,7 @@ class VideoUploader {
     if (outSize > maxBytes) throw VideoUploadError('That video is larger than 4 GB even after making it smaller. Please split it into parts.');
     onStage('upload');
     onProgress(0);
-    final up = await _upload(out, outSize, rec, onProgress: (b) => onProgress(b / outSize), onWaiting: onWaiting, cancel: cancel);
+    final up = await _upload((a, b) => out.openRead(a, b), outSize, rec, onProgress: (b) => onProgress(b / outSize), onWaiting: onWaiting, cancel: cancel);
     return VideoResult(
       file: {
         'key': up['key'],
@@ -333,6 +348,28 @@ class VideoUploader {
       before: size,
       after: outSize,
     );
+  }
+
+  /// The browser version: no converting in a browser, so the video goes as it is (MP4 from the
+  /// iPhone's camera is fine). The imprint and trimming need the Android app.
+  Future<VideoResult> _runWeb(
+    ChosenVideo chosen, {
+    required void Function(String stage) onStage,
+    required void Function(double p) onProgress,
+    void Function(bool waiting)? onWaiting,
+    required VideoCancel cancel,
+    bool imprint = false,
+  }) async {
+    if (imprint) throw VideoUploadError('Adding the imprint needs the Android app. Turn it off to upload the video as it is.');
+    final f = chosen.web!;
+    final size = chosen.size;
+    if (size <= 0) throw VideoUploadError('That file could not be read. Please choose it again.');
+    if (size > maxBytes) throw VideoUploadError('That video is larger than 4 GB. Please split it into parts.');
+    final rec = <String, dynamic>{};
+    onStage('upload');
+    onProgress(0);
+    final up = await _upload((a, b) => f.xFile.openRead(a, b), size, rec, onProgress: (b) => onProgress(b / size), onWaiting: onWaiting, cancel: cancel);
+    return VideoResult(file: {'key': up['key'], 'size': up['size'], 'duration': 0, 'width': 0, 'height': 0, 'imprint': false}, cover: null, before: size, after: size);
   }
 
   /// A link the administrator can watch the uploaded file with.
@@ -382,7 +419,14 @@ class VideoUploader {
     }
   }
 
-  Future<Map<String, dynamic>> _upload(File file, int size, Map<String, dynamic> rec, {required void Function(int) onProgress, void Function(bool)? onWaiting, required VideoCancel cancel}) async {
+  Future<Map<String, dynamic>> _upload(
+    Stream<List<int>> Function(int start, int end) read,
+    int size,
+    Map<String, dynamic> rec, {
+    required void Function(int) onProgress,
+    void Function(bool)? onWaiting,
+    required VideoCancel cancel,
+  }) async {
     Future<void> remember(Map<String, dynamic> patch) async {
       rec = {...rec, ...patch, 'at': DateTime.now().millisecondsSinceEpoch};
       await _save(rec);
@@ -425,7 +469,7 @@ class VideoUploader {
           final start = (number - 1) * partSize;
           for (var n = 0; ; n++) {
             try {
-              await _put('${part['url']}', file, start, sizeOf(number), batch, (b) {
+              await _put('${part['url']}', read, start, sizeOf(number), batch, (b) {
                 sent[number] = math.min(b, sizeOf(number));
                 onWaiting?.call(false);
                 report();
@@ -470,8 +514,20 @@ class VideoUploader {
   }
 
   /// One part. Gives up when nothing has moved for a minute, so a dead connection is noticed.
-  static Future<void> _put(String url, File file, int start, int length, VideoCancel cancel, void Function(int bytes) onBytes) async {
+  static Future<void> _put(String url, Stream<List<int>> Function(int start, int end) read, int start, int length, VideoCancel cancel, void Function(int bytes) onBytes) async {
     cancel.check();
+    if (kIsWeb) {
+      // A browser sends each part in one piece (8 MiB): progress moves part by part.
+      final bytes = <int>[];
+      await for (final c in read(start, start + length)) {
+        bytes.addAll(c);
+      }
+      cancel.check();
+      final res = await http.put(Uri.parse(url), body: bytes).timeout(const Duration(minutes: 3), onTimeout: () => throw _PartError(0, 'stalled'));
+      if (res.statusCode < 200 || res.statusCode >= 300) throw _PartError(res.statusCode);
+      onBytes(length);
+      return;
+    }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
     Timer? idle;
     var stalled = false;
@@ -490,7 +546,7 @@ class VideoUploader {
       req.contentLength = length;
       var sent = 0;
       await req.addStream(
-        file.openRead(start, start + length).map((chunk) {
+        read(start, start + length).map((chunk) {
           sent += chunk.length;
           alive();
           onBytes(sent);
