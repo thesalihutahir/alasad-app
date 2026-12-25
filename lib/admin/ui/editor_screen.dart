@@ -257,8 +257,12 @@ class _EditorScreenState extends State<EditorScreen> {
 
   String _str(String key) => _text[key]?.text.trim() ?? '${_v[key] ?? ''}';
 
+  /// Several audio files chosen at once: one track each, titled from its file name.
+  bool get _audioBatch => def.fields.any((f) => f.type == F.audio && (_batch[f.key]?.length ?? 0) > 1);
+
   bool _has(FieldDef f) {
     if (f.type == F.video) return _v[f.key] is Map;
+    if (f.key == 'title' && _audioBatch) return true;
     if (f.isUpload) return _files.containsKey(f.key) || (_batch[f.key]?.isNotEmpty ?? false) || '${_v[f.key] ?? ''}'.isNotEmpty;
     return _str(f.key).isNotEmpty;
   }
@@ -355,15 +359,18 @@ class _EditorScreenState extends State<EditorScreen> {
         for (var i = 0; i < files.length; i++) {
           final url = await _upload(data, batchField, files[i], index: i + 1, total: files.length);
           // One notification for the whole batch, about the first photo (as on the website).
-          if (i == 0 && push != null) push['image'] = url;
+          if (i == 0 && push != null && batchField.type == F.image) push['image'] = url;
           final planned = i == 0 && status == 'Scheduled' ? push : null;
-          final newId = await data.api.create(def.id, {
-            ...payload,
-            batchField.key: url,
-            'name': files[i].name,
-            'createdAt': serverTime,
-            if (payload.containsKey('notifyOnPublish')) 'notifyOnPublish': planned,
-          });
+          final audio = batchField.type == F.audio;
+          final each = <String, dynamic>{...payload, batchField.key: url};
+          if (audio) {
+            // Each track takes its title from its file name (plus file name and size).
+            each['title'] = '';
+            batchField.onFile?.call(files[i], each);
+          } else {
+            each['name'] = files[i].name;
+          }
+          final newId = await data.api.create(def.id, {...each, 'createdAt': serverTime, if (payload.containsKey('notifyOnPublish')) 'notifyOnPublish': planned});
           if (i == 0) {
             id = newId;
             payload[batchField.key] = url;
@@ -505,7 +512,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _pick(FieldDef f) async {
     try {
-      final batch = def.batchImage && creating && f.type == F.image;
+      final batch = creating && ((def.batchImage && f.type == F.image) || f.type == F.audio);
       final files = await Uploads.pick(
         f.pickKind,
         multiple: batch,
@@ -523,9 +530,11 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       if (files.isEmpty) return;
       setState(() {
-        if (batch) {
+        if (batch && (f.type == F.image || files.length > 1)) {
           _batch[f.key] = files;
+          _files.remove(f.key);
         } else {
+          _batch.remove(f.key);
           _files[f.key] = files.first;
           final probe = <String, dynamic>{'title': _str('title')};
           f.onFile?.call(files.first, probe);
@@ -1327,9 +1336,11 @@ class _EditorScreenState extends State<EditorScreen> {
       preview = IconBubble(f.type == F.audio ? Icons.graphic_eq_rounded : Icons.picture_as_pdf_outlined, size: 48);
     }
     final name = batch != null && batch.isNotEmpty
-        ? '${batch.length} photo${batch.length == 1 ? '' : 's'} chosen'
+        ? (f.type == F.audio ? '${batch.length} audio files chosen' : '${batch.length} photo${batch.length == 1 ? '' : 's'} chosen')
         : pending?.name ?? (current.isEmpty ? 'No file yet' : '${_v['fileName'] ?? (isImage ? 'Current image' : 'Current file')}');
-    final detail = pending != null
+    final detail = batch != null && batch.length > 1 && f.type == F.audio
+        ? 'One track each, titled from its file name. The details below apply to all of them.'
+        : pending != null
         ? pending.sizeLabel
         : (current.isEmpty ? (isImage ? 'JPG, PNG or WEBP · up to 10 MB' : (f.type == F.audio ? 'MP3, M4A, WAV… · up to 50 MB' : 'PDF · up to 60 MB')) : '${_v['fileSize'] ?? 'Uploaded'}');
     if (current.isEmpty && pending == null && (batch == null || batch.isEmpty) && _sectioned) {
