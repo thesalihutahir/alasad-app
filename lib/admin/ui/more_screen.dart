@@ -59,7 +59,7 @@ class MoreScreen extends StatelessWidget {
         const Eyebrow('Engagement'),
         CardList(
           children: [
-            item(Icons.live_tv_outlined, 'Go live', kIsWeb ? const WebLiveSoon() : const LiveScreen(), note: kIsWeb ? 'The iPhone studio is on its way' : 'Facebook, YouTube, Instagram, TikTok'),
+            item(Icons.live_tv_outlined, 'Go live', kIsWeb ? const WebLiveSoon() : const LiveScreen(), note: kIsWeb ? 'Lives are made from an Android phone' : 'Facebook, YouTube, Instagram, TikTok'),
             if (!kIsWeb) item(Icons.video_library_outlined, 'Recordings', const RecordingsScreen(), note: 'Lives and offline recordings kept on this phone'),
             item(Icons.tune_rounded, 'Live control', const LiveControlScreen(), note: 'Change the lower third from this phone'),
             item(Icons.send_outlined, 'App notifications', const NotifyScreen(), cap: 'push.send'),
@@ -1049,7 +1049,7 @@ class WebLiveSoon extends StatelessWidget {
     title: 'Go live',
     children: [
       EmptyPanel(
-        'Going live from an iPhone or iPad is being added to this version. Until then, go live from an Android phone with the Admin app. Live control, Live settings and everything else work here.',
+        'Going live is done from an Android phone with the Admin app. From here you can use Live control and Live settings, and everything else.',
         icon: Icons.live_tv_outlined,
       ),
     ],
