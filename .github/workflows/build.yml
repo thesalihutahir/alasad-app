@@ -138,6 +138,13 @@ jobs:
             mv keep/alasad-app-arm32.apk keep/alasad-app-presentation-arm32.apk
             gh release upload test-build keep/alasad-app-presentation.apk keep/alasad-app-presentation-arm32.apk
           fi
+          # Keep the 23 Dec app (used for the 27 Dec presentation) under its own name, once.
+          if ! gh release view test-build --json assets --jq '.assets[].name' | grep -qx alasad-app-23dec.apk; then
+            mkdir -p keep23 && gh release download test-build -p alasad-app.apk -p alasad-app-arm32.apk -D keep23
+            mv keep23/alasad-app.apk keep23/alasad-app-23dec.apk
+            mv keep23/alasad-app-arm32.apk keep23/alasad-app-23dec-arm32.apk
+            gh release upload test-build keep23/alasad-app-23dec.apk keep23/alasad-app-23dec-arm32.apk
+          fi
           # "candidate" uploads under other names until the emulator check has passed.
           if [ "$(cat .github/publish-mode 2>/dev/null)" = "candidate" ]; then
             cp alasad-app.apk alasad-app-candidate.apk && cp alasad-app-arm32.apk alasad-app-candidate-arm32.apk
