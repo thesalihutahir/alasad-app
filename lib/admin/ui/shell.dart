@@ -9,7 +9,12 @@ import '../recordings.dart';
 import 'content_screen.dart';
 import 'home_screen.dart';
 import 'inbox_screen.dart';
-import 'kit.dart' show pushFull;
+import 'kit.dart' show pushFull, confirm;
+import 'live_screen.dart' show LiveControlScreen;
+
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../config.dart';
 import 'more_screen.dart';
 import 'scope.dart';
 
@@ -73,6 +78,23 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
   Future<void> _openAlert(String kind, String id) async {
     if (!mounted) return;
     final data = AdminScope.read(context);
+    if (kind == 'site_down' || kind == 'site_up') {
+      // The website's monitor: the site stopped answering (or is back).
+      final down = kind == 'site_down';
+      final open = await confirm(
+        context,
+        title: down ? 'The website is not answering' : 'The website is back',
+        message: down ? 'Our check could not open alasadfoundation.org. Visitors may see an error. Open it to see for yourself.' : 'alasadfoundation.org is answering again.',
+        action: 'Open the website',
+      );
+      if (open) await launchUrl(Uri.parse(AppConfig.siteUrl), mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (kind.startsWith('live')) {
+      // A planned live is about to start, or someone went live.
+      await pushFull(context, AdminScope(data: data, child: const LiveControlScreen()));
+      return;
+    }
     if (kind == 'donation') {
       await pushFull(context, AdminScope(data: data, child: const DonationsScreen()));
       return;
