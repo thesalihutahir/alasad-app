@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
+import 'web/web_push.dart';
 
 /// Topics the website sends to. "all" carries announcements and is always on.
 const pushTopics = <String, String>{
@@ -82,10 +83,38 @@ class Push extends ChangeNotifier {
   void Function(String path)? opener;
   String? _pending;
 
+  // ---- iPhone (web) app: standard Web Push (see web/sw.js) ----
+  /// Whether this browser can get notifications, and whether they are on.
+  bool get webSupported => kIsWeb && WebPush.supported && AppConfig.webPushKey.isNotEmpty;
+  bool webOn = false;
+
+  List<String> get _webTopics => ['all', for (final e in topics.entries) if (e.value) e.key];
+
+  Future<void> _initWeb() async {
+    WebPush.listen((d) async {
+      inbox.insert(0, PushItem(title: d['title'] ?? '', body: d['body'] ?? '', image: (d['image'] ?? '').isEmpty ? null : d['image'], path: d['path'], at: DateTime.now(), read: true));
+      await _saveInbox();
+      _open(d['path']);
+    });
+    final p = WebPush.launchPath();
+    if (p != null) _open(p);
+    webOn = await WebPush.isOn();
+    notifyListeners();
+  }
+
+  /// Called from a button (Safari only asks after a tap). Returns ok, denied, unsupported or error.
+  Future<String> turnOnWeb() async {
+    final r = await WebPush.turnOn(AppConfig.webPushKey, _webTopics);
+    webOn = r == 'ok';
+    notifyListeners();
+    return r;
+  }
+
   int get unread => inbox.where((i) => !i.read).length;
 
   Future<void> init() async {
     await _loadPrefs();
+    if (kIsWeb) return _initWeb();
     if (!AppConfig.pushConfigured) return;
     try {
       await Firebase.initializeApp(options: _options);
@@ -128,6 +157,9 @@ class Push extends ChangeNotifier {
     _pending = null;
     if (p != null && p.isNotEmpty) Future.microtask(() => open(p));
   }
+
+  /// Opens a website path now, or once the app frame is on screen (shared links use this too).
+  void openPath(String path) => _open(path);
 
   void _open(String? path) {
     if (path == null || path.isEmpty) path = '/notifications';
@@ -243,6 +275,7 @@ class Push extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('push_topic_$topic', on);
     notifyListeners();
+    if (kIsWeb) return WebPush.updateTopics(_webTopics);
     if (!ready) return;
     try {
       on ? await FirebaseMessaging.instance.subscribeToTopic(topic) : await FirebaseMessaging.instance.unsubscribeFromTopic(topic);

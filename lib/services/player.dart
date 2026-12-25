@@ -66,11 +66,51 @@ class Player extends ChangeNotifier {
       artUri: a.coverUrl == null ? null : Uri.tryParse(a.coverUrl!),
     );
     final local = _downloads.localPath(a.saveKey);
-    return local != null ? AudioSource.file(local, tag: tag) : AudioSource.uri(Uri.parse(a.audioUrl), tag: tag);
+    return local != null ? (kIsWeb ? AudioSource.uri(Uri.parse(local), tag: tag) : AudioSource.file(local, tag: tag)) : AudioSource.uri(Uri.parse(a.audioUrl), tag: tag);
+  }
+
+  /// Sleep timer: 0 = off, minutes > 0, or -1 = stop when this lecture ends.
+  int sleepMode = 0;
+  DateTime? sleepAt;
+  Timer? _sleepTimer;
+  Timer? _sleepTick;
+  String? _sleepTrackId;
+
+  void setSleep(int mode) {
+    _sleepTimer?.cancel();
+    _sleepTick?.cancel();
+    sleepMode = mode;
+    sleepAt = mode > 0 ? DateTime.now().add(Duration(minutes: mode)) : null;
+    _sleepTrackId = current?.id;
+    if (mode > 0) {
+      _sleepTimer = Timer(Duration(minutes: mode), _sleepNow);
+      _sleepTick = Timer.periodic(const Duration(seconds: 30), (_) => notifyListeners()); // minutes left on the chip
+    }
+    notifyListeners();
+  }
+
+  /// Fades out over a few seconds, then pauses, so the listener isn't woken by a sudden stop.
+  Future<void> _sleepNow() async {
+    _sleepTimer?.cancel();
+    _sleepTick?.cancel();
+    sleepMode = 0;
+    sleepAt = null;
+    notifyListeners();
+    final start = player.volume;
+    for (var i = 1; i <= 16 && player.playing; i++) {
+      await player.setVolume(start * (1 - i / 16));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    await player.pause();
+    await player.setVolume(start);
   }
 
   void _onTrackChanged() {
     final a = current;
+    if (sleepMode == -1 && a != null && _sleepTrackId != null && a.id != _sleepTrackId) {
+      sleepMode = 0;
+      player.pause();
+    }
     if (a != null && _counted.add(a.id)) {
       _api.increment(a.source, a.id, 'plays');
     }
@@ -148,6 +188,8 @@ class Player extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sleepTimer?.cancel();
+    _sleepTick?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

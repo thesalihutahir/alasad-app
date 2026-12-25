@@ -1,5 +1,7 @@
 import 'package:just_audio/just_audio.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -91,7 +93,7 @@ class NowPlayingCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   IconButton(
-                    tooltip: 'Back 15 seconds',
+                    tooltip: tr('Back 15 seconds'),
                     onPressed: isCurrent ? () => p.skip(const Duration(seconds: -15)) : null,
                     icon: const Icon(Icons.replay_10_rounded, size: 30, color: Brand.brown),
                   ),
@@ -136,7 +138,7 @@ class NowPlayingCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 18),
                   IconButton(
-                    tooltip: 'Forward 30 seconds',
+                    tooltip: tr('Forward 30 seconds'),
                     onPressed: isCurrent ? () => p.skip(const Duration(seconds: 30)) : null,
                     icon: const Icon(Icons.forward_30_rounded, size: 30, color: Brand.brown),
                   ),
@@ -171,7 +173,10 @@ class NowPlayingCard extends StatelessWidget {
 
 /// Like (counted once per phone) and share buttons.
 class LikeShareRow extends StatefulWidget {
-  const LikeShareRow({super.key, required this.collection, required this.id, required this.likes, required this.title, required this.webPath, this.compact = false});
+  const LikeShareRow({super.key, required this.collection, required this.id, required this.likes, required this.title, required this.webPath, this.compact = false, this.likeable = true});
+
+  /// False where the website has no likes (videos), so the button is hidden.
+  final bool likeable;
 
   /// Inside an InfoStrip: no outer padding, smaller pills, share in dark brown.
   final bool compact;
@@ -223,8 +228,10 @@ class _LikeShareRowState extends State<LikeShareRow> {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: '$count', active: _liked, onTap: _like, small: true),
-          const SizedBox(width: 8),
+          if (widget.likeable) ...[
+            _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: '$count', active: _liked, onTap: _like, small: true),
+            const SizedBox(width: 8),
+          ],
           _Pill(icon: Icons.share_outlined, label: 'Share', onTap: share, small: true, dark: true),
         ],
       );
@@ -233,8 +240,10 @@ class _LikeShareRowState extends State<LikeShareRow> {
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       child: Row(
         children: [
-          _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: count > 0 ? '$count' : 'Like', active: _liked, onTap: _like),
-          const SizedBox(width: 10),
+          if (widget.likeable) ...[
+            _Pill(icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, label: count > 0 ? '$count' : 'Like', active: _liked, onTap: _like),
+            const SizedBox(width: 10),
+          ],
           _Pill(
             icon: Icons.share_outlined,
             label: 'Share',

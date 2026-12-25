@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../services/forms.dart';
 import '../site.dart';
@@ -34,7 +36,7 @@ class _NewsletterCardState extends State<NewsletterCard> {
       _sending = true;
       _msg = null;
     });
-    final r = await Forms.submit('newsletter', {'email': e, 'source': 'android-app'});
+    final r = await Forms.submit('newsletter', {'email': e, 'source': 'android-app'}, context: context);
     if (!mounted) return;
     setState(() {
       _sending = false;
@@ -82,7 +84,7 @@ class _NewsletterCardState extends State<NewsletterCard> {
                   style: const TextStyle(fontSize: 14, color: Brand.brownDark),
                   decoration: InputDecoration(
                     isDense: true,
-                    hintText: 'Your email address',
+                    hintText: tr('Your email address'),
                     hintStyle: const TextStyle(color: Brand.lightGray, fontSize: 13.5),
                     filled: true,
                     fillColor: Brand.sand,

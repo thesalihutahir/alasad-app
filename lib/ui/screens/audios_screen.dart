@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/content.dart';
 import '../../data/models.dart';
@@ -322,7 +324,7 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
               eyebrow: 'Audio Series',
               title: s.s('title'),
               description: s.s('description'),
-              meta: '${tracks.length} tracks${s.s('category').isEmpty ? '' : '  ·  ${s.s('category')}'}',
+              meta: '${trN(tracks.length, 'tracks')}${s.s('category').isEmpty ? '' : '  ·  ${s.s('category')}'}',
               actions: PlayAllBar(items: tracks),
             ),
             const SizedBox(height: 20),

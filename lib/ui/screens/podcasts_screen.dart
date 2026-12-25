@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/content.dart';
 import '../../data/models.dart';
@@ -248,7 +250,7 @@ class _PodcastShowScreenState extends State<PodcastShowScreen> {
               eyebrow: 'Podcast Show',
               title: s.s('title'),
               description: s.s('description'),
-              meta: '${eps.length} episodes${s.s('host').isEmpty ? '' : '  ·  ${s.s('host')}'}',
+              meta: '${trN(eps.length, 'episodes')}${s.s('host').isEmpty ? '' : '  ·  ${s.s('host')}'}',
               actions: audios.isEmpty ? null : PlayAllBar(items: audios),
             ),
             const SizedBox(height: 24),

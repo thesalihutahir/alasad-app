@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../config.dart';
 import '../../data/content.dart';
@@ -10,8 +11,8 @@ import '../router.dart';
 import '../site.dart';
 import '../theme.dart';
 import '../widgets/skeleton.dart';
-import '../widgets/comments.dart';
 import '../widgets/kit.dart';
+import '../widgets/comments.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/aef_video_player.dart';
 import '../widgets/download_button.dart';
@@ -106,6 +107,7 @@ class _VideoScreenState extends State<VideoScreen> {
               trailing: LikeShareRow(collection: 'videos', id: v.id, likes: v.n('likes'), title: v.s('title'), webPath: '/media/videos/${v.id}', compact: true),
             ),
             if (v.s('description').isNotEmpty) Panel(title: 'About this video', icon: Icons.info_outline_rounded, child: Prose(v.s('description'))),
+            // Works once the owner publishes the website's rules that accept video comments.
             CommentsSection(parentPath: 'videos/${v.id}'),
             if (related.isNotEmpty)
               Panel(

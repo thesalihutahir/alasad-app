@@ -1,7 +1,8 @@
 // Justified paragraphs. Arabic lines are stretched with kashidas (tatweel, U+0640)
 // inside words before the spaces are widened, as in printed Arabic. English and
 // Hausa are justified by spacing only (Flutter can't hyphenate).
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/models.dart';
 

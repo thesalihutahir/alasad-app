@@ -1,4 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,7 +18,7 @@ import '../widgets/comments.dart';
 import '../widgets/kit.dart';
 import '../widgets/now_playing_card.dart';
 import '../widgets/smart_text.dart';
-import 'audios_screen.dart' show languages, CollectionHeader;
+import 'audios_screen.dart' show languages, CollectionHeader, SeriesCard;
 import 'podcasts_screen.dart' show LoadMore;
 
 const foundation = 'Al-Asad Education Foundation';
@@ -213,7 +216,7 @@ class _EbooksScreenState extends State<EbooksScreen> {
             ),
             if (cols.isNotEmpty) ...[
               const SizedBox(height: 40),
-              const SectionTitle('Collections', divider: false),
+              SectionTitle('Collections', divider: false, action: 'View all', onAction: () => push(context, const EbookCollectionsScreen())),
               const SizedBox(height: 8),
               CoverRow(
                 items: [
@@ -325,7 +328,7 @@ class EbookCollectionScreen extends StatelessWidget {
         return SitePage(
           background: Brand.sand,
           children: [
-            CollectionHeader(image: x.opt('cover'), eyebrow: 'Collection', title: x.s('title'), description: x.s('description'), meta: '${books.length} books'),
+            CollectionHeader(image: x.opt('cover'), eyebrow: 'Collection', title: x.s('title'), description: x.s('description'), meta: trN(books.length, 'books')),
             const SizedBox(height: 32),
             if (books.isEmpty) const EmptyNote('No books yet') else BookGrid(books: books),
             const SizedBox(height: 40),
@@ -632,7 +635,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final viewer = _prefs == null
         ? const SizedBox.shrink()
         : (widget.path != null
-              ? PdfViewer.file(widget.path!, controller: _controller, params: params, initialPageNumber: _startPage)
+              ? kIsWeb
+                  ? PdfViewer.uri(Uri.parse(widget.path!), controller: _controller, params: params, initialPageNumber: _startPage)
+                  : PdfViewer.file(widget.path!, controller: _controller, params: params, initialPageNumber: _startPage)
               : PdfViewer.uri(Uri.parse(widget.url), controller: _controller, params: params, initialPageNumber: _startPage));
     return Scaffold(
       backgroundColor: const Color(0xFF2B1D0D),
@@ -665,7 +670,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   cursorColor: Brand.gold,
                                   textInputAction: TextInputAction.search,
                                   decoration: InputDecoration(
-                                    hintText: 'Search this book',
+                                    hintText: tr('Search this book'),
                                     hintStyle: const TextStyle(color: Colors.white38),
                                     filled: true,
                                     fillColor: Colors.white.withValues(alpha: 0.1),
@@ -840,4 +845,58 @@ class _Tool extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// All eBook collections (the website's /media/ebooks/collections page).
+class EbookCollectionsScreen extends StatefulWidget {
+  const EbookCollectionsScreen({super.key});
+  @override
+  State<EbookCollectionsScreen> createState() => _EbookCollectionsScreenState();
+}
+
+class _EbookCollectionsScreenState extends State<EbookCollectionsScreen> {
+  String _lang = 'All';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppScope.of(context).content.loadAll(['ebooks', 'ebook_collections']);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppScope.of(context).content;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final books = c.list('ebooks');
+        final list = c.list('ebook_collections').where((x) => _lang == 'All' || x.s('category') == _lang).toList();
+        return SitePage(
+          onRefresh: () => c.loadAll(['ebooks', 'ebook_collections'], force: true),
+          children: [
+            const OfflineNote(),
+            const LightHero(image: 'assets/images/heroes/media-ebooks-hero.webp', title: 'eBook Collections', subtitle: 'Books gathered by series and subject.'),
+            const SizedBox(height: 28),
+            FilterPills(options: const ['All', ...languages], selected: _lang, onSelected: (v) => setState(() => _lang = v)),
+            const SizedBox(height: 28),
+            if (!c.has('ebook_collections'))
+              const SkeletonGrid()
+            else if (list.isEmpty)
+              const EmptyNote('No collections found', icon: Icons.collections_bookmark_outlined)
+            else
+              for (final x in list)
+                SeriesCard(
+                  title: x.s('title'),
+                  image: x.opt('cover'),
+                  description: x.s('description'),
+                  meta: '${books.where((b) => b.s('collection') == x.s('title')).length} books${x.s('category').isEmpty ? '' : '  ·  ${x.s('category')}'}',
+                  action: 'View Collection',
+                  onTap: () => push(context, EbookCollectionScreen(id: x.id)),
+                ),
+            const SizedBox(height: 32),
+          ],
+        );
+      },
+    );
+  }
 }

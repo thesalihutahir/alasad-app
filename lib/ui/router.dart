@@ -76,7 +76,9 @@ void go(BuildContext context, String path) {
     '/media/videos' => const VideosScreen(),
     '/media/videos/playlists' => const VideoPlaylistsScreen(),
     '/media/ebooks' => const EbooksScreen(),
+    '/media/ebooks/collections' => const EbookCollectionsScreen(),
     '/media/gallery' => const GalleryScreen(),
+    '/media/gallery/albums' => const AlbumsScreen(),
     '/downloads' => const DownloadsScreen(),
     '/search' => const SearchScreen(),
     '/blogs' => const BlogsScreen(),
@@ -126,4 +128,9 @@ Future<void> openExternal(String url) async {
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-Future<void> openOnWebsite(String path) => openExternal('${AppConfig.siteUrl}$path');
+/// Opens a website page in a browser tab inside the app. A tab (not the
+/// browser app) so links the app claims don't bounce straight back into it.
+Future<void> openOnWebsite(String path) async {
+  final uri = Uri.parse('${AppConfig.siteUrl}$path');
+  if (!await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) await launchUrl(uri, mode: LaunchMode.externalApplication);
+}

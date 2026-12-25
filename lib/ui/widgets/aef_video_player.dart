@@ -4,7 +4,9 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
@@ -151,7 +153,9 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
     if (!mounted) return;
     final path = widget.localPath;
     final opts = VideoPlayerOptions(allowBackgroundPlayback: true);
-    final c = path != null && File(path).existsSync() ? VideoPlayerController.file(File(path), videoPlayerOptions: opts) : VideoPlayerController.networkUrl(Uri.parse(widget.url), videoPlayerOptions: opts);
+    final c = path != null && kIsWeb
+        ? VideoPlayerController.networkUrl(Uri.parse(path), videoPlayerOptions: opts) // iPhone (web): a saved copy
+        : path != null && File(path).existsSync() ? VideoPlayerController.file(File(path), videoPlayerOptions: opts) : VideoPlayerController.networkUrl(Uri.parse(widget.url), videoPlayerOptions: opts);
     _set(() {
       _failed = false;
       _moments = [for (final x in (jsonDecode(_prefs!.getString(_momentsKey) ?? '[]') as List)) (x as num).toInt()];
@@ -476,7 +480,10 @@ class _AefVideoPlayerState extends State<AefVideoPlayer> with WidgetsBindingObse
   bool get _visible => _show || !_playing || _panel.isNotEmpty;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.ltr, child: _build(context));
+
+  // Controls read left to right in every menu language.
+  Widget _build(BuildContext context) {
     // The player takes the video's own shape (same rule as the website): the file's size first,
     // then the player's once it knows. Portrait and square videos get a narrower, centred card.
     final raw = (_c?.value.isInitialized ?? false) ? _c!.value.aspectRatio : widget.aspectRatio;

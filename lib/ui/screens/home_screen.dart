@@ -1,4 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/services/web/install.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/about_content.dart';
 import '../../data/content.dart';
@@ -15,7 +18,7 @@ import 'video_screen.dart';
 import 'blogs_screen.dart' show BlogKind, Post, postsOf, openPost;
 import '../widgets/media_row.dart';
 import 'ebooks_screen.dart' show EbookScreen;
-import 'live_screen.dart' show LiveStatus;
+import 'live_screen.dart' show LiveStatus, NextLive;
 import 'podcasts_screen.dart' show youtubeThumb;
 import '../../services/player.dart';
 import '../../services/push.dart';
@@ -59,8 +62,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ? const [HomeSkeleton()]
               : [
                   const _Greeting(),
+                  if (shouldOfferInstall) const _InstallTip(),
                   const OfflineNote(),
-                  if (LiveStatus.of(c.doc('general_settings/live')).active) _LiveNow(title: LiveStatus.of(c.doc('general_settings/live')).title),
+                  if (LiveStatus.of(c.doc('general_settings/live')) case final live when live.active)
+                    _LiveNow(title: live.title)
+                  else if (LiveStatus.of(c.doc('general_settings/live')).next case final next?)
+                    _ComingUp(next: next),
                   if (home?['ticker'] is Map && (home!['ticker'] as Map)['enabled'] == true && '${(home['ticker'] as Map)['text'] ?? ''}'.isNotEmpty)
                     _Ticker(ticker: Map<String, dynamic>.from(home['ticker'] as Map)),
                   _HeroCard(hero: hero),
@@ -109,6 +116,38 @@ class _Ticker extends StatelessWidget {
 }
 
 /// Shown while the foundation is live on Facebook; opens the live page.
+/// iPhone (web) app opened in Safari: how to add it to the home screen, once per visit.
+class _InstallTip extends StatefulWidget {
+  const _InstallTip();
+  @override
+  State<_InstallTip> createState() => _InstallTipState();
+}
+
+class _InstallTipState extends State<_InstallTip> {
+  static bool _closed = false;
+  @override
+  Widget build(BuildContext context) {
+    if (_closed) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 6, 12),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: Brand.line)),
+        child: Row(
+          children: [
+            const Icon(Icons.ios_share_rounded, color: Brand.gold),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Install the app: tap Share, then "Add to Home Screen".', style: TextStyle(fontSize: 13, color: Brand.brownDark, height: 1.35)),
+            ),
+            IconButton(icon: const Icon(Icons.close_rounded, size: 18, color: Brand.muted), tooltip: tr('Close'), onPressed: () => setState(() => _closed = true)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _LiveNow extends StatelessWidget {
   const _LiveNow({required this.title});
   final String title;
@@ -143,12 +182,55 @@ class _LiveNow extends StatelessWidget {
       );
 }
 
+class _ComingUp extends StatelessWidget {
+  const _ComingUp({required this.next});
+  final NextLive next;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => go(context, '/live'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: ShapeDecoration(color: Brand.gold.withValues(alpha: 0.12), shape: const StadiumBorder()),
+                    child: const Text('COMING UP', style: TextStyle(color: Brand.gold, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (next.title.isNotEmpty) Text(next.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.brownDark, fontSize: 13, fontWeight: FontWeight.w700)),
+                        Text(next.when(), maxLines: 1, style: const TextStyle(color: Brand.muted, fontSize: 12, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Brand.gold, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
 class _Greeting extends StatelessWidget {
   const _Greeting();
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Row(
+      // The logo stays on the right in every menu language.
+      textDirection: TextDirection.ltr,
       children: [
                 const Expanded(
           child: Column(
@@ -162,11 +244,11 @@ class _Greeting extends StatelessWidget {
             ],
           ),
         ),
-        RoundIconButton(icon: Icons.search_rounded, tooltip: 'Search', onTap: () => go(context, '/search')),
+        RoundIconButton(icon: Icons.search_rounded, tooltip: tr('Search'), onTap: () => go(context, '/search')),
         const SizedBox(width: 10),
         ListenableBuilder(
           listenable: Push.instance,
-          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: 'Notifications', badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
+          builder: (context, _) => RoundIconButton(icon: Icons.notifications_none_rounded, tooltip: tr('Notifications'), badge: Push.instance.unread > 0, onTap: () => go(context, '/notifications')),
         ),
         const SizedBox(width: 10),
         // The logo is Arabic, so it always sits on the right.
@@ -194,8 +276,19 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final image = '${hero['image'] ?? ''}'.isNotEmpty ? '${hero['image']}' : 'assets/images/heroes/home-main-hero.webp';
     final sub = '${hero['subtext'] ?? ''}';
-    final headline = '${hero['headline'] ?? ''}'.trim();
-    final lines = (headline.isNotEmpty ? headline : 'Knowledge that\nServes the Community').split('\n');
+    // The headline in the menu language (admins can set headlineHa / headlineAr on the website),
+    // else the English one, else the default in the menu language.
+    final lang = Lang.current.value;
+    final own = lang == AppLang.en ? '' : '${hero[lang == AppLang.ha ? 'headlineHa' : 'headlineAr'] ?? ''}'.trim();
+    final headline = own.isNotEmpty ? own : '${hero['headline'] ?? ''}'.trim();
+    final lines = (headline.isNotEmpty
+            ? headline
+            : switch (lang) {
+                AppLang.en => 'Knowledge that\nServes the Community',
+                AppLang.ha => 'Ilimi mai\nAmfanar da Al\'umma',
+                AppLang.ar => 'علمٌ\nيخدم المجتمع',
+              })
+        .split('\n');
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       child: ClipRRect(

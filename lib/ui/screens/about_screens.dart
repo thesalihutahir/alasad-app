@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/about_content.dart';
 import '../../data/chairman_content.dart';
@@ -860,10 +861,11 @@ class TermsScreen extends StatelessWidget {
       'Privacy Policy',
       Icons.shield_outlined,
       [
-        "Your privacy is critically important to us. It is Al-Asad Education Foundation's policy to respect your privacy regarding any information we may collect while operating our website.",
-        'We only ask for personal information when we truly need it to provide a service (e.g., donation processing, volunteer registration, newsletter subscription).',
-        'We collect it by fair and lawful means, with your knowledge and consent. We also let you know why we’re collecting it and how it will be used.',
-        'We do not share any personally identifying information publicly or with third-parties, except when required to by law.',
+        'This app needs no account. You can listen, watch and read without giving your name, email or phone number.',
+        'Lectures you save, your likes and your settings stay on your phone. A like only adds one to the public count.',
+        'If you turn on notifications, your phone gets a notification code with no name attached, so we can tell you about new lectures and lives.',
+        'If the app runs into a problem, it may send a short error report (app version and the error) with no personal details.',
+        'Comments show the name you type. Forms you send and donations through Paystack are handled as the full privacy policy explains.',
       ],
     ),
     (
@@ -920,6 +922,16 @@ class TermsScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(p, style: const TextStyle(fontSize: 13.5, height: 1.65, color: Color(0xFF4B5563))),
+                    ),
+                  if (_sections[i].$1 == 'Privacy Policy')
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: () => openOnWebsite('/terms-and-policies#privacy'),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('Read the full privacy policy'),
+                        style: TextButton.styleFrom(foregroundColor: Brand.gold, padding: EdgeInsets.zero),
+                      ),
                     ),
                 ],
               ),

@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../../data/content.dart';
 import '../../services/forms.dart';
@@ -14,7 +16,7 @@ import '../widgets/smart_text.dart';
 // ---------------------------------------------------------------------------
 
 InputDecoration _deco(String label, IconData icon) => InputDecoration(
-  labelText: label,
+  labelText: tr(label),
   prefixIcon: Icon(icon, size: 20, color: Brand.muted),
   filled: true,
   fillColor: Brand.sand,
@@ -137,7 +139,7 @@ Future<bool> _send(BuildContext context, String form, Map<String, String> fields
   final r = await Forms.submit(form, {
     for (final e in fields.entries)
       if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
-  });
+  }, context: context);
   if (!context.mounted) return false;
   await showDialog<void>(
     context: context,

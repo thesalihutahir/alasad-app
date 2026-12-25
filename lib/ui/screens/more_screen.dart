@@ -1,4 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:material_ui/material_ui.dart' as m show Text;
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 
 import '../app_scope.dart';
 import '../router.dart';
@@ -26,7 +30,7 @@ class MoreScreen extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-          child: Row(children: [const Spacer(), Image.asset('assets/images/logo.png', height: 32)]),
+          child: Row(textDirection: TextDirection.ltr, children: [const Spacer(), Image.asset('assets/images/logo.png', height: 32)]),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -149,6 +153,19 @@ class MoreScreen extends StatelessWidget {
                     ),
                   ),
                   const _Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.translate_rounded, color: Brand.brown),
+                    title: const Text('Language', style: TextStyle(fontSize: 14, color: Brand.brownDark)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(Lang.current.value.native, style: const TextStyle(fontSize: 13, color: Brand.muted)),
+                        const Icon(Icons.chevron_right_rounded, color: Color(0xFFC3B8A8)),
+                      ],
+                    ),
+                    onTap: () => _chooseLanguage(context),
+                  ),
+                  const _Divider(),
                   _Row(Icons.notifications_none_rounded, 'Notifications', () => go(context, '/notifications')),
                   const _Divider(),
                   _Row(Icons.mail_outline_rounded, 'Contact & team', () => go(context, '/contact')),
@@ -156,6 +173,8 @@ class MoreScreen extends StatelessWidget {
                   _Row(Icons.help_outline_rounded, 'FAQ', () => go(context, '/faq')),
                   const _Divider(),
                   _Row(Icons.shield_outlined, 'Terms & policies', () => go(context, '/terms-and-policies')),
+                  const _Divider(),
+                  _Row(Icons.privacy_tip_outlined, 'Privacy policy', () => openOnWebsite('/terms-and-policies#privacy')),
                   const _Divider(),
                   _Row(Icons.public_rounded, 'Open the website', () => openOnWebsite('/')),
                 ],
@@ -167,6 +186,8 @@ class MoreScreen extends StatelessWidget {
         const Center(
           child: Text('Al-Asad Education Foundation · CAC/IT/8168079', style: TextStyle(fontSize: 11.5, color: Brand.muted)),
         ),
+        const SizedBox(height: 4),
+        const Center(child: _AppVersion()),
       ],
     );
   }
@@ -199,8 +220,50 @@ class _Row extends StatelessWidget {
   );
 }
 
+/// English, Hausa or Arabic for the app's menus and buttons. Lectures and
+/// articles keep their own language.
+Future<void> _chooseLanguage(BuildContext context) async {
+  final picked = await showModalBottomSheet<AppLang>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(20, 18, 20, 6),
+            child: Align(alignment: AlignmentDirectional.centerStart, child: Text('Language', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Brand.brownDark))),
+          ),
+          for (final l in AppLang.values)
+            ListTile(
+              title: m.Text(l.native, style: TextStyle(fontSize: 15, color: Brand.brownDark, fontFamily: l == AppLang.ar ? 'Tajawal' : null)),
+              trailing: Lang.current.value == l ? const Icon(Icons.check_rounded, color: Brand.gold) : null,
+              onTap: () => Navigator.pop(c, l),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (picked != null && picked != Lang.current.value) await Lang.set(picked);
+}
+
 class _Divider extends StatelessWidget {
   const _Divider();
   @override
   Widget build(BuildContext context) => const Divider(height: 1, indent: 16, endIndent: 16, color: Color(0xFFF1EBE2));
+}
+
+/// "Version 1.0.0 (build 123)", so people can tell us which app they have.
+class _AppVersion extends StatelessWidget {
+  const _AppVersion();
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+    future: PackageInfo.fromPlatform(),
+    builder: (context, snap) {
+      final i = snap.data;
+      return Text(i == null ? '' : 'Version ${i.version} (build ${i.buildNumber})', style: const TextStyle(fontSize: 11, color: Brand.muted));
+    },
+  );
 }

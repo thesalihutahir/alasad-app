@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'firestore_rest.dart';
@@ -33,6 +34,7 @@ class ContentStore extends ChangeNotifier {
   final Map<String, Future<void>> _inflight = {};
   bool offline = false;
   late final Directory _dir;
+  SharedPreferences? _web; // the web build keeps its copy in browser storage
   bool _ready = false;
 
   static const _orderBy = {
@@ -57,6 +59,11 @@ class ContentStore extends ChangeNotifier {
   };
 
   Future<void> init() async {
+    if (kIsWeb) {
+      _web = await SharedPreferences.getInstance();
+      _ready = true;
+      return;
+    }
     _dir = Directory('${(await getApplicationSupportDirectory()).path}/content');
     await _dir.create(recursive: true);
     _ready = true;
@@ -138,6 +145,10 @@ class ContentStore extends ChangeNotifier {
 
   Future<dynamic> _readCache(String key) async {
     try {
+      if (_web != null) {
+        final v = _web!.getString('content:$key');
+        return v == null ? null : jsonDecode(v);
+      }
       final f = _file(key);
       if (await f.exists()) return jsonDecode(await f.readAsString());
     } catch (_) {}
@@ -146,7 +157,12 @@ class ContentStore extends ChangeNotifier {
 
   Future<void> _writeCache(String key, Object? value) async {
     try {
-      await _file(key).writeAsString(jsonEncode(value, toEncodable: (o) => o is DateTime ? {r'$date': o.toIso8601String()} : '$o'));
+      final json = jsonEncode(value, toEncodable: (o) => o is DateTime ? {r'$date': o.toIso8601String()} : '$o');
+      if (_web != null) {
+        await _web!.setString('content:$key', json);
+        return;
+      }
+      await _file(key).writeAsString(json);
     } catch (_) {}
   }
 

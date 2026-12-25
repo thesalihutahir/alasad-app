@@ -2,7 +2,11 @@ import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:alasad_app/l10n/lang.dart';
+import 'package:alasad_app/l10n/text.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -50,7 +54,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             ),
             if (albums.isNotEmpty) ...[
               const SizedBox(height: 36),
-              const SectionTitle('Event Albums', divider: false, size: 26),
+              SectionTitle('Event Albums', divider: false, size: 26, action: 'View all', onAction: () => push(context, const AlbumsScreen())),
               const SizedBox(height: 18),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -185,7 +189,7 @@ class AlbumScreen extends StatelessWidget {
         final photos = c.list('gallery_photos').where((p) => p.s('albumId') == id).toList();
         return SitePage(
           children: [
-            CollectionHeader(image: a.opt('cover'), eyebrow: 'Album', title: a.s('title'), description: a.s('description'), meta: '${photos.length} photos'),
+            CollectionHeader(image: a.opt('cover'), eyebrow: 'Album', title: a.s('title'), description: a.s('description'), meta: trN(photos.length, 'photos')),
             const SizedBox(height: 28),
             if (photos.isEmpty) const EmptyNote('No photos found.', icon: Icons.photo_outlined) else Masonry(photos: photos, album: a.s('title')),
             const SizedBox(height: 40),
@@ -247,6 +251,11 @@ class _PhotoViewerState extends State<PhotoViewer> {
 
   Future<void> _save() async {
     if (_url.isEmpty || _saving) return;
+    if (kIsWeb) {
+      // iPhone web app: open the photo; Safari's own "Save to Photos" does the rest.
+      await launchUrl(Uri.parse(_url), mode: LaunchMode.externalApplication);
+      return;
+    }
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     String msg;
@@ -412,6 +421,51 @@ class _PhotoViewerState extends State<PhotoViewer> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// All photo albums (the website's /media/gallery/albums page).
+class AlbumsScreen extends StatelessWidget {
+  const AlbumsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppScope.of(context).content;
+    c.loadAll(['gallery_albums', 'gallery_photos']);
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final albums = c.list('gallery_albums');
+        final photos = c.list('gallery_photos');
+        return SitePage(
+          onRefresh: () => c.loadAll(['gallery_albums', 'gallery_photos'], force: true),
+          children: [
+            const OfflineNote(),
+            const LightHero(image: 'assets/images/heroes/media-gallery-hero.webp', title: 'Event Albums', subtitle: 'Every album from our events and programmes.'),
+            const SizedBox(height: 28),
+            if (!c.has('gallery_albums'))
+              const SkeletonGrid(ratio: 0.8)
+            else if (albums.isEmpty)
+              const EmptyNote('No albums yet.', icon: Icons.photo_library_outlined)
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final w = (box.maxWidth - 16) / 2;
+                    return Wrap(
+                      spacing: 16,
+                      runSpacing: 22,
+                      children: [for (final a in albums) SizedBox(width: w, child: AlbumFolder(album: a, count: photos.where((p) => p.s('albumId') == a.id).length))],
+                    );
+                  },
+                ),
+              ),
+            const SizedBox(height: 40),
+          ],
+        );
+      },
     );
   }
 }
