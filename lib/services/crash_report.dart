@@ -17,7 +17,11 @@ class CrashReport {
   static String _version = '';
   static bool _on = false;
 
-  static Future<void> init() async {
+  static String _app = 'public';
+
+  /// [app] is 'public' or 'admin'.
+  static Future<void> init({String app = 'public'}) async {
+    _app = app;
     if (kDebugMode) return;
     try {
       final info = await PackageInfo.fromPlatform();
@@ -47,7 +51,7 @@ class CrashReport {
             Uri.parse('${AppConfig.siteUrl}/api/app-error'),
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'app': 'public',
+              'app': _app,
               'version': _version,
               'android': Platform.operatingSystemVersion,
               'message': message.length > 500 ? message.substring(0, 500) : message,
