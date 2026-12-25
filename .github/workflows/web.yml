@@ -2,14 +2,17 @@
 # browser and publishes it to the foundation's Cloudflare Pages project "aef-app", which
 # the website shows at www.alasadfoundation.org/app/ (and /admin-app/).
 #
-# Runs ONLY when started by hand (Actions > Web app > Run workflow), so no
-# push ever publishes it by accident.
+# Runs only when started by hand (Actions > Web app > Run workflow, once this
+# file is on main) or when .github/publish-web is changed on a branch push,
+# so ordinary pushes never publish it.
 # Needs repository secrets: CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit, on the
 # foundation's account "Al-Asad Platform" only), FIREBASE_PROJECT_ID,
 # FIREBASE_API_KEY, and WEB_PUSH_KEY (the website's PUBLIC VAPID key).
 name: Web app
 
 on:
+  push:
+    paths: ['.github/publish-web']
   workflow_dispatch:
     inputs:
       app:
@@ -21,6 +24,8 @@ on:
 jobs:
   web:
     runs-on: ubuntu-latest
+    # Skips quietly until the Cloudflare key has been added.
+    if: ${{ github.repository == 'thesalihutahir/alasad-app' }}
     steps:
       - uses: actions/checkout@v4
 
